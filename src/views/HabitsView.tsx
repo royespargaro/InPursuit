@@ -236,6 +236,7 @@ export function HabitsView({
                             <small className="habit-submeta">
                               {scheduleText}{h.timeBlock ? ` (${h.timeBlock.start}–${h.timeBlock.end})` : ''}{h.active ? '' : ` (${l('paused', 'jeda')})`} · {stats.streak}{dayUnit} ({l('best', 'terbaik')} {stats.best}{dayUnit}) · {stats.rate}%
                             </small>
+                            {h.minimumVersion && <small className="habit-minimum-note">{l('Minimum:', 'Minimum:')} {h.minimumVersion}</small>}
                           </div>
                           <button type="button" className="delete-mini" aria-label={l(`Delete habit ${h.name}`, `Hapus kebiasaan ${h.name}`)} onClick={() => onDelete(h.id, h.name)}>
                             <Trash2 size={12} />
