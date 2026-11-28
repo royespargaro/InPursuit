@@ -20,7 +20,7 @@ describe('external AI blueprint import', () => {
       principles: [],
       clarifications: [],
     };
-    const result = parseExternalBlueprintJson('```json\\n' + JSON.stringify(payload) + '\\n```');
+    const result = parseExternalBlueprintJson('```json\n' + JSON.stringify(payload) + '\n```');
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.goals[0].title).toBe('Learn Spanish');
