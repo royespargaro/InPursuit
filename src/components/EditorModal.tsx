@@ -76,6 +76,10 @@ export function EditorModal({
   const [formError, setFormError] = useState('');
   const [frequency, setFrequency] = useState<Habit['frequency']>(existingHabit?.frequency ?? 'daily');
   const [minimumVersion, setMinimumVersion] = useState(existingHabit?.minimumVersion ?? '');
+  const [habitGoalId, setHabitGoalId] = useState(existingHabit?.goalId ?? '');
+  const [habitCue, setHabitCue] = useState(existingHabit?.cue ?? '');
+  const [habitFriction, setHabitFriction] = useState(existingHabit?.friction ?? '');
+  const [habitRecoveryPlan, setHabitRecoveryPlan] = useState(existingHabit?.recoveryPlan ?? '');
   const [active, setActive] = useState(existingHabit?.active ?? true);
   const [wins, setWins] = useState(existingReview?.wins ?? '');
   const [blockers, setBlockers] = useState(existingReview?.blockers ?? '');
@@ -233,8 +237,19 @@ export function EditorModal({
         name: title.trim(),
         frequency,
         active,
+        goalId: habitGoalId || null,
         createdAt: existingHabit?.createdAt ?? now,
       };
+      const optionalHabitFields = [
+        ['minimumVersion', nextMinimum],
+        ['cue', habitCue.trim()],
+        ['friction', habitFriction.trim()],
+        ['recoveryPlan', habitRecoveryPlan.trim()],
+      ] as const;
+      for (const [key, value] of optionalHabitFields) {
+        if (value) nextHabit[key] = value;
+        else delete nextHabit[key];
+      }
       if (nextMinimum) {
         nextHabit.minimumVersion = nextMinimum;
       } else {
@@ -426,6 +441,15 @@ export function EditorModal({
 
         {kind === 'habit' && (
           <>
+            <p className="habit-form-guidance">{l('A habit is a repeatable action, not a life area or broad ambition. Name the behavior and its finish line.', 'Kebiasaan adalah tindakan berulang, bukan area hidup atau ambisi besar. Tulis perilaku dan tanda selesai yang jelas.')}</p>
+            <Field label={l('Linked goal (optional)', 'Tujuan terkait (opsional)')}>
+              <select value={habitGoalId} onChange={e => setHabitGoalId(e.target.value)}>
+                <option value="">{l('No linked goal', 'Tanpa tujuan terkait')}</option>
+                {data.goals.filter(g => g.status === 'active' || g.id === habitGoalId).map(g => (
+                  <option key={g.id} value={g.id}>{g.title}</option>
+                ))}
+              </select>
+            </Field>
             <Field label={l('Frequency', 'Frekuensi')}>
               <select value={frequency} onChange={e => setFrequency(e.target.value as Habit['frequency'])}>
                 <option value="daily">{l('Every day', 'Setiap hari')}</option>
@@ -433,7 +457,7 @@ export function EditorModal({
                 <option value="weekends">{l('Weekends', 'Akhir pekan')}</option>
               </select>
             </Field>
-            <Field label={l('Minimum version (for rough days, optional)', 'Versi minimum (untuk hari berat, opsional)')}>
+            <Field label={l('Minimum version (for rough days)', 'Versi minimum (untuk hari berat)')}>
               <input
                 type="text"
                 maxLength={100}
@@ -441,6 +465,15 @@ export function EditorModal({
                 onChange={e => setMinimumVersion(e.target.value)}
                 placeholder={l('e.g. 5 minutes stretching', 'mis. Peregangan 5 menit')}
               />
+            </Field>
+            <Field label={l('Cue · When or after what?', 'Pemicu · Kapan atau setelah apa?')}>
+              <input type="text" maxLength={120} value={habitCue} onChange={e => setHabitCue(e.target.value)} placeholder={l('e.g. After breakfast', 'mis. Setelah sarapan')} />
+            </Field>
+            <Field label={l('Likely friction (optional)', 'Hambatan yang mungkin (opsional)')}>
+              <input type="text" maxLength={160} value={habitFriction} onChange={e => setHabitFriction(e.target.value)} placeholder={l('e.g. I tend to delay starting', 'mis. Saya sering menunda mulai')} />
+            </Field>
+            <Field label={l('Recovery plan (optional)', 'Rencana kembali (opsional)')}>
+              <textarea rows={2} maxLength={240} value={habitRecoveryPlan} onChange={e => setHabitRecoveryPlan(e.target.value)} placeholder={l('If I miss a day, I will...', 'Jika melewatkan satu hari, saya akan...')} />
             </Field>
             <label className="toggle-field">
               <input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} /> {l('Active habit', 'Kebiasaan aktif')}
