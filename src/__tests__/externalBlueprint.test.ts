@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildExternalBlueprintPrompt, parseExternalBlueprintJson } from '../utils/externalBlueprint';
+import { BLUEPRINT_TEMPLATES, buildExternalBlueprintPrompt, parseExternalBlueprintJson } from '../utils/externalBlueprint';
 
 describe('external AI blueprint import', () => {
   it('builds a portable prompt containing the user brief and the InPursuit contract', () => {
@@ -8,6 +8,11 @@ describe('external AI blueprint import', () => {
     expect(prompt).toContain('"weekly_count"');
     expect(prompt).toContain('clarifications');
     expect(prompt).toContain('Return JSON only');
+  });
+
+  it('offers focused reusable prompt templates', () => {
+    expect(BLUEPRINT_TEMPLATES.map(template => template.id)).toEqual(['full-system', 'habits', 'goal', 'project', 'routine']);
+    expect(buildExternalBlueprintPrompt('I want consistency.', 'habits')).toContain('Focus on a small set of repeatable behaviors');
   });
 
   it('parses valid extraction JSON, including a JSON code fence', () => {
