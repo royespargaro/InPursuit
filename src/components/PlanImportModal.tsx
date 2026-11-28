@@ -579,7 +579,7 @@ export function PlanImportModal({
                 </div>
                 <label className="field">
                   <span>{l('Blueprint type', 'Jenis blueprint')}</span>
-                  <select value={blueprintTemplate} onChange={e => { setBlueprintTemplate(e.target.value as ExternalBlueprintTemplate); setPromptCopied(false); }}>
+                  <select value={blueprintTemplate} onChange={e => { setBlueprintTemplate(e.target.value as ExternalBlueprintTemplate); setPromptCopied(false); setGeneratedPrompt(''); }}>
                     {BLUEPRINT_TEMPLATES.map(template => (
                       <option key={template.id} value={template.id}>{l(template.label, template.id === 'full-system' ? 'Bangun sistem lengkap' : template.id === 'habits' ? 'Rancang kebiasaan' : template.id === 'goal' ? 'Uraikan sebuah tujuan' : template.id === 'project' ? 'Rencanakan proyek' : 'Bangun rutinitas mingguan')}</option>
                     ))}
@@ -587,7 +587,7 @@ export function PlanImportModal({
                 </label>
                 <label className="field">
                   <span>{l('What do you want to organize?', 'Apa yang ingin kamu susun?')}</span>
-                  <textarea rows={5} maxLength={MAX_PLAN_TEXT_CHARS} value={externalBrief} onChange={e => { setExternalBrief(e.target.value); setPromptCopied(false); setExternalError(''); }} placeholder={l('Example: I want to improve my fitness, build strength for a muscle-up, and train at home four times a week. Help me create a realistic system.', 'Contoh: Saya ingin meningkatkan kebugaran, membangun kekuatan untuk muscle-up, dan latihan di rumah empat kali seminggu. Bantu saya membuat sistem yang realistis.')} />
+                  <textarea rows={5} maxLength={MAX_PLAN_TEXT_CHARS} value={externalBrief} onChange={e => { setExternalBrief(e.target.value); setPromptCopied(false); setGeneratedPrompt(''); setExternalError(''); }} placeholder={l('Example: I want to improve my fitness, build strength for a muscle-up, and train at home four times a week. Help me create a realistic system.', 'Contoh: Saya ingin meningkatkan kebugaran, membangun kekuatan untuk muscle-up, dan latihan di rumah empat kali seminggu. Bantu saya membuat sistem yang realistis.')} />
                 </label>
                 <div className="import-external-actions">
                   <Button type="button" variant="solid" disabled={!externalBrief.trim()} onClick={() => void handleCopyExternalPrompt()}>
