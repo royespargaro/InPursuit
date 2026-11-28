@@ -111,6 +111,7 @@ export function PlanImportModal({
   const [externalJson, setExternalJson] = useState('');
   const [externalError, setExternalError] = useState('');
   const [promptCopied, setPromptCopied] = useState(false);
+  const [generatedPrompt, setGeneratedPrompt] = useState('');
   const [draftSource, setDraftSource] = useState<'external' | 'builtin'>('builtin');
   const [draft, setDraft] = useState<Extraction | null>(null);
   const [meta, setMeta] = useState<{
@@ -488,8 +489,8 @@ export function PlanImportModal({
       <div className="modal plan-import-modal">
         <div className="modal-head">
           <div>
-            <div className="eyebrow">{l('import plan · grounded extraction', 'impor rencana · ekstraksi terverifikasi')}</div>
-            <h2 id="plan-import-title">{draft ? l('Review extracted plan', 'Tinjau hasil ekstraksi rencana') : l('Paste your plan', 'Tempel rencana Anda')}</h2>
+            <div className="eyebrow">{!draft && inputMode === 'external' ? l('external AI blueprint · manual handoff', 'blueprint AI eksternal · proses manual') : l('import plan · grounded extraction', 'impor rencana · ekstraksi terverifikasi')}</div>
+            <h2 id="plan-import-title">{draft ? l('Review extracted plan', 'Tinjau hasil ekstraksi rencana') : inputMode === 'external' ? l('Build your blueprint', 'Bangun blueprint') : l('Paste your plan', 'Tempel rencana Anda')}</h2>
           </div>
           <button
             type="button"
@@ -594,6 +595,12 @@ export function PlanImportModal({
                   </Button>
                   <span>{l('Paste it into your preferred AI, answer its questions, then copy the final JSON here.', 'Tempel ke AI pilihanmu, jawab pertanyaannya, lalu salin JSON final ke sini.')}</span>
                 </div>
+                {generatedPrompt && (
+                  <label className="field">
+                    <span>{l('Generated prompt · manual copy fallback', 'Prompt yang dibuat · salin manual jika perlu')}</span>
+                    <textarea rows={7} readOnly value={generatedPrompt} onFocus={e => e.currentTarget.select()} />
+                  </label>
+                )}
                 <label className="field">
                   <span>{l('Paste the AI JSON response', 'Tempel respons JSON dari AI')}</span>
                   <textarea rows={8} value={externalJson} onChange={e => { setExternalJson(e.target.value); setExternalError(''); }} placeholder={l('Paste the final JSON object returned by your AI.', 'Tempel objek JSON final yang dihasilkan AI.')} />
