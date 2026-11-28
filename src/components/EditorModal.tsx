@@ -75,6 +75,8 @@ export function EditorModal({
   const [projectStatus, setProjectStatus] = useState<Project['status']>(existingProject?.status ?? 'active');
   const [formError, setFormError] = useState('');
   const [frequency, setFrequency] = useState<Habit['frequency']>(existingHabit?.frequency ?? 'daily');
+  const [habitCadence, setHabitCadence] = useState<NonNullable<Habit['cadence']>>(existingHabit?.cadence ?? 'daily');
+  const [habitTargetCount, setHabitTargetCount] = useState(String(existingHabit?.targetCount ?? 3));
   const [minimumVersion, setMinimumVersion] = useState(existingHabit?.minimumVersion ?? '');
   const [habitGoalId, setHabitGoalId] = useState(existingHabit?.goalId ?? '');
   const [habitCue, setHabitCue] = useState(existingHabit?.cue ?? '');
@@ -235,7 +237,9 @@ export function EditorModal({
         ...existingHabit,
         id: existingHabit?.id ?? createId(),
         name: title.trim(),
-        frequency,
+        frequency: habitCadence === 'weekly_count' ? 'daily' : frequency,
+        cadence: habitCadence,
+        ...(habitCadence === 'weekly_count' ? { targetCount: Math.max(1, Math.min(14, Number(habitTargetCount) || 1)) } : { targetCount: undefined }),
         active,
         goalId: habitGoalId || null,
         createdAt: existingHabit?.createdAt ?? now,
@@ -249,11 +253,6 @@ export function EditorModal({
       for (const [key, value] of optionalHabitFields) {
         if (value) nextHabit[key] = value;
         else delete nextHabit[key];
-      }
-      if (nextMinimum) {
-        nextHabit.minimumVersion = nextMinimum;
-      } else {
-        delete nextHabit.minimumVersion;
       }
       onSave(kind, nextHabit);
     }
@@ -277,7 +276,7 @@ export function EditorModal({
                     ? l('What outcome are you aiming for?', 'Hasil apa yang ingin Anda capai?')
                     : kind === 'project'
                       ? l('Name this project', 'Beri nama proyek ini')
-                      : l('e.g. Read for 20 minutes', 'mis. Membaca selama 20 menit')
+                      : l('e.g. Review 3 vacancies and submit 1 application', 'mis. Tinjau 3 lowongan dan kirim 1 lamaran')
               }
             />
           </Field>
@@ -450,6 +449,19 @@ export function EditorModal({
                 ))}
               </select>
             </Field>
+            <Field label={l('Schedule type', 'Jenis jadwal')}>
+              <select value={habitCadence} onChange={e => setHabitCadence(e.target.value as NonNullable<Habit['cadence']>)}>
+                <option value="daily">{l('Every day', 'Setiap hari')}</option>
+                <option value="weekly_count">{l('A number of times per week', 'Beberapa kali per minggu')}</option>
+                <option value="specific_days">{l('Specific weekdays', 'Hari tertentu')}</option>
+              </select>
+            </Field>
+            {habitCadence === 'weekly_count' && (
+              <Field label={l('Target sessions per week', 'Target sesi per minggu')}>
+                <input type="number" min={1} max={14} step={1} value={habitTargetCount} onChange={e => setHabitTargetCount(e.target.value)} />
+              </Field>
+            )}
+            {habitCadence === 'specific_days' && <p className="habit-form-guidance">{l('Specific weekday scheduling is available on imported habits. For manual entry, choose a daily or weekly target for now.', 'Jadwal hari tertentu tersedia pada kebiasaan hasil impor. Untuk input manual, pilih target harian atau mingguan untuk saat ini.')}</p>}
             <Field label={l('Frequency', 'Frekuensi')}>
               <select value={frequency} onChange={e => setFrequency(e.target.value as Habit['frequency'])}>
                 <option value="daily">{l('Every day', 'Setiap hari')}</option>
