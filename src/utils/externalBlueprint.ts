@@ -53,7 +53,7 @@ export function buildExternalBlueprintPrompt(brief: string, template: ExternalBl
     '- Keep source_quote concise. Quote my wording accurately when possible. Clearly label recommendations as AI suggestions.',
     '- Connect habits, tasks, phases and success criteria to goals using exact goal_ref / phase_ref titles.',
     '- If information remains uncertain, put the question in clarifications instead of guessing.',
-    '- Make the plan realistic for my stated capacity and constraints. Include a minimum viable version and recovery-friendly design for habits where useful. If capacity is unknown, ask first instead of inventing daily workload.'
+    '- Make the plan realistic for my stated capacity and constraints. Include a minimum viable version and recovery-friendly design for habits where useful. If capacity is unknown, ask first instead of inventing daily workload.',
     '',
     'MY BRIEF:',
     cleanBrief || '[I will describe my intention in the next message.]',
