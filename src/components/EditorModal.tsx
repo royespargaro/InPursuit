@@ -238,7 +238,7 @@ export function EditorModal({
         id: existingHabit?.id ?? createId(),
         name: title.trim(),
         frequency: habitCadence === 'weekly_count' ? 'daily' : frequency,
-        cadence: habitCadence === 'weekly_count' ? 'weekly_count' : existingHabit?.cadence === 'specific_days' ? 'specific_days' : undefined,
+        cadence: (habitCadence === 'weekly_count' ? 'weekly_count' : existingHabit?.cadence === 'specific_days' ? 'specific_days' : undefined) as Habit['cadence'],
         ...(habitCadence === 'weekly_count' ? { targetCount: Math.max(1, Math.min(14, Number(habitTargetCount) || 1)) } : { targetCount: undefined }),
         active,
         goalId: habitGoalId || null,
@@ -450,7 +450,7 @@ export function EditorModal({
               </select>
             </Field>
             <Field label={l('Schedule type', 'Jenis jadwal')}>
-              <select value={habitCadence} onChange={e => setHabitCadence(e.target.value as NonNullable<Habit['cadence']>)}>
+              <select value={habitCadence} onChange={e => setHabitCadence(e.target.value as 'daily' | 'weekly_count')}>
                 <option value="daily">{l('Every day', 'Setiap hari')}</option>
                 <option value="weekly_count">{l('A number of times per week', 'Beberapa kali per minggu')}</option>
               </select>
