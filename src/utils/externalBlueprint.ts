@@ -1,7 +1,18 @@
 import { ExtractionSchema } from './planImportSchema';
 import type { Extraction } from '../types';
 
-export function buildExternalBlueprintPrompt(brief: string): string {
+export const BLUEPRINT_TEMPLATES = [
+  { id: 'full-system', label: 'Build a complete system', focus: 'Create a coherent but lean system of goals, projects, habits and next actions.' },
+  { id: 'habits', label: 'Design better habits', focus: 'Focus on a small set of repeatable behaviors, their cues, weekly cadence, minimum versions and recovery plans. Only add a goal when it genuinely helps connect the habits.' },
+  { id: 'goal', label: 'Break down a goal', focus: 'Turn one meaningful outcome into measurable success criteria, a few project phases, supporting habits and immediate next actions.' },
+  { id: 'project', label: 'Plan a project', focus: 'Create a finite project with phases, deliverables, tasks, realistic dates and only the supporting habits that are genuinely recurring.' },
+  { id: 'routine', label: 'Build a weekly routine', focus: 'Design a realistic weekly rhythm from the user’s time constraints and priorities. Prefer weekly_count or specific_days habits over excessive daily commitments.' },
+] as const;
+
+export type ExternalBlueprintTemplate = typeof BLUEPRINT_TEMPLATES[number]['id'];
+
+export function buildExternalBlueprintPrompt(brief: string, template: ExternalBlueprintTemplate = 'full-system'): string {
+  const selectedTemplate = BLUEPRINT_TEMPLATES.find(item => item.id === template) ?? BLUEPRINT_TEMPLATES[0];
   const cleanBrief = brief.trim();
   const schemaExample = {
     goals: [{ title: 'Reach the desired outcome', life_area: 'Health', description: 'Measurable outcome', source_quote: 'Exact phrase from my brief, or AI suggestion: ...' }],
@@ -16,6 +27,7 @@ export function buildExternalBlueprintPrompt(brief: string): string {
   return [
     'You are an expert personal planning architect helping me create an actionable plan for InPursuit.',
     'Turn my intentions into a realistic system, not the maximum possible number of habits or tasks.',
+    'TEMPLATE FOCUS: ' + selectedTemplate.focus,
     '',
     'FIRST: understand my context. Ask up to 5 concise, high-value clarification questions if important details are missing (time horizon, available time, constraints, current level, schedule, or what success means). Do not ask questions already answered in my brief. Wait for my answers before generating final JSON.',
     '',
