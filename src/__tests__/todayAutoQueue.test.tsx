@@ -319,6 +319,7 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
         onUndoLastImport={() => {}}
       />,
     );
+    fireEvent.click(screen.getByRole('tab', { name: 'InPursuit AI' }));
     expect(screen.getByText(/Sign in via Settings/i)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Extract plan/i }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText(/Free-text plan/i) as HTMLTextAreaElement).maxLength).toBe(MAX_PLAN_TEXT_CHARS);
@@ -393,6 +394,7 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
       />,
     );
 
+    fireEvent.click(screen.getByRole('tab', { name: 'InPursuit AI' }));
     fireEvent.change(screen.getByLabelText(/Free-text plan/i), {
       target: { value: 'Fitness Reset\nDays 1–30\nWorkout 4 per week 07:00-08:00' },
     });
@@ -520,6 +522,7 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
       />,
     );
 
+    fireEvent.click(screen.getByRole('tab', { name: 'InPursuit AI' }));
     const textarea = screen.getByLabelText(/Free-text plan/i) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: 'Goal: Keep Shipping' } });
     fireEvent.click(screen.getByRole('button', { name: /Extract plan/i }));
@@ -698,6 +701,7 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
       />,
     );
 
+    fireEvent.click(screen.getByRole('tab', { name: 'InPursuit AI' }));
     fireEvent.change(screen.getByLabelText(/Free-text plan/i), {
       target: { value: 'Ship Product\nPhase 1\nWrite landing copy' },
     });
