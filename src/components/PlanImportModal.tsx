@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import type { Extraction, HabitCadence, PlanImportRecord, Priority, WeekdayKey } from '../types';
 import { MAX_PLAN_TEXT_CHARS } from '../utils/planImportSchema';
+import { buildExternalBlueprintPrompt, parseExternalBlueprintJson } from '../utils/externalBlueprint';
 import { Check, LoaderCircle, MessageSquare, RotateCcw, Sparkles, Trash2, X } from './Icon';
 import { Button, cx } from './ui';
 
@@ -104,6 +105,12 @@ export function PlanImportModal({
 }: PlanImportModalProps) {
   const { language, isId, l } = useLanguage();
   const [planText, setPlanText] = useState('');
+  const [inputMode, setInputMode] = useState<'external' | 'builtin'>('external');
+  const [externalBrief, setExternalBrief] = useState('');
+  const [externalJson, setExternalJson] = useState('');
+  const [externalError, setExternalError] = useState('');
+  const [promptCopied, setPromptCopied] = useState(false);
+  const [draftSource, setDraftSource] = useState<'external' | 'builtin'>('builtin');
   const [draft, setDraft] = useState<Extraction | null>(null);
   const [meta, setMeta] = useState<{
     anchorDate: string;
@@ -260,6 +267,7 @@ export function PlanImportModal({
         return;
       }
       setDraft(payload.extraction);
+      setDraftSource('builtin');
       setMeta({
         anchorDate: payload.anchorDate ?? today,
         timezone: payload.timezone ?? 'Asia/Makassar',
@@ -425,6 +433,31 @@ export function PlanImportModal({
     }
   };
 
+  const handleCopyExternalPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(buildExternalBlueprintPrompt(externalBrief));
+      setPromptCopied(true);
+      setExternalError('');
+    } catch {
+      setPromptCopied(false);
+      setExternalError(l('Clipboard access was blocked. Select and copy the prompt manually.', 'Akses clipboard diblokir. Salin prompt secara manual.'));
+    }
+  };
+
+  const handleParseExternalJson = () => {
+    const result = parseExternalBlueprintJson(externalJson);
+    if (!result.success) {
+      setExternalError(result.error);
+      return;
+    }
+    setDraft(result.data);
+    setDraftSource('external');
+    setPlanText(externalBrief);
+    setMeta({ anchorDate: today, timezone: 'Asia/Makassar', verified: false, droppedCount: 0 });
+    setExternalError('');
+    setErrorState(null);
+  };
+
   const toggleHabitDay = (habitIdx: number, day: WeekdayKey) => {
     setDraft(prev => {
       if (!prev) return prev;
@@ -527,7 +560,47 @@ export function PlanImportModal({
         )}
 
         {!draft ? (
-          <form onSubmit={e => void handleExtract(e)} className="modal-form">
+          <div className="import-entry-stack">
+            <div className="import-mode-switch" role="tablist" aria-label={l('Import method', 'Metode impor')}>
+              <button type="button" role="tab" aria-selected={inputMode === 'external'} className={cx('import-mode-button', inputMode === 'external' && 'active')} onClick={() => setInputMode('external')}>
+                {l('Use external AI', 'Gunakan AI eksternal')}
+              </button>
+              <button type="button" role="tab" aria-selected={inputMode === 'builtin'} className={cx('import-mode-button', inputMode === 'builtin' && 'active')} onClick={() => setInputMode('builtin')}>
+                {l('InPursuit AI', 'AI InPursuit')}
+              </button>
+            </div>
+            {inputMode === 'external' ? (
+              <div className="modal-form external-blueprint-form">
+                <div className="import-external-intro">
+                  <div className="eyebrow">{l('external blueprint · no in-app AI call', 'blueprint eksternal · tanpa panggilan AI di aplikasi')}</div>
+                  <p>{l('Describe what you want to build. Copy the tailored prompt into ChatGPT, Claude, Gemini or another AI. It can ask questions first, then return an import-ready JSON plan.', 'Jelaskan apa yang ingin kamu bangun. Salin prompt ke ChatGPT, Claude, Gemini, atau AI lain. AI dapat bertanya lebih dulu, lalu menghasilkan rencana JSON yang siap diimpor.')}</p>
+                </div>
+                <label className="field">
+                  <span>{l('What do you want to organize?', 'Apa yang ingin kamu susun?')}</span>
+                  <textarea rows={5} maxLength={MAX_PLAN_TEXT_CHARS} value={externalBrief} onChange={e => { setExternalBrief(e.target.value); setPromptCopied(false); setExternalError(''); }} placeholder={l('Example: I want to improve my fitness, build strength for a muscle-up, and train at home four times a week. Help me create a realistic system.', 'Contoh: Saya ingin meningkatkan kebugaran, membangun kekuatan untuk muscle-up, dan latihan di rumah empat kali seminggu. Bantu saya membuat sistem yang realistis.')} />
+                </label>
+                <div className="import-external-actions">
+                  <Button type="button" variant="solid" disabled={!externalBrief.trim()} onClick={() => void handleCopyExternalPrompt()}>
+                    <Sparkles size={15} /> {promptCopied ? l('Prompt copied', 'Prompt tersalin') : l('Copy AI prompt', 'Salin prompt AI')}
+                  </Button>
+                  <span>{l('Paste it into your preferred AI, answer its questions, then copy the final JSON here.', 'Tempel ke AI pilihanmu, jawab pertanyaannya, lalu salin JSON final ke sini.')}</span>
+                </div>
+                <label className="field">
+                  <span>{l('Paste the AI JSON response', 'Tempel respons JSON dari AI')}</span>
+                  <textarea rows={8} value={externalJson} onChange={e => { setExternalJson(e.target.value); setExternalError(''); }} placeholder={l('Paste the final JSON object returned by your AI.', 'Tempel objek JSON final yang dihasilkan AI.')} />
+                </label>
+                {externalError && <div className="form-error import-error-banner" role="alert">{externalError}</div>}
+                <div className="import-stage-note">
+                  <span>{l('The app validates structure, not the truth of AI suggestions. Review every item before importing.', 'Aplikasi memvalidasi struktur, bukan kebenaran saran AI. Periksa setiap item sebelum mengimpor.')}</span>
+                  {lastImportRecord && <button type="button" className="text-action" onClick={() => { onUndoLastImport(); onClose(); }}><RotateCcw size={13} /> {l('Undo last import', 'Batalkan impor terakhir')}</button>}
+                </div>
+                <div className="modal-foot">
+                  <Button type="button" variant="outline" onClick={onClose}>{l('Close', 'Tutup')}</Button>
+                  <Button type="button" variant="solid" disabled={!externalJson.trim()} onClick={handleParseExternalJson}>{l('Validate & review', 'Validasi & tinjau')}</Button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={e => void handleExtract(e)} className="modal-form">
             {!user && (
               <div className="import-warning-banner" role="status">
                 <span>{l('Sign in via Settings to run AI plan extraction. Your workspace syncs automatically once signed in.', 'Masuk lewat Pengaturan untuk menjalankan ekstraksi rencana AI. Ruang kerja Anda otomatis tersinkronkan setelah masuk.')}</span>
@@ -585,8 +658,15 @@ export function PlanImportModal({
               </Button>
             </div>
           </form>
+            )}
+          </div>
         ) : (
           <div className="import-review-stack">
+            {draftSource === 'external' && (
+              <div className="import-warning-banner" role="status">
+                <span>{l('External AI draft. The JSON structure is validated, but its recommendations and source quotes are not independently verified. Review and edit every item before approving.', 'Draf dari AI eksternal. Struktur JSON divalidasi, tetapi rekomendasi dan kutipan sumbernya belum diverifikasi secara independen. Periksa dan edit setiap item sebelum menyetujui.')}</span>
+              </div>
+            )}
             <div className="import-review-toolbar">
               <div className="import-review-meta">
                 <span>
@@ -599,7 +679,7 @@ export function PlanImportModal({
                 <Button type="button" variant="outline" onClick={() => setDraft(null)} disabled={refining || deepChecking}>
                   {l('Back to text', 'Kembali ke teks')}
                 </Button>
-                {deepChecking ? (
+                {draftSource === 'builtin' && (deepChecking ? (
                   <Button type="button" variant="outline" onClick={handleCancelRequest}>
                     {l('Cancel', 'Batal')}
                   </Button>
@@ -612,7 +692,7 @@ export function PlanImportModal({
                   >
                     <Sparkles size={14} /> {l('Deep check', 'Cek mendalam')}
                   </Button>
-                )}
+                ))}
                 <Button
                   type="button"
                   variant="solid"
@@ -692,7 +772,7 @@ export function PlanImportModal({
               </section>
             )}
 
-            <section className="import-refine-box" aria-label={l('Refine by chat', 'Sempurnakan lewat chat')}>
+            {draftSource === 'builtin' && <section className="import-refine-box" aria-label={l('Refine by chat', 'Sempurnakan lewat chat')}>
               <label htmlFor="refine-chat-input" className="eyebrow">
                 {l('refine by chat', 'sempurnakan lewat chat')}
               </label>
@@ -715,7 +795,7 @@ export function PlanImportModal({
                   {refining ? l('Refining…', 'Menyempurnakan…') : l('Refine', 'Sempurnakan')}
                 </Button>
               </div>
-            </section>
+            </section>}
 
             <section className="import-group" aria-label={l('Extracted goals', 'Tujuan hasil ekstraksi')}>
               <div className="import-group-head">
