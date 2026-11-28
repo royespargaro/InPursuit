@@ -29,6 +29,7 @@ import {
   clearAccountStorage,
   clearDeletionBroadcast,
   clearGuestWorkspace,
+  clearProjectQuotaCooldown,
   computeWorkspaceHash,
   consumeLoadWarning,
   createDefaultData,
@@ -42,6 +43,8 @@ import {
   loadSyncMeta,
   mergeWorkspaceDataDetailed,
   readDeletionBroadcast,
+  readProjectQuotaCooldownUntil,
+  recordProjectQuotaCooldown,
   recordWorkspaceTombstones,
   sanitizeAppData,
   saveAccountData,
@@ -108,11 +111,23 @@ type HabitContextValue = {
 export const HabitContext = createContext<HabitContextValue | undefined>(undefined);
 
 const SYNC_DEBOUNCE_MS = 650;
-const QUOTA_COOLDOWN_MS = 5 * 60 * 1000;
+const QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const RECENT_AUTH_MAX_AGE_MS = 2 * 60 * 1000;
 const MAX_CONFLICT_RETRIES = 2;
 const MAX_TRANSIENT_RETRIES = 3;
 const BASE_RETRY_BACKOFF_MS = 2000;
+
+function readActiveQuotaCooldown(metaCooldown?: number | null): number {
+  return Math.max(metaCooldown ?? 0, readProjectQuotaCooldownUntil());
+}
+
+function recordActiveQuotaCooldown(): number {
+  return recordProjectQuotaCooldown() || Date.now() + QUOTA_COOLDOWN_MS;
+}
+
+function clearActiveQuotaCooldown(): void {
+  clearProjectQuotaCooldown();
+}
 
 const QUOTA_EXCEEDED_USER_MESSAGE =
   'Cloud sync paused: daily Firestore free-tier quota was exceeded. Your changes remain saved on this device and will sync after quota resets tomorrow.';
@@ -363,10 +378,13 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       if (sessionGen !== sessionGenRef.current || isCloudWriteBlocked(uid)) return;
       if (force) {
         quotaCooldownUntilRef.current = 0;
+        clearActiveQuotaCooldown();
         retryAttemptRef.current = 0;
         clearRetryTimer();
       }
-      if (!force && Date.now() < quotaCooldownUntilRef.current) {
+      const effectiveCooldown = Math.max(quotaCooldownUntilRef.current, readActiveQuotaCooldown());
+      quotaCooldownUntilRef.current = effectiveCooldown;
+      if (!force && Date.now() < effectiveCooldown) {
         pendingChangesCountRef.current = Math.max(1, pendingChangesCountRef.current || 1);
         setPendingSync(true);
         setPendingChangesCount(pendingChangesCountRef.current);
@@ -444,6 +462,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
             retryAttemptRef.current = 0;
             clearRetryTimer();
             quotaCooldownUntilRef.current = 0;
+            clearActiveQuotaCooldown();
             lastKnownRemoteVersionRef.current = confirmedVersion;
             lastSyncedHashRef.current = snapshotHash;
             saveSyncBase(uid, snapshotData);
@@ -540,7 +559,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
             const classified = classifyErrorSafe(error);
             if (classified.kind === 'quota-exceeded') {
               clearRetryTimer();
-              quotaCooldownUntilRef.current = Date.now() + QUOTA_COOLDOWN_MS;
+              quotaCooldownUntilRef.current = recordActiveQuotaCooldown();
             }
             pendingChangesCountRef.current = Math.max(1, pendingChangesCountRef.current || 1);
             saveSyncMeta(uid, {
@@ -607,7 +626,9 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       clearDebounce();
       clearRetryTimer();
       if (isCloudWriteBlocked(uid)) return;
-      if (Date.now() < quotaCooldownUntilRef.current) {
+      const effectiveCooldown = Math.max(quotaCooldownUntilRef.current, readActiveQuotaCooldown());
+      quotaCooldownUntilRef.current = effectiveCooldown;
+      if (Date.now() < effectiveCooldown) {
         setPendingSync(true);
         setSyncStatus('error');
         setSyncErrorKind('quota-exceeded');
@@ -850,7 +871,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
           if (sessionGen !== sessionGenRef.current || isCloudWriteBlocked(uid)) return;
           const classified = offline ? { kind: 'offline' as SyncErrorKind, userMessage: '' } : classifyErrorSafe(error);
           if (classified.kind === 'quota-exceeded') {
-            quotaCooldownUntilRef.current = Date.now() + QUOTA_COOLDOWN_MS;
+            quotaCooldownUntilRef.current = recordActiveQuotaCooldown();
           }
           if (classified.kind === 'offline') {
             setSyncStatus('offline');
@@ -947,7 +968,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       const meta = loadSyncMeta(uid);
 
       lastKnownRemoteVersionRef.current = meta.remoteSyncVersion ?? null;
-      quotaCooldownUntilRef.current = meta.quotaCooldownUntil ?? 0;
+      quotaCooldownUntilRef.current = readActiveQuotaCooldown(meta.quotaCooldownUntil);
       localRevisionRef.current = meta.localRevision ?? 0;
       lastSyncedRevisionRef.current = meta.lastSyncedRevision ?? 0;
       pendingChangesCountRef.current = meta.pendingChangesCount ?? (meta.pendingSync ? 1 : 0);
@@ -965,7 +986,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       setPendingChangesCount(pendingChangesCountRef.current);
       setLastSyncedAt(meta.lastSyncedAt);
 
-      if (meta.quotaCooldownUntil && Date.now() < meta.quotaCooldownUntil) {
+      if (Date.now() < quotaCooldownUntilRef.current) {
         setSyncStatus('error');
         setSyncErrorKind('quota-exceeded');
         setSyncError(QUOTA_EXCEEDED_USER_MESSAGE);
@@ -1255,6 +1276,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     const currentUser = userRef.current;
     if (!currentUser || isCloudWriteBlocked(currentUser.uid)) return;
     quotaCooldownUntilRef.current = 0;
+    clearActiveQuotaCooldown();
     retryAttemptRef.current = 0;
     clearRetryTimer();
     await flushCloudWrite(currentUser.uid, sessionGenRef.current, writeSeqRef.current, true);

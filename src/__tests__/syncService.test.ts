@@ -52,8 +52,11 @@ vi.mock('../services/firebase', () => ({
 }));
 
 import {
+  classifySyncError,
+  clearProjectQuotaCooldown,
   deleteUserWorkspaceDoc,
   IncompatibleSchemaError,
+  readProjectQuotaCooldownUntil,
   subscribeToFirestore,
   SyncConflictError,
   syncToFirestore,
@@ -289,6 +292,38 @@ describe('syncService transactional optimistic concurrency & v4 protection', () 
     expect('principles' in goalWritten).toBe(false);
     expect('minimumVersion' in habitWritten).toBe(false);
     expect('syncVersion' in written).toBe(true);
+  });
+
+  it('classifies daily write quota errors cleanly, records project cooldown, and avoids console.error noise', async () => {
+    clearProjectQuotaCooldown();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    mockRunTransaction.mockRejectedValueOnce(
+      Object.assign(
+        new Error(
+          "Quota limit exceeded. Cause - Quota exceeded for quota metric 'Free daily write units per project (free tier database)'",
+        ),
+        { code: 'resource-exhausted' },
+      ),
+    );
+
+    let thrown: unknown;
+    try {
+      await syncToFirestore('u-quota', sampleWorkspace);
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect(classifySyncError(thrown).kind).toBe('quota-exceeded');
+    expect(readProjectQuotaCooldownUntil()).toBeGreaterThan(Date.now());
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+    clearProjectQuotaCooldown();
   });
 });
 

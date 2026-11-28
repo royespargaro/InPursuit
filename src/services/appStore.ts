@@ -952,6 +952,59 @@ export function saveSyncMeta(uid: string, meta: SyncMeta): void {
   }
 }
 
+const PROJECT_QUOTA_COOLDOWN_KEY = 'inpursuit_firestore_quota_cooldown_until';
+let memoryProjectQuotaCooldownUntil = 0;
+
+/**
+ * Firestore Spark/free-tier daily quotas reset at midnight Pacific Time (08:00 UTC).
+ * Pause automatic writes until the next daily reset window so the app stops
+ * repeatedly hitting an exhausted daily quota on reload or subsequent edits.
+ */
+export function getNextDailyQuotaResetMs(now = Date.now()): number {
+  const d = new Date(now);
+  const reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 8, 5, 0, 0);
+  const target = reset > now + 5 * 60 * 1000 ? reset : reset + 24 * 60 * 60 * 1000;
+  return Math.max(now + 30 * 60 * 1000, Math.min(target, now + 24 * 60 * 60 * 1000));
+}
+
+export function readProjectQuotaCooldownUntil(): number {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(PROJECT_QUOTA_COOLDOWN_KEY);
+      if (!raw) return 0;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed > Date.now() ? parsed : 0;
+    }
+  } catch {
+    // Fall back to in-memory tracker when localStorage is unavailable
+  }
+  return memoryProjectQuotaCooldownUntil > Date.now() ? memoryProjectQuotaCooldownUntil : 0;
+}
+
+export function recordProjectQuotaCooldown(untilMs = getNextDailyQuotaResetMs()): number {
+  const next = Math.max(readProjectQuotaCooldownUntil(), untilMs);
+  memoryProjectQuotaCooldownUntil = next;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(PROJECT_QUOTA_COOLDOWN_KEY, String(next));
+    }
+  } catch {
+    // Ignore storage restriction; memory fallback still holds cooldown
+  }
+  return next;
+}
+
+export function clearProjectQuotaCooldown(): void {
+  memoryProjectQuotaCooldownUntil = 0;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(PROJECT_QUOTA_COOLDOWN_KEY);
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 export interface DeletionBroadcastRecord {
   uid: string;
   phase: 'deleting' | 'deleted' | 'partial-failure';

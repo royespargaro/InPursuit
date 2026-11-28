@@ -65,9 +65,12 @@ import {
 } from '../services/mindModel';
 import {
   classifySyncError,
+  clearProjectQuotaCooldown,
   isOfflineError,
   isQuotaExceededError,
   pushMindWorkspaceToFirestore,
+  readProjectQuotaCooldownUntil,
+  recordProjectQuotaCooldown,
   subscribeToMindWorkspace,
 } from '../services/mindSyncService';
 
@@ -149,7 +152,9 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
   const recordRef = useRef(record);
   recordRef.current = record;
   const pushTimerRef = useRef<number | null>(null);
-  const quotaBlockedUntilRef = useRef<number>(initialMeta.quotaCooldownUntil ?? 0);
+  const quotaBlockedUntilRef = useRef<number>(
+    Math.max(initialMeta.quotaCooldownUntil ?? 0, readProjectQuotaCooldownUntil())
+  );
 
   const fetchSampleArchive = useCallback(async () => {
     const cached = getCachedMindBundle(DEFAULT_MIND_DATASET_URL);
@@ -191,10 +196,11 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
     const meta = loadLocalMindSyncMeta(scope);
     dirtyRef.current = meta.pendingSync;
     lastSyncedHashRef.current = meta.lastSyncedHash;
-    quotaBlockedUntilRef.current = meta.quotaCooldownUntil ?? 0;
+    const effectiveCooldown = Math.max(meta.quotaCooldownUntil ?? 0, readProjectQuotaCooldownUntil());
+    quotaBlockedUntilRef.current = effectiveCooldown;
     recordRef.current = localRecord;
     setRecord(localRecord);
-    if (user && meta.quotaCooldownUntil && Date.now() < meta.quotaCooldownUntil) {
+    if (user && Date.now() < effectiveCooldown) {
       setSyncNotice('Cloud quota reached — saved locally on this device.');
       setSyncState('error');
     } else {
@@ -221,12 +227,14 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
         return;
       }
 
-      if (Date.now() < quotaBlockedUntilRef.current) {
+      const effectiveCooldown = Math.max(quotaBlockedUntilRef.current, readProjectQuotaCooldownUntil());
+      quotaBlockedUntilRef.current = effectiveCooldown;
+      if (Date.now() < effectiveCooldown) {
         saveLocalMindSyncMeta(targetUid, {
           pendingSync: true,
           lastSyncedHash: lastSyncedHashRef.current,
           lastSyncedAt: loadLocalMindSyncMeta(targetUid).lastSyncedAt,
-          quotaCooldownUntil: quotaBlockedUntilRef.current,
+          quotaCooldownUntil: effectiveCooldown,
         });
         setSyncState('error');
         setSyncNotice('Daily cloud quota exceeded — changes saved locally.');
@@ -258,6 +266,7 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
             dirtyRef.current = false;
             lastSyncedHashRef.current = syncedHash;
             quotaBlockedUntilRef.current = 0;
+            clearProjectQuotaCooldown();
             saveLocalMindSyncMeta(targetUid, {
               pendingSync: false,
               lastSyncedHash: syncedHash,
@@ -274,7 +283,7 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
               setSyncState('offline');
               setSyncNotice('Offline — changes saved on this device.');
             } else if (classified.kind === 'quota-exceeded') {
-              const until = Date.now() + 5 * 60 * 1000;
+              const until = recordProjectQuotaCooldown();
               quotaBlockedUntilRef.current = until;
               saveLocalMindSyncMeta(targetUid, {
                 pendingSync: true,
@@ -387,7 +396,7 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
           setSyncState('offline');
           setSyncNotice('Offline — changes stay saved on this device.');
         } else if (isQuotaExceededError(err)) {
-          const until = Date.now() + 5 * 60 * 1000;
+          const until = recordProjectQuotaCooldown();
           quotaBlockedUntilRef.current = until;
           saveLocalMindSyncMeta(user.uid, {
             ...loadLocalMindSyncMeta(user.uid),

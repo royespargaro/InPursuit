@@ -96,11 +96,32 @@ export function MindDashboardCard({
 
     const toX = (x: number) => offsetX + x * scale;
     const toY = (y: number) => offsetY + y * scale;
+    const cxCore = toX(layout.centerX);
+    const cyCore = toY(layout.centerY);
+
+    // Subtle astrolabe guide ring
+    ctx.beginPath();
+    ctx.arc(cxCore, cyCore, Math.min(width, height) * 0.38, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(230, 195, 115, 0.14)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
 
     for (const cluster of layout.clusters.values()) {
       const cx = toX(cluster.x);
       const cy = toY(cluster.y);
       const r = Math.max(8, cluster.orbitRadius * scale);
+
+      if (cluster.domain !== '(no domain)') {
+        const grad = ctx.createLinearGradient(cxCore, cyCore, cx, cy);
+        grad.addColorStop(0, 'rgba(230, 195, 115, 0.36)');
+        grad.addColorStop(1, `${cluster.theme.color}36`);
+        ctx.beginPath();
+        ctx.moveTo(cxCore, cyCore);
+        ctx.quadraticCurveTo((cxCore + cx) * 0.5, (cyCore + cy) * 0.5 - 8, cx, cy);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+      }
 
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -119,9 +140,9 @@ export function MindDashboardCard({
       ctx.lineTo(toX(t.x), toY(t.y));
       ctx.strokeStyle =
         edge.basis === 'explicit'
-          ? 'rgba(212, 175, 114, 0.22)'
+          ? 'rgba(230, 195, 115, 0.24)'
           : edge.basis === 'user_suggested'
-            ? 'rgba(120, 173, 142, 0.22)'
+            ? 'rgba(94, 234, 212, 0.22)'
             : 'rgba(155, 163, 180, 0.08)';
       ctx.stroke();
     }
@@ -164,7 +185,7 @@ export function MindDashboardCard({
           type="button"
           onClick={onOpen}
           aria-label={l('Open Mind Architecture constellation', 'Buka konstelasi Arsitektur Pikiran')}
-          className="group relative md:col-span-5 h-36 w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#06080D] text-left transition-colors hover:border-[#d4ff3a]/50 focus-visible:outline-none"
+          className="group relative md:col-span-5 h-36 w-full overflow-hidden rounded-xl border border-[#e6c373]/25 bg-[radial-gradient(60%_75%_at_50%_45%,rgba(230,195,115,0.10),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(45,212,191,0.10),transparent_65%),#040908] text-left transition-colors hover:border-[#e6c373]/60 focus-visible:outline-none"
         >
           <canvas
             ref={canvasRef}
@@ -177,17 +198,17 @@ export function MindDashboardCard({
               viewBox="0 0 320 140"
               className="absolute inset-0 h-full w-full pointer-events-none opacity-80"
             >
-              <circle cx="95" cy="70" r="34" fill="none" stroke="rgba(212,175,114,0.22)" />
-              <circle cx="165" cy="52" r="28" fill="none" stroke="rgba(125,181,202,0.22)" />
+              <circle cx="95" cy="70" r="34" fill="none" stroke="rgba(230,195,115,0.24)" />
+              <circle cx="165" cy="52" r="28" fill="none" stroke="rgba(94,234,212,0.24)" />
               <circle cx="228" cy="84" r="30" fill="none" stroke="rgba(120,173,142,0.22)" />
-              <line x1="95" y1="70" x2="165" y2="52" stroke="rgba(212,175,114,0.3)" />
+              <line x1="95" y1="70" x2="165" y2="52" stroke="rgba(230,195,115,0.34)" />
               <line x1="165" y1="52" x2="228" y2="84" stroke="rgba(155,163,180,0.25)" />
-              <circle cx="95" cy="70" r="3.5" fill="#D4AF72" />
-              <circle cx="165" cy="52" r="3" fill="#7DB5CA" />
+              <circle cx="95" cy="70" r="3.5" fill="#E6C373" />
+              <circle cx="165" cy="52" r="3" fill="#5EEAD4" />
               <circle cx="228" cy="84" r="3" fill="#78AD8E" />
             </svg>
           )}
-          <span className="pointer-events-none absolute bottom-2 right-2.5 rounded-full border border-white/10 bg-black/75 px-2.5 py-0.5 font-mono text-[10px] text-[#9ba3b0] group-hover:border-[#d4ff3a]/40 group-hover:text-[#d4ff3a] transition-colors">
+          <span className="pointer-events-none absolute bottom-2 right-2.5 rounded-full border border-[#e6c373]/25 bg-[#060d0c]/90 px-2.5 py-0.5 font-mono text-[10px] text-[#9ba3b0] group-hover:border-[#e6c373]/55 group-hover:text-[#e6c373] transition-colors">
             {l('Explore constellation', 'Jelajahi konstelasi')}
           </span>
         </button>

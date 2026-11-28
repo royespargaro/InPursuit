@@ -1,6 +1,15 @@
 import { collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
 import type { AppData, SyncErrorKind, WorkspaceMetaV4 } from '../types';
-import { classifyRemoteSnapshot, isValidAppData, sanitizeAppData, stripUndefinedDeep } from './appStore';
+import {
+  classifyRemoteSnapshot,
+  clearProjectQuotaCooldown,
+  getNextDailyQuotaResetMs,
+  isValidAppData,
+  readProjectQuotaCooldownUntil,
+  recordProjectQuotaCooldown,
+  sanitizeAppData,
+  stripUndefinedDeep,
+} from './appStore';
 import { auth, db } from './firebase';
 
 export enum OperationType {
@@ -89,6 +98,13 @@ export function isQuotaExceededError(error: unknown): boolean {
     message.includes('resource-exhausted')
   );
 }
+
+export {
+  clearProjectQuotaCooldown,
+  getNextDailyQuotaResetMs,
+  readProjectQuotaCooldownUntil,
+  recordProjectQuotaCooldown,
+};
 
 export interface SyncErrorClassification {
   kind: SyncErrorKind;
@@ -248,7 +264,12 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     operationType,
     path,
   };
-  console.error('Firestore operation failed:', JSON.stringify(errInfo));
+  if (isQuotaExceededError(error)) {
+    recordProjectQuotaCooldown();
+    console.warn('Firestore quota reached (cloud sync paused until daily reset):', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore operation failed:', JSON.stringify(errInfo));
+  }
   return new Error(JSON.stringify(errInfo));
 }
 

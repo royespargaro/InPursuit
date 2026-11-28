@@ -2,9 +2,13 @@ import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../../services/firebase';
 import {
   classifySyncError,
+  clearProjectQuotaCooldown,
+  getNextDailyQuotaResetMs,
   isOfflineError,
   isQuotaExceededError,
   OperationType,
+  readProjectQuotaCooldownUntil,
+  recordProjectQuotaCooldown,
 } from '../../../services/syncService';
 import type { MindWorkspaceRecord } from '../types/knowledge';
 import {
@@ -38,7 +42,12 @@ function handleMindFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Mind Architecture error:', JSON.stringify(errInfo));
+  if (isQuotaExceededError(error)) {
+    recordProjectQuotaCooldown();
+    console.warn('Firestore Mind Architecture quota reached (paused until daily reset):', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore Mind Architecture error:', JSON.stringify(errInfo));
+  }
   return new Error(JSON.stringify(errInfo));
 }
 
@@ -97,4 +106,12 @@ export async function pushMindWorkspaceToFirestore(
   }
 }
 
-export { classifySyncError, isOfflineError, isQuotaExceededError };
+export {
+  classifySyncError,
+  clearProjectQuotaCooldown,
+  getNextDailyQuotaResetMs,
+  isOfflineError,
+  isQuotaExceededError,
+  readProjectQuotaCooldownUntil,
+  recordProjectQuotaCooldown,
+};

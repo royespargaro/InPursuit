@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   ArrowUpRight,
+  Box,
   Check,
   Compass,
   Layers,
+  Map as MapIcon,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -23,11 +26,25 @@ import { ContextualRetrievalPanel } from '../ContextualRetrievalPanel';
 import { ExecutionIntelligencePanel } from '../ExecutionIntelligencePanel';
 import { computeMindInsights } from '../../services/mindBuilder';
 import {
+  SpatialConstellation3D,
+  type SpatialConstellationHandle,
+} from '../SpatialConstellation3D';
+import type { ConnectionBasis } from '../../types/knowledge';
+import {
   computeCelestialLayout,
   getDomainTheme,
   GRADE_META,
   type CelestialLayout,
 } from '../../utils/dataset';
+
+const OVERVIEW_BASIS_FILTER: Record<ConnectionBasis, boolean> = {
+  explicit: true,
+  user_suggested: true,
+  co_discussed: true,
+  inferred: true,
+  structural: true,
+  established_academic: false,
+};
 
 interface OverviewViewProps {
   dataset: IndexedDataset;
@@ -86,6 +103,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const spatialRef = useRef<SpatialConstellationHandle | null>(null);
+  const [stageMode, setStageMode] = useState<'3d' | '2d'>('3d');
+  const [webglAvailable, setWebglAvailable] = useState(true);
   const [focusedDomain, setFocusedDomain] = useState<string>('all');
   const [hoveredNode, setHoveredNode] = useState<{
     id: string;
@@ -246,23 +266,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const toX = (x: number) => offsetX + x * scale;
     const toY = (y: number) => offsetY + y * scale;
 
-    // Astrolabe outer & inner guide rings when showing full graph
+    // Astrolabe outer & inner guide rings + golden core rays when showing full graph
+    const cxCore = toX(layout.centerX);
+    const cyCore = toY(layout.centerY);
     if (focusedDomain === 'all') {
-      const cx = toX(layout.centerX);
-      const cy = toY(layout.centerY);
       ctx.save();
       for (const rScale of [0.38, 0.72, 1.0]) {
         ctx.strokeStyle =
-          rScale === 0.72 ? 'rgba(255, 106, 0, 0.16)' : 'rgba(255, 255, 255, 0.06)';
+          rScale === 0.72 ? 'rgba(230, 195, 115, 0.22)' : 'rgba(94, 234, 212, 0.08)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(cx, cy, Math.min(availW, availH) * 0.45 * rScale, 0, Math.PI * 2);
+        ctx.arc(cxCore, cyCore, Math.min(availW, availH) * 0.45 * rScale, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Domain orbit rings & labels
+    // Domain orbit rings, golden radial splines & labels
     for (const cluster of layout.clusters.values()) {
       const isMatch = focusedDomain === 'all' || cluster.domain === focusedDomain;
       if (!isMatch) continue;
@@ -270,14 +290,31 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       const cy = toY(cluster.y);
       const r = Math.max(12, cluster.orbitRadius * scale);
 
+      if (focusedDomain === 'all' && cluster.domain !== '(no domain)') {
+        const grad = ctx.createLinearGradient(cxCore, cyCore, cx, cy);
+        grad.addColorStop(0, 'rgba(230, 195, 115, 0.42)');
+        grad.addColorStop(1, `${cluster.theme.color}44`);
+        ctx.beginPath();
+        ctx.moveTo(cxCore, cyCore);
+        ctx.quadraticCurveTo(
+          (cxCore + cx) * 0.5,
+          (cyCore + cy) * 0.5 - 16,
+          cx,
+          cy
+        );
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = `${cluster.theme.color}40`;
+      ctx.strokeStyle = `${cluster.theme.color}45`;
       ctx.lineWidth = 1;
       ctx.stroke();
 
       if (width >= 420 && cluster.domain !== '(no domain)') {
-        ctx.fillStyle = `${cluster.theme.color}CC`;
+        ctx.fillStyle = `${cluster.theme.color}D8`;
         ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.fillText(cluster.theme.shortName, cx, Math.max(14, cy - r - 6));
@@ -384,14 +421,57 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     screenNodesRef.current = projected;
   }, [dataset, focusedDomain, hideSensitive, hoveredNode?.id, hypothesisDecisions, layout]);
 
+  const is3DStageActive = stageMode === '3d' && webglAvailable && dataset.raw.nodes.length > 0;
+
   useEffect(() => {
+    if (is3DStageActive) return;
     drawPreview();
     const stage = stageRef.current;
     if (!stage || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => drawPreview());
     ro.observe(stage);
     return () => ro.disconnect();
-  }, [drawPreview]);
+  }, [drawPreview, is3DStageActive]);
+
+  useEffect(() => {
+    if (!is3DStageActive) return;
+    spatialRef.current?.focusDomain(focusedDomain === 'all' ? null : focusedDomain);
+  }, [focusedDomain, is3DStageActive]);
+
+  const handleSpatialHover = useCallback(
+    (nodeId: string | null) => {
+      if (!nodeId) {
+        setHoveredNode(null);
+        return;
+      }
+      const node = dataset.nodeById.get(nodeId);
+      if (!node) {
+        setHoveredNode(null);
+        return;
+      }
+      setHoveredNode({
+        id: node.id,
+        title: node.title,
+        domain: node.domains[0] ?? 'Unmapped',
+        grade: node.evidence_grade,
+      });
+    },
+    [dataset]
+  );
+
+  const handleSpatialSelect = useCallback(
+    (nodeId: string | null) => {
+      if (nodeId) {
+        onFocusNodeInGraph(nodeId, 'graph');
+      }
+    },
+    [onFocusNodeInGraph]
+  );
+
+  const handleWebGLUnavailable = useCallback(() => {
+    setWebglAvailable(false);
+    setStageMode('2d');
+  }, []);
 
   const findHitNode = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -501,16 +581,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* 2. Knowledge Graph Centerpiece + 4 Metrics Strip */}
       <section
         aria-label="Knowledge graph centerpiece"
-        className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#06070a]"
+        className="overflow-hidden rounded-2xl border border-[#e6c373]/20 bg-[#040908] shadow-[0_24px_70px_-28px_rgba(0,0,0,0.85)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto no-scrollbar">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#060d0c] px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setFocusedDomain('all')}
               className={`min-h-[32px] rounded-full border px-3 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                 focusedDomain === 'all'
-                  ? 'border-[#d4ff3a]/50 bg-[#d4ff3a]/12 text-[#d4ff3a]'
+                  ? 'border-[#e6c373]/55 bg-[#e6c373]/14 text-[#e6c373]'
                   : 'border-white/[0.09] text-[#9ba3b0] hover:text-[#f5f5f3]'
               }`}
             >
@@ -525,7 +605,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   onClick={() => setFocusedDomain(active ? 'all' : domain)}
                   className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'border-white/35 bg-white/[0.09] text-[#f5f5f3] font-medium'
+                      ? 'border-[#e6c373]/45 bg-[#e6c373]/10 text-[#f5f5f3] font-medium'
                       : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -539,47 +619,123 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigateView('graph')}
-            className="inline-flex items-center gap-1 font-mono text-[11px] text-[#d4ff3a] hover:underline whitespace-nowrap shrink-0"
-          >
-            <span>Open Full Map</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {webglAvailable && dataset.raw.nodes.length > 0 && (
+              <div className="inline-flex items-center rounded-lg border border-white/[0.1] bg-[#040908] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setStageMode('3d')}
+                  aria-pressed={stageMode === '3d'}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono transition-colors ${
+                    stageMode === '3d'
+                      ? 'bg-[#e6c373]/15 text-[#e6c373]'
+                      : 'text-[#8c96a4] hover:text-[#f5f5f3]'
+                  }`}
+                >
+                  <Box className="h-3 w-3" />
+                  <span>3D</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStageMode('2d')}
+                  aria-pressed={stageMode === '2d'}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono transition-colors ${
+                    stageMode === '2d'
+                      ? 'bg-[#d4ff3a]/15 text-[#d4ff3a]'
+                      : 'text-[#8c96a4] hover:text-[#f5f5f3]'
+                  }`}
+                >
+                  <MapIcon className="h-3 w-3" />
+                  <span>2D</span>
+                </button>
+              </div>
+            )}
+
+            {is3DStageActive && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusedDomain('all');
+                  spatialRef.current?.fitUniverse();
+                }}
+                title="Reset 3D camera orbit"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#040908] px-2 py-1 font-mono text-[10px] text-[#9ba3b0] hover:border-[#e6c373]/40 hover:text-[#e6c373] transition-colors whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span className="hidden sm:inline">Reset</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onNavigateView('graph')}
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-[#d4ff3a] hover:underline whitespace-nowrap shrink-0"
+            >
+              <span>Open Full Map</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
-        {/* Visual Centerpiece Canvas */}
+        {/* Visual Centerpiece Canvas (3D WebGL Spatial Observatory with 2D radial-spline fallback) */}
         <div
           ref={stageRef}
-          className="relative h-[290px] sm:h-[360px] lg:h-[400px] w-full overflow-hidden bg-[radial-gradient(60%_70%_at_82%_100%,rgba(255,106,0,0.16),transparent_68%),radial-gradient(45%_60%_at_8%_15%,rgba(35,77,204,0.16),transparent_68%),#050608]"
+          className="relative h-[300px] sm:h-[370px] lg:h-[420px] w-full overflow-hidden bg-[radial-gradient(62%_75%_at_50%_45%,rgba(230,195,115,0.09),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(45,212,191,0.10),transparent_65%),#040908]"
         >
-          <canvas
-            ref={canvasRef}
-            onPointerMove={handleCanvasPointerMove}
-            onPointerLeave={() => setHoveredNode(null)}
-            onClick={handleCanvasClick}
-            aria-label="Interactive knowledge graph constellation"
-            className="block h-full w-full cursor-pointer"
-          />
+          {is3DStageActive ? (
+            <SpatialConstellation3D
+              ref={spatialRef}
+              dataset={dataset}
+              layout={layout}
+              selectedNodeId={null}
+              hoveredNodeId={hoveredNode?.id ?? null}
+              focusedDomain={focusedDomain === 'all' ? null : focusedDomain}
+              activeBasisFilter={OVERVIEW_BASIS_FILTER}
+              hoveredBasis={null}
+              activeGradeFilter="ALL"
+              activeYearFilter={null}
+              explorationMode="progressive"
+              hideSensitive={hideSensitive}
+              hypothesisDecisions={hypothesisDecisions}
+              compactPreview
+              onSelectNode={handleSpatialSelect}
+              onHoverNode={handleSpatialHover}
+              onFocusDomain={(dom) => setFocusedDomain(dom ?? 'all')}
+              onWebGLUnavailable={handleWebGLUnavailable}
+            />
+          ) : (
+            <canvas
+              ref={canvasRef}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerLeave={() => setHoveredNode(null)}
+              onClick={handleCanvasClick}
+              aria-label="Interactive knowledge graph constellation"
+              className="block h-full w-full cursor-pointer"
+            />
+          )}
 
-          <div className="pointer-events-none absolute bottom-3 left-4 flex flex-wrap gap-2 rounded-lg border border-white/[0.08] bg-black/65 px-2.5 py-1.5 font-mono text-[9px] text-[#9ba3b0]">
+          <div className="pointer-events-none absolute bottom-3 left-4 z-20 flex flex-wrap gap-2 rounded-lg border border-[#e6c373]/20 bg-[#060d0c]/92 px-2.5 py-1.5 font-mono text-[9px] text-[#9ba3b0]">
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#d4ff3a]" />Goal</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#ff8b3d]" />Project</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#89a8ff]" />Task</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#72e3a8]" />Habit</span>
+            {is3DStageActive && (
+              <span className="hidden sm:inline border-l border-white/10 pl-2 text-[#e6c373]/80">
+                Drag to orbit · Scroll to zoom · Click node to inspect
+              </span>
+            )}
           </div>
           {hoveredNode && (
-            <div className="pointer-events-none absolute left-4 top-4 max-w-[85%] rounded-lg border border-white/[0.14] bg-black/90 px-3 py-2 text-xs">
+            <div className="pointer-events-none absolute left-4 top-4 z-20 max-w-[85%] rounded-lg border border-[#e6c373]/40 bg-[#060d0c]/95 px-3 py-2 text-xs shadow-xl">
               <p className="font-medium text-[#f5f5f3] truncate">{hoveredNode.title}</p>
-              <p className="mt-0.5 font-mono text-[10px] text-[#9ba3b0]">
+              <p className="mt-0.5 font-mono text-[10px] text-[#e6c373]">
                 {getDomainTheme(hoveredNode.domain).shortName} · {hoveredNode.grade} · Click to inspect
               </p>
             </div>
           )}
 
           {dataset.raw.nodes.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center p-6">
+            <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
               <div className="max-w-md text-center space-y-4">
                 <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#d4ff3a]">
                   Empty Personal Constellation
@@ -615,7 +771,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         {/* 3. Metrics: 4 Crisp Tabular Slots */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-white/[0.08] bg-black/50">
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-[#e6c373]/15 bg-[#060d0c]">
           <div className="p-4 sm:p-5 border-b lg:border-b-0 border-r border-white/[0.08]">
             <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7f8794]">
               Nodes
@@ -696,7 +852,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Review Panel */}
         <section
           aria-label="Inferred connections review panel"
-          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6"
+          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-[#e6c373]/18 bg-[#060d0c] p-5 sm:p-6"
         >
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -807,7 +963,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {/* Key Insight */}
           <section
             aria-label="Key insight"
-            className="rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6"
+            className="rounded-2xl border border-[#5eead4]/18 bg-[#060d0c] p-5 sm:p-6"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#89a8ff]">
@@ -833,7 +989,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {/* Recent Exploration */}
           <section
             aria-label="Recent exploration"
-            className="flex-1 rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6"
+            className="flex-1 rounded-2xl border border-white/[0.1] bg-[#060d0c] p-5 sm:p-6"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d4ff3a]">

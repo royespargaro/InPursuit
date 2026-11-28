@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Box,
   Compass,
   Eye,
   EyeOff,
   Layers,
+  Map as MapIcon,
   Maximize2,
   Minus,
   Plus,
@@ -11,6 +13,7 @@ import {
 } from 'lucide-react';
 import type {
   ConnectionBasis,
+  EvidenceGrade,
   HypothesisDecision,
   IndexedDataset,
   KnowledgeEdge,
@@ -28,6 +31,10 @@ import {
 } from '../../utils/dataset';
 import { getCachedMindBundle } from '../../utils/datasetCache';
 import { NodeDossier } from '../NodeDossier';
+import {
+  SpatialConstellation3D,
+  type SpatialConstellationHandle,
+} from '../SpatialConstellation3D';
 
 interface GraphViewProps {
   dataset: IndexedDataset;
@@ -151,6 +158,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
   onEditNode,
 }) => {
   const layout = useMemo(() => getLayoutForDataset(dataset), [dataset]);
+  const spatial3DRef = useRef<SpatialConstellationHandle | null>(null);
+  const [renderMode, setRenderMode] = useState<'3d' | '2d'>('3d');
+  const [webglAvailable, setWebglAvailable] = useState(true);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -172,12 +182,26 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const [hoveredBasis, setHoveredBasis] = useState<ConnectionBasis | null>(null);
   const [hoveredClusterDomain, setHoveredClusterDomain] = useState<string | null>(null);
   const [explorationMode, setExplorationMode] = useState<ExplorationMode>('progressive');
+  const [activeGradeFilter, setActiveGradeFilter] = useState<EvidenceGrade | 'ALL'>('ALL');
+  const [activeYearFilter, setActiveYearFilter] = useState<string | null>(null);
   const [basisVisible, setBasisVisible] = useState<Record<ConnectionBasis, boolean>>(
     DEFAULT_BASIS_VISIBILITY
   );
   const [showLegend, setShowLegend] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
+
+  const availableYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const src of dataset.raw.sources) {
+      if (src.date && /^\d{4}/.test(src.date)) years.add(src.date.slice(0, 4));
+    }
+    for (const n of dataset.raw.nodes) {
+      if (n.first_observed_at && /^\d{4}/.test(n.first_observed_at)) years.add(n.first_observed_at.slice(0, 4));
+      if (n.last_observed_at && /^\d{4}/.test(n.last_observed_at)) years.add(n.last_observed_at.slice(0, 4));
+    }
+    return Array.from(years).sort();
+  }, [dataset]);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -230,35 +254,35 @@ export const GraphView: React.FC<GraphViewProps> = ({
       buf.height = Math.max(1, Math.round(h));
       const bctx = buf.getContext('2d');
       if (bctx) {
-        bctx.fillStyle = '#000000';
+        bctx.fillStyle = '#040908';
         bctx.fillRect(0, 0, buf.width, buf.height);
 
-        const orangeGlow = bctx.createRadialGradient(
-          buf.width * 0.9,
-          buf.height * 0.95,
-          10,
-          buf.width * 0.9,
-          buf.height * 0.95,
-          Math.max(buf.width, buf.height) * 0.68
+        const goldGlow = bctx.createRadialGradient(
+          buf.width * 0.5,
+          buf.height * 0.5,
+          8,
+          buf.width * 0.5,
+          buf.height * 0.5,
+          Math.max(buf.width, buf.height) * 0.55
         );
-        orangeGlow.addColorStop(0, 'rgba(255, 106, 0, 0.16)');
-        orangeGlow.addColorStop(0.5, 'rgba(255, 106, 0, 0.04)');
-        orangeGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        bctx.fillStyle = orangeGlow;
+        goldGlow.addColorStop(0, 'rgba(230, 195, 115, 0.14)');
+        goldGlow.addColorStop(0.45, 'rgba(45, 212, 191, 0.06)');
+        goldGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        bctx.fillStyle = goldGlow;
         bctx.fillRect(0, 0, buf.width, buf.height);
 
-        const blueGlow = bctx.createRadialGradient(
-          buf.width * 0.06,
-          buf.height * 0.16,
+        const emeraldGlow = bctx.createRadialGradient(
+          buf.width * 0.12,
+          buf.height * 0.18,
           10,
-          buf.width * 0.06,
-          buf.height * 0.16,
+          buf.width * 0.12,
+          buf.height * 0.18,
           Math.max(buf.width, buf.height) * 0.58
         );
-        blueGlow.addColorStop(0, 'rgba(35, 77, 204, 0.18)');
-        blueGlow.addColorStop(0.55, 'rgba(35, 77, 204, 0.04)');
-        blueGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        bctx.fillStyle = blueGlow;
+        emeraldGlow.addColorStop(0, 'rgba(20, 184, 166, 0.15)');
+        emeraldGlow.addColorStop(0.55, 'rgba(20, 184, 166, 0.04)');
+        emeraldGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        bctx.fillStyle = emeraldGlow;
         bctx.fillRect(0, 0, buf.width, buf.height);
       }
       bgBufferRef.current = buf;
@@ -289,7 +313,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     const ro = new ResizeObserver(updateSize);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [fitUniverseCamera]);
+  }, [fitUniverseCamera, renderMode]);
 
   const activeId = hoveredNodeId ?? selectedNodeId;
   const activeNeighborhood = useMemo(() => {
@@ -484,25 +508,33 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const prevSelectedRef = useRef<string | null>(null);
   useEffect(() => {
     if (selectedNodeId && selectedNodeId !== prevSelectedRef.current) {
-      const pos = layout.nodes.get(selectedNodeId);
-      if (pos) {
-        velocityRef.current = { vx: 0, vy: 0 };
-        const { width, height } = viewportRef.current;
-        const targetScale = Math.max(targetCameraRef.current.scale, 1.05);
-        targetCameraRef.current = {
-          x: width / 2 - pos.x * targetScale,
-          y: height / 2 - pos.y * targetScale,
-          scale: targetScale,
-        };
-        scheduleRenderRef.current();
+      if (renderMode === '3d') {
+        spatial3DRef.current?.focusNode(selectedNodeId, true);
+      } else {
+        const pos = layout.nodes.get(selectedNodeId);
+        if (pos) {
+          velocityRef.current = { vx: 0, vy: 0 };
+          const { width, height } = viewportRef.current;
+          const targetScale = Math.max(targetCameraRef.current.scale, 1.05);
+          targetCameraRef.current = {
+            x: width / 2 - pos.x * targetScale,
+            y: height / 2 - pos.y * targetScale,
+            scale: targetScale,
+          };
+          scheduleRenderRef.current();
+        }
       }
     }
     prevSelectedRef.current = selectedNodeId;
-  }, [selectedNodeId, layout]);
+  }, [selectedNodeId, layout, renderMode]);
 
   const handleFocusDomain = useCallback(
     (domainName: string | null) => {
       setFocusedDomain(domainName);
+      if (renderMode === '3d') {
+        spatial3DRef.current?.focusDomain(domainName);
+        return;
+      }
       velocityRef.current = { vx: 0, vy: 0 };
       if (!domainName) {
         targetCameraRef.current = fitUniverseCamera();
@@ -521,26 +553,34 @@ export const GraphView: React.FC<GraphViewProps> = ({
         scheduleRenderRef.current();
       }
     },
-    [layout, fitUniverseCamera]
+    [layout, fitUniverseCamera, renderMode]
   );
 
-  const zoomBy = useCallback((factor: number) => {
-    velocityRef.current = { vx: 0, vy: 0 };
-    const { width, height } = viewportRef.current;
-    const cur = targetCameraRef.current;
-    const nextScale = Math.max(0.24, Math.min(2.8, cur.scale * factor));
-    const cx = width / 2;
-    const cy = height / 2;
-    const ratio = nextScale / cur.scale;
-    targetCameraRef.current = {
-      scale: nextScale,
-      x: cx - (cx - cur.x) * ratio,
-      y: cy - (cy - cur.y) * ratio,
-    };
-    scheduleRenderRef.current();
-  }, []);
+  const zoomBy = useCallback(
+    (factor: number) => {
+      if (renderMode === '3d') {
+        spatial3DRef.current?.zoomBy(factor);
+        return;
+      }
+      velocityRef.current = { vx: 0, vy: 0 };
+      const { width, height } = viewportRef.current;
+      const cur = targetCameraRef.current;
+      const nextScale = Math.max(0.24, Math.min(2.8, cur.scale * factor));
+      const cx = width / 2;
+      const cy = height / 2;
+      const ratio = nextScale / cur.scale;
+      targetCameraRef.current = {
+        scale: nextScale,
+        x: cx - (cx - cur.x) * ratio,
+        y: cy - (cy - cur.y) * ratio,
+      };
+      scheduleRenderRef.current();
+    },
+    [renderMode]
+  );
 
   useEffect(() => {
+    if (renderMode !== '2d') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -567,7 +607,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [renderMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -588,13 +628,17 @@ export const GraphView: React.FC<GraphViewProps> = ({
       } else if (e.key === '0') {
         setFocusedDomain(null);
         onSelectNode(null);
-        targetCameraRef.current = fitUniverseCamera();
-        scheduleRenderRef.current();
+        if (renderMode === '3d') {
+          spatial3DRef.current?.fitUniverse();
+        } else {
+          targetCameraRef.current = fitUniverseCamera();
+          scheduleRenderRef.current();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedNodeId, focusedDomain, onSelectNode, handleFocusDomain, zoomBy, fitUniverseCamera]);
+  }, [selectedNodeId, focusedDomain, onSelectNode, handleFocusDomain, zoomBy, fitUniverseCamera, renderMode]);
 
   const screenToWorld = useCallback((sx: number, sy: number) => {
     const cam = cameraRef.current;
@@ -926,17 +970,41 @@ export const GraphView: React.FC<GraphViewProps> = ({
         ctx.stroke();
       }
 
-      ctx.strokeStyle = 'rgba(212, 255, 58, 0.24)';
-      ctx.lineWidth = 1 / cam.scale;
+      ctx.strokeStyle = 'rgba(230, 195, 115, 0.28)';
+      ctx.lineWidth = 1.2 / cam.scale;
       ctx.beginPath();
-      ctx.arc(cx0, cy0, 26, 0, Math.PI * 2);
+      ctx.arc(cx0, cy0, 28, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.fillStyle = 'rgba(230, 195, 115, 0.22)';
       ctx.beginPath();
-      ctx.moveTo(cx0 - 38, cy0);
-      ctx.lineTo(cx0 + 38, cy0);
-      ctx.moveTo(cx0, cy0 - 38);
-      ctx.lineTo(cx0, cy0 + 38);
+      ctx.arc(cx0, cy0, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx0 - 40, cy0);
+      ctx.lineTo(cx0 + 40, cy0);
+      ctx.moveTo(cx0, cy0 - 40);
+      ctx.lineTo(cx0, cy0 + 40);
       ctx.stroke();
+
+      // Golden radial rays from Mind Core to Discipline anchors
+      for (let i = 0; i < clusters.length; i++) {
+        const c = clusters[i];
+        if (c.domain === '(no domain)') continue;
+        const isFocusedRay = focDom === c.domain || hovCluster === c.domain;
+        ctx.strokeStyle = isFocusedRay
+          ? 'rgba(212, 255, 58, 0.55)'
+          : 'rgba(230, 195, 115, 0.16)';
+        ctx.lineWidth = (isFocusedRay ? 1.8 : 0.9) / cam.scale;
+        ctx.beginPath();
+        ctx.moveTo(cx0, cy0);
+        ctx.quadraticCurveTo(
+          (cx0 + c.x) * 0.5 + (cy0 - c.y) * 0.08,
+          (cy0 + c.y) * 0.5 + (c.x - cx0) * 0.08,
+          c.x,
+          c.y
+        );
+        ctx.stroke();
+      }
 
       for (let i = 0; i < clusters.length; i++) {
         const c = clusters[i];
@@ -1192,9 +1260,20 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.fill();
           ctx.stroke();
         } else if (node.type === 'Discipline') {
-          ctx.fillStyle = pos.color;
-          ctx.strokeStyle = '#000000';
-          ctx.lineWidth = 2.2 / Math.sqrt(cam.scale);
+          const orbGrad = ctx.createRadialGradient(
+            pos.x - r * 0.32,
+            pos.y - r * 0.32,
+            r * 0.12,
+            pos.x,
+            pos.y,
+            r
+          );
+          orbGrad.addColorStop(0, '#ffffff');
+          orbGrad.addColorStop(0.35, pos.color);
+          orbGrad.addColorStop(1, '#081312');
+          ctx.fillStyle = orbGrad;
+          ctx.strokeStyle = 'rgba(230, 195, 115, 0.65)';
+          ctx.lineWidth = 1.8 / Math.sqrt(cam.scale);
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
           ctx.fill();
@@ -1202,7 +1281,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
           ctx.fillStyle = '#f5f5f3';
           ctx.beginPath();
-          ctx.arc(pos.x, pos.y, r * 0.3, 0, Math.PI * 2);
+          ctx.arc(pos.x - r * 0.25, pos.y - r * 0.25, r * 0.22, 0, Math.PI * 2);
           ctx.fill();
         } else if (node.type === 'Subdiscipline') {
           ctx.fillStyle = '#0c0d10';
@@ -1378,7 +1457,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       if (rafId !== 0) cancelAnimationFrame(rafId);
       scheduleRenderRef.current = () => {};
     };
-  }, [layout]);
+  }, [layout, renderMode]);
 
   const hoveredNode = hoveredNodeId ? dataset.nodeById.get(hoveredNodeId) : null;
   const domainList = useMemo(
@@ -1387,18 +1466,18 @@ export const GraphView: React.FC<GraphViewProps> = ({
   );
 
   return (
-    <div className="relative flex flex-1 h-full min-h-[460px] md:min-h-[540px] w-full overflow-hidden bg-black">
+    <div className="relative flex flex-1 h-full min-h-[460px] md:min-h-[540px] w-full overflow-hidden bg-[#040908]">
       {/* Main Interactive Universe Stage */}
       <div className="relative flex-1 flex flex-col min-w-0 min-h-0">
         {/* Observatory Top Control Strip */}
-        <div className="z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-black/88 md:backdrop-blur-md px-3 py-2.5 sm:px-4 lg:px-6">
+        <div className="z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#050b0a] px-3 py-2.5 sm:px-4 lg:px-6">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5">
             <button
               type="button"
               onClick={() => handleFocusDomain(null)}
               className={`min-h-[36px] sm:min-h-[30px] rounded-full px-3 py-1 text-[12px] sm:text-xs whitespace-nowrap shrink-0 border transition-colors ${
                 focusedDomain === null
-                  ? 'border-[#d4ff3a]/50 bg-[#d4ff3a]/12 text-[#d4ff3a] font-medium'
+                  ? 'border-[#e6c373]/55 bg-[#e6c373]/12 text-[#e6c373] font-medium'
                   : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
               }`}
             >
@@ -1414,7 +1493,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   onClick={() => handleFocusDomain(isSelected ? null : dom)}
                   className={`inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[30px] rounded-full px-3 py-1 text-[12px] sm:text-xs whitespace-nowrap shrink-0 border transition-colors ${
                     isSelected
-                      ? 'border-white/30 bg-white/[0.1] text-[#f5f5f3] font-medium'
+                      ? 'border-[#e6c373]/50 bg-white/[0.1] text-[#f5f5f3] font-medium'
                       : 'border-white/[0.07] text-[#9ba3b0] hover:text-[#f5f5f3] hover:border-white/20'
                   }`}
                 >
@@ -1429,7 +1508,38 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0 max-w-full overflow-x-auto no-scrollbar">
-            <div className="flex items-center rounded-full border border-white/[0.08] bg-[#0c0d10] p-0.5">
+            {/* 3D Spatial / 2D Blueprint Toggle */}
+            <div className="flex items-center rounded-full border border-[#e6c373]/25 bg-[#070f0e] p-0.5">
+              <button
+                type="button"
+                disabled={!webglAvailable}
+                onClick={() => webglAvailable && setRenderMode('3d')}
+                className={`inline-flex items-center gap-1.5 min-h-[30px] sm:min-h-[26px] rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  renderMode === '3d'
+                    ? 'bg-[#e6c373]/18 text-[#e6c373]'
+                    : webglAvailable
+                      ? 'text-[#9ba3b0] hover:text-[#f5f5f3]'
+                      : 'text-[#5b6475] cursor-not-allowed'
+                }`}
+              >
+                <Box className="h-3 w-3" />
+                <span>3D Orbit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRenderMode('2d')}
+                className={`inline-flex items-center gap-1.5 min-h-[30px] sm:min-h-[26px] rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  renderMode === '2d'
+                    ? 'bg-white/[0.12] text-[#d4ff3a]'
+                    : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
+                }`}
+              >
+                <MapIcon className="h-3 w-3" />
+                <span>2D Map</span>
+              </button>
+            </div>
+
+            <div className="flex items-center rounded-full border border-white/[0.08] bg-[#070f0e] p-0.5">
               {(
                 [
                   { id: 'progressive', label: 'Progressive' },
@@ -1475,33 +1585,116 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </div>
         </div>
 
-        {/* On-Demand High-DPI Constellation Canvas */}
+        {/* Spatial Constellation Viewport (3D Orbit default + 2D Blueprint fallback) */}
         <div
           ref={containerRef}
-          className="relative flex-1 min-h-0 overflow-hidden select-none"
+          className="relative flex-1 min-h-0 overflow-hidden select-none bg-[#040908]"
         >
-          <canvas
-            ref={canvasRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            onPointerLeave={handlePointerLeave}
-            onDoubleClick={handleDoubleClick}
-            aria-label="Interactive Intellectual Universe Constellation"
-            className={`block h-full w-full touch-none ${
-              isDraggingUi
-                ? 'cursor-grabbing'
-                : hoveredNodeId || hoveredClusterDomain
-                ? 'cursor-pointer'
-                : 'cursor-grab'
-            }`}
-          />
+          {renderMode === '3d' ? (
+            <SpatialConstellation3D
+              ref={spatial3DRef}
+              dataset={dataset}
+              layout={layout}
+              selectedNodeId={selectedNodeId}
+              hoveredNodeId={hoveredNodeId}
+              focusedDomain={focusedDomain}
+              activeBasisFilter={basisVisible}
+              hoveredBasis={hoveredBasis}
+              activeGradeFilter={activeGradeFilter}
+              activeYearFilter={activeYearFilter}
+              explorationMode={explorationMode}
+              hideSensitive={hideSensitive}
+              hypothesisDecisions={hypothesisDecisions}
+              onSelectNode={onSelectNode}
+              onHoverNode={setHoveredNodeId}
+              onFocusDomain={handleFocusDomain}
+              onZoomPercentChange={setZoomPercent}
+              onWebGLUnavailable={() => {
+                setWebglAvailable(false);
+                setRenderMode('2d');
+              }}
+            />
+          ) : (
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onPointerLeave={handlePointerLeave}
+              onDoubleClick={handleDoubleClick}
+              aria-label="Interactive Intellectual Universe Constellation"
+              className={`block h-full w-full touch-none ${
+                isDraggingUi
+                  ? 'cursor-grabbing'
+                  : hoveredNodeId || hoveredClusterDomain
+                  ? 'cursor-pointer'
+                  : 'cursor-grab'
+              }`}
+            />
+          )}
+
+          {/* Left Vertical Epistemic Strata & Timeline Rail */}
+          <aside
+            aria-label="Epistemic strata and timeline filter"
+            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 flex-col items-start gap-1.5 rounded-2xl border border-white/[0.08] bg-[#060d0c]/88 px-2.5 py-3 font-mono text-[10px]"
+          >
+            <span className="px-2 pb-1 text-[9px] uppercase tracking-[0.14em] text-[#7f8794]">
+              Strata
+            </span>
+            {(['ALL', 'Q4', 'Q3', 'Q2', 'Q1'] as const).map((g) => {
+              const active = activeGradeFilter === g && !activeYearFilter;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => {
+                    setActiveGradeFilter(g);
+                    setActiveYearFilter(null);
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-left transition-colors whitespace-nowrap ${
+                    active
+                      ? 'border border-[#e6c373]/70 bg-[#e6c373]/15 text-[#e6c373] font-semibold'
+                      : 'text-[#8c95a6] hover:text-[#f5f5f3]'
+                  }`}
+                >
+                  {g === 'ALL' ? 'All' : g}
+                </button>
+              );
+            })}
+            {availableYears.length > 0 && (
+              <>
+                <div className="my-1 h-[1px] w-full bg-white/[0.08]" />
+                <span className="px-2 pb-0.5 text-[9px] uppercase tracking-[0.14em] text-[#7f8794]">
+                  Era
+                </span>
+                {availableYears.slice(-4).map((yr) => {
+                  const active = activeYearFilter === yr;
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() =>
+                        setActiveYearFilter((prev) => (prev === yr ? null : yr))
+                      }
+                      className={`rounded-full px-2.5 py-1 text-left transition-colors tabular-nums ${
+                        active
+                          ? 'border border-[#5eead4]/65 bg-[#5eead4]/14 text-[#5eead4] font-semibold'
+                          : 'text-[#8c95a6] hover:text-[#f5f5f3]'
+                      }`}
+                    >
+                      {yr}
+                    </button>
+                  );
+                })}
+              </>
+            )}
+          </aside>
 
           {/* Bottom-Left Telemetry Hover Card & Connection Layer Toggles */}
           <div className="pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 flex flex-col gap-2 max-w-[calc(100%-178px)] sm:max-w-[340px]">
             {hoveredNode && (
-              <div className="pointer-events-auto rounded-2xl border border-white/[0.14] bg-[rgba(12,13,16,0.94)] md:backdrop-blur-md px-4 py-3 shadow-2xl">
+              <div className="pointer-events-auto rounded-2xl border border-[#e6c373]/30 bg-[#060d0c]/95 px-4 py-3 shadow-2xl">
                 <div className="flex items-center gap-2 text-[10px] font-mono text-[#9ba3b0]">
                   <span
                     className="h-2 w-2 rounded-full"
@@ -1532,14 +1725,14 @@ export const GraphView: React.FC<GraphViewProps> = ({
               </div>
             )}
 
-            <div className="pointer-events-auto rounded-2xl border border-white/[0.1] bg-[rgba(12,13,16,0.92)] md:backdrop-blur-md overflow-hidden">
+            <div className="pointer-events-auto rounded-2xl border border-white/[0.1] bg-[#060d0c]/92 overflow-hidden">
               <button
                 type="button"
                 onClick={() => setShowLegend((v) => !v)}
                 className="flex w-full min-h-[38px] sm:min-h-[32px] items-center justify-between gap-2.5 px-3.5 py-2 text-[11px] font-mono text-[#9ba3b0] hover:text-[#f5f5f3]"
               >
                 <span className="inline-flex items-center gap-1.5 truncate">
-                  <Layers className="h-3.5 w-3.5 text-[#d4ff3a] shrink-0" />
+                  <Layers className="h-3.5 w-3.5 text-[#e6c373] shrink-0" />
                   <span className="truncate">Layers</span>
                 </span>
                 <span className="shrink-0 text-[#f5f5f3]/70">{showLegend ? 'Hide' : 'Show'}</span>
@@ -1601,7 +1794,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </div>
 
           {/* Bottom-Right Observatory Navigation Controls */}
-          <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 rounded-full border border-white/[0.1] bg-[rgba(12,13,16,0.92)] p-1 md:backdrop-blur-md">
+          <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 rounded-full border border-[#e6c373]/25 bg-[#060d0c]/94 p-1">
             <button
               type="button"
               onClick={() => zoomBy(1.26)}
@@ -1610,7 +1803,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
-            <span className="px-1.5 sm:px-2 font-mono text-[11px] text-[#9ba3b0] tabular-nums min-w-[42px] text-center">
+            <span className="px-1.5 sm:px-2 font-mono text-[11px] text-[#e6c373] tabular-nums min-w-[42px] text-center">
               {zoomPercent}%
             </span>
             <button
@@ -1626,14 +1819,20 @@ export const GraphView: React.FC<GraphViewProps> = ({
               type="button"
               onClick={() => {
                 setFocusedDomain(null);
+                setActiveGradeFilter('ALL');
+                setActiveYearFilter(null);
                 onSelectNode(null);
-                velocityRef.current = { vx: 0, vy: 0 };
-                targetCameraRef.current = fitUniverseCamera();
-                scheduleRenderRef.current();
+                if (renderMode === '3d') {
+                  spatial3DRef.current?.fitUniverse();
+                } else {
+                  velocityRef.current = { vx: 0, vy: 0 };
+                  targetCameraRef.current = fitUniverseCamera();
+                  scheduleRenderRef.current();
+                }
               }}
               aria-label="Reset universe view"
               title="Fit all constellations (0)"
-              className="inline-flex h-9 sm:h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] text-[#9ba3b0] hover:text-[#d4ff3a] hover:bg-white/[0.06] transition-colors"
+              className="inline-flex h-9 sm:h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] text-[#9ba3b0] hover:text-[#e6c373] hover:bg-white/[0.06] transition-colors"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Fit</span>
@@ -1652,10 +1851,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
           {/* Empty Selection Subtle Cue */}
           {!selectedNodeId && !hoveredNode && (
-            <div className="pointer-events-none absolute top-4 right-4 z-10 hidden md:flex items-center gap-2 rounded-full border border-white/[0.08] bg-[rgba(12,13,16,0.82)] px-3.5 py-1.5 text-[11px] text-[#9ba3b0] backdrop-blur-sm">
-              <Compass className="h-3.5 w-3.5 text-[#d4ff3a]" />
+            <div className="pointer-events-none absolute top-4 right-4 z-10 hidden md:flex items-center gap-2 rounded-full border border-white/[0.1] bg-[#060d0c]/90 px-3.5 py-1.5 text-[11px] text-[#9ba3b0]">
+              <Compass className="h-3.5 w-3.5 text-[#e6c373]" />
               <span>
-                Scroll to zoom · Drag with momentum · Click any star to inspect
+                {renderMode === '3d'
+                  ? 'Drag to orbit 3D space · Scroll to zoom · Click any sphere to inspect'
+                  : 'Scroll to zoom · Drag with momentum · Click any star to inspect'}
               </span>
             </div>
           )}

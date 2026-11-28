@@ -147,4 +147,14 @@ describe('MindArchitectureModule integration', () => {
       backdrop.remove();
     }
   });
+
+  it('renders GraphView with 3D Orbit / 2D Map toggle and Strata filter rail, falling back gracefully to 2D Map when WebGL is unavailable', () => {
+    const raw = loadRealDataset();
+    render(<MindArchitectureModule initialData={raw} initialView="graph" />);
+
+    expect(screen.getByRole('button', { name: /3D Orbit/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /2D Map/i })).toBeTruthy();
+    expect(screen.getByLabelText('Epistemic strata and timeline filter')).toBeTruthy();
+    expect(screen.getByLabelText('Interactive Intellectual Universe Constellation')).toBeTruthy();
+  });
 });
