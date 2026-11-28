@@ -386,3 +386,60 @@ export function prepareFirestoreMindPayload(
   }
   return payload;
 }
+
+export interface MindSyncMeta {
+  pendingSync: boolean;
+  lastSyncedHash: string | null;
+  lastSyncedAt: string | null;
+  quotaCooldownUntil: number | null;
+}
+
+const DEFAULT_MIND_SYNC_META: MindSyncMeta = {
+  pendingSync: false,
+  lastSyncedHash: null,
+  lastSyncedAt: null,
+  quotaCooldownUntil: null,
+};
+
+function mindSyncMetaKeyForScope(scope: string): string {
+  const safeScope = scope.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'guest';
+  return `${MIND_STORAGE_KEY_PREFIX}${safeScope}:syncmeta:v1`;
+}
+
+export function loadLocalMindSyncMeta(scope: string): MindSyncMeta {
+  if (typeof window === 'undefined') return { ...DEFAULT_MIND_SYNC_META };
+  try {
+    const raw = window.localStorage.getItem(mindSyncMetaKeyForScope(scope));
+    if (!raw) return { ...DEFAULT_MIND_SYNC_META };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_MIND_SYNC_META };
+    return {
+      pendingSync: parsed.pendingSync === true,
+      lastSyncedHash: typeof parsed.lastSyncedHash === 'string' ? parsed.lastSyncedHash : null,
+      lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
+      quotaCooldownUntil:
+        typeof parsed.quotaCooldownUntil === 'number' && Number.isFinite(parsed.quotaCooldownUntil)
+          ? parsed.quotaCooldownUntil
+          : null,
+    };
+  } catch {
+    return { ...DEFAULT_MIND_SYNC_META };
+  }
+}
+
+export function saveLocalMindSyncMeta(scope: string, meta: MindSyncMeta): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(mindSyncMetaKeyForScope(scope), JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota restrictions gracefully
+  }
+}
+
+export function computeMindWorkspaceHash(record: MindWorkspaceRecord): string {
+  const sanitized = sanitizeMindWorkspaceRecord(record, record.profile.ownerName);
+  const { updatedAt: _omitUpdated, profile, ...rest } = sanitized;
+  const { updatedAt: _omitProfileUpdated, ...profileContent } = profile;
+  return JSON.stringify({ ...rest, profile: profileContent });
+}
+

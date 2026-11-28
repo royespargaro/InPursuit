@@ -34,6 +34,30 @@ service cloud.firestore {
         && (listVal.size() == 0 || listVal[0] is map);
     }
 
+    function isValidPersonalOS(pos) {
+      return pos is map
+        && pos.keys().hasAll(['principles', 'decisions', 'claims', 'reflections', 'capacity'])
+        && pos.keys().hasOnly(['principles', 'decisions', 'claims', 'reflections', 'capacity'])
+        && isBoundedMapList(pos.principles, 200)
+        && isBoundedMapList(pos.decisions, 400)
+        && isBoundedMapList(pos.claims, 400)
+        && isBoundedMapList(pos.reflections, 1000)
+        && pos.capacity is map
+        && pos.capacity.keys().hasAll(['dailyMinutes', 'focusMinutes', 'taskEstimates'])
+        && pos.capacity.keys().hasOnly(['dailyMinutes', 'focusMinutes', 'taskEstimates'])
+        && pos.capacity.dailyMinutes is int && pos.capacity.dailyMinutes >= 15 && pos.capacity.dailyMinutes <= 1440
+        && pos.capacity.focusMinutes is int && pos.capacity.focusMinutes >= 5 && pos.capacity.focusMinutes <= 480
+        && pos.capacity.taskEstimates is map && pos.capacity.taskEstimates.size() <= 1000;
+    }
+
+    function isValidTombstones(ts) {
+      return ts is map
+        && ts.keys().hasOnly([
+          'lifeAreas', 'goals', 'projects', 'tasks', 'habits',
+          'dailyPlans', 'dailyReviews', 'principles', 'decisions', 'claims', 'reflections'
+        ]);
+    }
+
     // v3 workspace validation blueprint (preserved for non-destructive live sync & rollback)
     function isValidV3Workspace(data) {
       let reqKeys = [
@@ -58,6 +82,9 @@ service cloud.firestore {
         'habitLogs',
         'dailyPlans',
         'dailyReviews',
+        'personalOS',
+        'tombstones',
+        'lastModifiedByDevice',
         'updatedAt'
       ];
       return data.keys().hasAll(reqKeys)
@@ -73,6 +100,9 @@ service cloud.firestore {
         && isBoundedMapList(data.habitLogs, 10000)
         && isBoundedMapList(data.dailyPlans, 1000)
         && isBoundedMapList(data.dailyReviews, 1000)
+        && (!('personalOS' in data) || isValidPersonalOS(data.personalOS))
+        && (!('tombstones' in data) || isValidTombstones(data.tombstones))
+        && (!('lastModifiedByDevice' in data) || (data.lastModifiedByDevice is string && data.lastModifiedByDevice.size() <= 128))
         && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
     }
 
@@ -193,12 +223,26 @@ service cloud.firestore {
         && isValidTimestampStr(profile.updatedAt);
     }
 
+    function isValidMindModel(model) {
+      return model is map
+        && model.keys().hasAll(['sources', 'observations', 'claims', 'relationships', 'selfReports', 'reviewEvents', 'updatedAt'])
+        && model.keys().hasOnly(['sources', 'observations', 'claims', 'relationships', 'selfReports', 'reviewEvents', 'updatedAt'])
+        && isBoundedMapList(model.sources, 500)
+        && isBoundedMapList(model.observations, 1000)
+        && isBoundedMapList(model.claims, 800)
+        && isBoundedMapList(model.relationships, 1200)
+        && isBoundedMapList(model.selfReports, 500)
+        && isBoundedMapList(model.reviewEvents, 1000)
+        && isValidTimestampStr(model.updatedAt);
+    }
+
     function isValidMindArchitectureDoc(data, docId) {
       return docId == 'default'
         && data.keys().hasAll(['schemaVersion', 'profile', 'customDataset', 'hypothesisDecisions', 'recentExplorations', 'updatedAt'])
-        && data.keys().hasOnly(['schemaVersion', 'profile', 'customDataset', 'hypothesisDecisions', 'recentExplorations', 'updatedAt'])
+        && data.keys().hasOnly(['schemaVersion', 'model', 'profile', 'customDataset', 'hypothesisDecisions', 'recentExplorations', 'updatedAt'])
         && data.schemaVersion is int
-        && data.schemaVersion == 1
+        && data.schemaVersion in [1, 2]
+        && (data.schemaVersion == 1 || ('model' in data && isValidMindModel(data.model)))
         && isValidMindProfile(data.profile)
         && (
           (data.profile.mode == 'sample' && data.customDataset == null)
@@ -314,6 +358,9 @@ service cloud.firestore {
               'habitLogs',
               'dailyPlans',
               'dailyReviews',
+              'personalOS',
+              'tombstones',
+              'lastModifiedByDevice',
               'updatedAt'
             ])
             && incoming().diff(existing()).changedKeys().hasOnly([
@@ -327,6 +374,9 @@ service cloud.firestore {
               'habitLogs',
               'dailyPlans',
               'dailyReviews',
+              'personalOS',
+              'tombstones',
+              'lastModifiedByDevice',
               'updatedAt'
             ])
           )
@@ -430,15 +480,23 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidDateKey(dateKey);
       }
 
+      match /personalOS/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'default';
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default' && isValidPersonalOS(incoming());
+        allow update: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default' && isValidPersonalOS(incoming());
+        allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default';
+      }
+
       match /mindArchitecture/{docId} {
         allow get: if isOwner(userId) && isValidId(userId) && docId == 'default';
         allow list: if isOwner(userId) && isValidId(userId);
         allow create: if isOwner(userId) && isVerified() && isValidId(userId) && isValidMindArchitectureDoc(incoming(), docId);
         allow update: if isOwner(userId) && isVerified() && isValidId(userId)
           && isValidMindArchitectureDoc(incoming(), docId)
-          && incoming().schemaVersion == existing().schemaVersion
+          && incoming().schemaVersion >= existing().schemaVersion
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'profile', 'customDataset', 'hypothesisDecisions', 'recentExplorations', 'updatedAt'
+            'schemaVersion', 'model', 'profile', 'customDataset', 'hypothesisDecisions', 'recentExplorations', 'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default';
       }

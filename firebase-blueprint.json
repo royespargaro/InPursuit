@@ -46,6 +46,19 @@
           "type": "array",
           "description": "Daily reflection entries keyed by YYYY-MM-DD (v3, max 1000 items)"
         },
+        "personalOS": {
+          "type": "object",
+          "description": "Personal OS principles, decisions, knowledge claims, guided reflections, and capacity settings"
+        },
+        "tombstones": {
+          "type": "object",
+          "description": "Keyed deletion timestamps per collection for cross-device deletion propagation"
+        },
+        "lastModifiedByDevice": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Device identifier of last workspace update"
+        },
         "migrationStatus": {
           "type": "string",
           "enum": ["pending", "completed"],
@@ -212,12 +225,26 @@
       },
       "required": ["role"]
     },
+    "PersonalOSDoc": {
+      "title": "PersonalOSDoc",
+      "description": "Personal OS principles, decisions, claims, reflections, and capacity settings",
+      "type": "object",
+      "properties": {
+        "principles": { "type": "array" },
+        "decisions": { "type": "array" },
+        "claims": { "type": "array" },
+        "reflections": { "type": "array" },
+        "capacity": { "type": "object" }
+      },
+      "required": ["principles", "decisions", "claims", "reflections", "capacity"]
+    },
     "MindArchitectureDoc": {
       "title": "MindArchitectureDoc",
-      "description": "Per-user Mind Architecture profile, custom intellectual graph, review decisions, and recent explorations",
+      "description": "Per-user Mind Architecture profile, epistemic model, custom intellectual graph, review decisions, and recent explorations",
       "type": "object",
       "properties": {
         "schemaVersion": { "type": "integer" },
+        "model": { "type": "object" },
         "profile": { "type": "object" },
         "customDataset": { "type": "object" },
         "hypothesisDecisions": { "type": "object" },
@@ -231,6 +258,10 @@
     "/users/{userId}": {
       "schema": "UserWorkspace",
       "description": "Single-owner v3 workspace document or v4 metadata document"
+    },
+    "/users/{userId}/personalOS/{docId}": {
+      "schema": "PersonalOSDoc",
+      "description": "Per-user Personal OS workspace document ('default')"
     },
     "/users/{userId}/mindArchitecture/{docId}": {
       "schema": "MindArchitectureDoc",

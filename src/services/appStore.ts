@@ -3,6 +3,7 @@ import type {
   BackupEnvelope,
   DailyPlan,
   DailyReview,
+  Goal,
   Habit,
   HabitLog,
   LifeArea,
@@ -11,10 +12,13 @@ import type {
   ProjectStatus,
   PersonalOSData,
   Status,
+  SyncErrorKind,
   SyncMeta,
   TaskStatus,
+  WeekdayKey,
   WorkspaceMetaV4,
   WorkspaceSummary,
+  WorkspaceTombstones,
 } from '../types';
 import { localDateKey } from '../utils/habitUtils';
 import { enforceActiveProjectLimit, MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
@@ -29,8 +33,25 @@ export const GUEST_DIRTY_KEY = 'inpursuit.guest_dirty.v1';
 export const LOCAL_MODE_STORAGE_KEY = 'inpursuit.local_mode';
 export const ONBOARDING_KEY_PREFIX = 'inpursuit.onboarding.v1.';
 export const ACCOUNT_DELETION_STATE_KEY = 'inpursuit.deletion_state.v1';
+export const DEVICE_ID_STORAGE_KEY = 'inpursuit.device_id.v1';
 
 let recoveryNotice = '';
+const VALID_WEEKDAYS = new Set<WeekdayKey>(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+const MAX_TOMBSTONES_PER_BUCKET = 200;
+const TOMBSTONE_BUCKETS = [
+  'lifeAreas',
+  'goals',
+  'projects',
+  'tasks',
+  'habits',
+  'dailyPlans',
+  'dailyReviews',
+  'principles',
+  'decisions',
+  'claims',
+  'reflections',
+] as const;
+type TombstoneBucket = (typeof TOMBSTONE_BUCKETS)[number];
 
 export const WORKSPACE_LIMITS = {
   lifeAreas: 50,
@@ -57,6 +78,20 @@ const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const id = () => globalThis.crypto?.randomUUID?.() ?? `hl-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
 export const createId = id;
+
+export function getOrCreateDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{4,128}$/.test(existing)) {
+      return existing;
+    }
+    const generated = `dev-${id()}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return `dev-${id()}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  }
+}
 
 export function consumeLoadWarning(): string {
   const notice = recoveryNotice;
@@ -350,6 +385,91 @@ function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
   };
 }
 
+function sanitizeTombstoneMap(raw: unknown): Record<string, string> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const entries = Object.entries(raw)
+    .filter((entry): entry is [string, string] => {
+      const [k, v] = entry;
+      return isString(k) && k.trim().length > 0 && k.length <= 128 && isString(v) && v.trim().length > 0;
+    })
+    .map(([k, v]) => [k.trim(), clampStr(v.trim(), 40)] as const)
+    .sort((a, b) => b[1].localeCompare(a[1]))
+    .slice(0, MAX_TOMBSTONES_PER_BUCKET);
+  if (entries.length === 0) return undefined;
+  return Object.fromEntries(entries);
+}
+
+function sanitizeTombstones(raw: unknown): WorkspaceTombstones | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: WorkspaceTombstones = {};
+  let hasAny = false;
+  for (const bucket of TOMBSTONE_BUCKETS) {
+    const cleaned = sanitizeTombstoneMap(raw[bucket]);
+    if (cleaned) {
+      out[bucket] = cleaned;
+      hasAny = true;
+    }
+  }
+  return hasAny ? out : undefined;
+}
+
+export function recordWorkspaceTombstones(
+  prev: AppData,
+  next: AppData,
+  nowIso = new Date().toISOString(),
+): WorkspaceTombstones | undefined {
+  const stampedAt = clampStr(nowIso, 40);
+  const merged: WorkspaceTombstones = sanitizeTombstones(next.tombstones ?? prev.tombstones) ?? {};
+
+  const applyBucket = (bucket: TombstoneBucket, prevKeys: readonly string[], nextKeys: readonly string[]) => {
+    const nextSet = new Set(nextKeys);
+    const bucketMap: Record<string, string> = { ...(merged[bucket] ?? {}) };
+    for (const k of prevKeys) {
+      if (k && !nextSet.has(k)) {
+        bucketMap[k] = stampedAt;
+      }
+    }
+    for (const k of nextKeys) {
+      if (k && k in bucketMap) {
+        delete bucketMap[k];
+      }
+    }
+    const cleaned = sanitizeTombstoneMap(bucketMap);
+    if (cleaned) merged[bucket] = cleaned;
+    else delete merged[bucket];
+  };
+
+  applyBucket('lifeAreas', prev.lifeAreas.map(x => x.id), next.lifeAreas.map(x => x.id));
+  applyBucket('goals', prev.goals.map(x => x.id), next.goals.map(x => x.id));
+  applyBucket('projects', prev.projects.map(x => x.id), next.projects.map(x => x.id));
+  applyBucket('tasks', prev.tasks.map(x => x.id), next.tasks.map(x => x.id));
+  applyBucket('habits', prev.habits.map(x => x.id), next.habits.map(x => x.id));
+  applyBucket('dailyPlans', prev.dailyPlans.map(x => x.date), next.dailyPlans.map(x => x.date));
+  applyBucket('dailyReviews', prev.dailyReviews.map(x => x.date), next.dailyReviews.map(x => x.date));
+  applyBucket(
+    'principles',
+    prev.personalOS?.principles.map(x => x.id) ?? [],
+    next.personalOS?.principles.map(x => x.id) ?? [],
+  );
+  applyBucket(
+    'decisions',
+    prev.personalOS?.decisions.map(x => x.id) ?? [],
+    next.personalOS?.decisions.map(x => x.id) ?? [],
+  );
+  applyBucket(
+    'claims',
+    prev.personalOS?.claims.map(x => x.id) ?? [],
+    next.personalOS?.claims.map(x => x.id) ?? [],
+  );
+  applyBucket(
+    'reflections',
+    prev.personalOS?.reflections.map(x => x.id) ?? [],
+    next.personalOS?.reflections.map(x => x.id) ?? [],
+  );
+
+  return sanitizeTombstones(merged);
+}
+
 export function sanitizeAppData(data: AppData): AppData {
   const lifeAreas = dedupeById(data.lifeAreas)
     .slice(0, WORKSPACE_LIMITS.lifeAreas)
@@ -364,28 +484,69 @@ export function sanitizeAppData(data: AppData): AppData {
 
   const goals = dedupeById(data.goals)
     .slice(0, WORKSPACE_LIMITS.goals)
-    .map(goal => ({
-      ...goal,
-      id: clampStr(goal.id, 128),
-      lifeAreaId: goal.lifeAreaId && lifeAreaIds.has(goal.lifeAreaId) ? goal.lifeAreaId : null,
-      title: clampStr(goal.title, 240),
-      outcome: clampStr(goal.outcome, 2000),
-      targetDate: clampStr(goal.targetDate, 20),
-      createdAt: clampStr(goal.createdAt, 40),
-    }));
+    .map((goal): Goal => {
+      const cleanGoal: Goal = {
+        ...goal,
+        id: clampStr(goal.id, 128),
+        lifeAreaId: goal.lifeAreaId && lifeAreaIds.has(goal.lifeAreaId) ? goal.lifeAreaId : null,
+        title: clampStr(goal.title, 240),
+        outcome: clampStr(goal.outcome, 2000),
+        targetDate: clampStr(goal.targetDate, 20),
+        createdAt: clampStr(goal.createdAt, 40),
+      };
+      if (typeof goal.pillarWeightPct === 'number' && Number.isFinite(goal.pillarWeightPct)) {
+        cleanGoal.pillarWeightPct = Math.max(0, Math.min(100, Math.round(goal.pillarWeightPct)));
+      } else {
+        delete cleanGoal.pillarWeightPct;
+      }
+      if (Array.isArray(goal.successCriteria)) {
+        cleanGoal.successCriteria = goal.successCriteria
+          .filter(c => isRecord(c) && isString(c.id) && isString(c.text))
+          .slice(0, 100)
+          .map(c => ({
+            id: clampStr(c.id, 128),
+            text: clampStr(c.text, 500),
+            ...(typeof c.done === 'boolean' ? { done: c.done } : {}),
+            ...(isString(c.importId) ? { importId: clampStr(c.importId, 128) } : {}),
+            ...(isString(c.sourceQuote) ? { sourceQuote: clampStr(c.sourceQuote, 500) } : {}),
+          }));
+      }
+      if (Array.isArray(goal.principles)) {
+        cleanGoal.principles = goal.principles
+          .filter(p => isRecord(p) && isString(p.id) && isString(p.text))
+          .slice(0, 100)
+          .map(p => ({
+            id: clampStr(p.id, 128),
+            text: clampStr(p.text, 500),
+            ...(isString(p.importId) ? { importId: clampStr(p.importId, 128) } : {}),
+            ...(isString(p.sourceQuote) ? { sourceQuote: clampStr(p.sourceQuote, 500) } : {}),
+          }));
+      }
+      if (isString(goal.importId)) cleanGoal.importId = clampStr(goal.importId, 128);
+      if (isString(goal.sourceQuote)) cleanGoal.sourceQuote = clampStr(goal.sourceQuote, 500);
+      return cleanGoal;
+    });
   const goalIds = new Set(goals.map(g => g.id));
 
   const projects = dedupeById(data.projects)
     .slice(0, WORKSPACE_LIMITS.projects)
-    .map(project => ({
-      ...project,
-      id: clampStr(project.id, 128),
-      goalId: project.goalId && goalIds.has(project.goalId) ? project.goalId : null,
-      title: clampStr(project.title, 240),
-      description: clampStr(project.description, 2000),
-      dueDate: clampStr(project.dueDate, 20),
-      createdAt: clampStr(project.createdAt, 40),
-    }));
+    .map((project): Project => {
+      const cleanProject: Project = {
+        ...project,
+        id: clampStr(project.id, 128),
+        goalId: project.goalId && goalIds.has(project.goalId) ? project.goalId : null,
+        title: clampStr(project.title, 240),
+        description: clampStr(project.description, 2000),
+        dueDate: clampStr(project.dueDate, 20),
+        createdAt: clampStr(project.createdAt, 40),
+      };
+      if (isString(project.startDate)) cleanProject.startDate = clampStr(project.startDate, 20);
+      if (isString(project.theme)) cleanProject.theme = clampStr(project.theme, 240);
+      if (isString(project.exitCondition)) cleanProject.exitCondition = clampStr(project.exitCondition, 500);
+      if (isString(project.importId)) cleanProject.importId = clampStr(project.importId, 128);
+      if (isString(project.sourceQuote)) cleanProject.sourceQuote = clampStr(project.sourceQuote, 500);
+      return cleanProject;
+    });
   const projectIds = new Set(projects.map(p => p.id));
 
   const tasks = dedupeById(data.tasks)
@@ -413,24 +574,63 @@ export function sanitizeAppData(data: AppData): AppData {
         dueDate: clampStr(task.dueDate, 20),
         createdAt: clampStr(task.createdAt, 40),
         completedAt: task.completedAt ? clampStr(task.completedAt, 40) : null,
-      ...(typeof task.estimatedMinutes === 'number' && Number.isFinite(task.estimatedMinutes) ? { estimatedMinutes: Math.max(5, Math.min(1440, Math.round(task.estimatedMinutes))) } : {}),
+        ...(typeof task.estimatedMinutes === 'number' && Number.isFinite(task.estimatedMinutes)
+          ? { estimatedMinutes: Math.max(5, Math.min(1440, Math.round(task.estimatedMinutes))) }
+          : {}),
       };
       if (targetQuantity !== undefined) cleanTask.targetQuantity = targetQuantity;
       else delete cleanTask.targetQuantity;
       if (completedQuantity !== undefined) cleanTask.completedQuantity = completedQuantity;
       else delete cleanTask.completedQuantity;
+      if (isString(task.importId)) cleanTask.importId = clampStr(task.importId, 128);
+      if (isString(task.sourceQuote)) cleanTask.sourceQuote = clampStr(task.sourceQuote, 500);
       return cleanTask;
     });
   const taskIds = new Set(tasks.map(t => t.id));
 
   const habits = dedupeById(data.habits)
     .slice(0, WORKSPACE_LIMITS.habits)
-    .map(habit => ({
-      ...habit,
-      id: clampStr(habit.id, 128),
-      name: clampStr(habit.name, 160),
-      createdAt: clampStr(habit.createdAt, 40),
-    }));
+    .map((habit): Habit => {
+      const cleanHabit: Habit = {
+        ...habit,
+        id: clampStr(habit.id, 128),
+        name: clampStr(habit.name, 160),
+        createdAt: clampStr(habit.createdAt, 40),
+      };
+      if ('goalId' in habit) {
+        cleanHabit.goalId = habit.goalId && goalIds.has(habit.goalId) ? habit.goalId : null;
+      }
+      if (typeof habit.targetCount === 'number' && Number.isFinite(habit.targetCount) && habit.targetCount > 0) {
+        cleanHabit.targetCount = Math.max(1, Math.min(21, Math.round(habit.targetCount)));
+      } else {
+        delete cleanHabit.targetCount;
+      }
+      if (Array.isArray(habit.days)) {
+        const filteredDays = [...new Set(habit.days.filter((d): d is WeekdayKey => VALID_WEEKDAYS.has(d)))];
+        if (filteredDays.length > 0) cleanHabit.days = filteredDays;
+        else delete cleanHabit.days;
+      }
+      if (isRecord(habit.timeBlock) && isString(habit.timeBlock.start) && isString(habit.timeBlock.end)) {
+        cleanHabit.timeBlock = {
+          start: clampStr(habit.timeBlock.start, 10),
+          end: clampStr(habit.timeBlock.end, 10),
+        };
+      } else {
+        delete cleanHabit.timeBlock;
+      }
+      if (typeof habit.difficulty === 'number' && Number.isFinite(habit.difficulty)) {
+        cleanHabit.difficulty = Math.max(1, Math.min(5, Math.round(habit.difficulty)));
+      } else {
+        delete cleanHabit.difficulty;
+      }
+      if (isString(habit.minimumVersion)) cleanHabit.minimumVersion = clampStr(habit.minimumVersion, 300);
+      if (isString(habit.cue)) cleanHabit.cue = clampStr(habit.cue, 300);
+      if (isString(habit.friction)) cleanHabit.friction = clampStr(habit.friction, 300);
+      if (isString(habit.recoveryPlan)) cleanHabit.recoveryPlan = clampStr(habit.recoveryPlan, 400);
+      if (isString(habit.importId)) cleanHabit.importId = clampStr(habit.importId, 128);
+      if (isString(habit.sourceQuote)) cleanHabit.sourceQuote = clampStr(habit.sourceQuote, 500);
+      return cleanHabit;
+    });
   const habitById = new Map(habits.map(h => [h.id, h]));
 
   const seenLogs = new Set<string>();
@@ -506,6 +706,11 @@ export function sanitizeAppData(data: AppData): AppData {
     dailyReviews,
   };
   if (data.personalOS) normalized.personalOS = sanitizePersonalOS(data.personalOS);
+  const tombstones = sanitizeTombstones(data.tombstones);
+  if (tombstones) normalized.tombstones = tombstones;
+  if (isString(data.lastModifiedByDevice) && data.lastModifiedByDevice.trim()) {
+    normalized.lastModifiedByDevice = clampStr(data.lastModifiedByDevice.trim(), 128);
+  }
   if (typeof data.syncVersion === 'number' && Number.isInteger(data.syncVersion) && data.syncVersion >= 0) {
     normalized.syncVersion = data.syncVersion;
   }
@@ -555,7 +760,12 @@ export function classifyRemoteSnapshot(value: unknown): RemoteSnapshotClassifica
 }
 
 export function computeWorkspaceHash(data: AppData): string {
-  const { updatedAt: _omitUpdated, syncVersion: _omitVersion, ...content } = sanitizeAppData(data);
+  const {
+    updatedAt: _omitUpdated,
+    syncVersion: _omitVersion,
+    lastModifiedByDevice: _omitDevice,
+    ...content
+  } = sanitizeAppData(data);
   return JSON.stringify(content);
 }
 
@@ -661,12 +871,40 @@ export function saveSyncBase(uid: string, data: AppData): void {
   }
 }
 
+const VALID_ERROR_KINDS = new Set<SyncErrorKind>([
+  'none',
+  'offline',
+  'auth-expired',
+  'auth-unverified',
+  'permission-denied',
+  'quota-exceeded',
+  'server-error',
+  'validation-error',
+  'incompatible-schema',
+  'conflict',
+]);
+
+const DEFAULT_SYNC_META: SyncMeta = {
+  pendingSync: false,
+  lastSyncedAt: null,
+  lastUpdatedByTab: null,
+  remoteSyncVersion: null,
+  localRevision: 0,
+  lastSyncedRevision: 0,
+  lastSyncedHash: null,
+  pendingChangesCount: 0,
+  lastErrorKind: 'none',
+  lastErrorMessage: null,
+  quotaCooldownUntil: null,
+  deviceId: null,
+};
+
 export function loadSyncMeta(uid: string): SyncMeta {
   try {
     const raw = localStorage.getItem(`${SYNC_META_PREFIX}${uid}`);
-    if (!raw) return { pendingSync: false, lastSyncedAt: null, lastUpdatedByTab: null, remoteSyncVersion: null };
+    if (!raw) return { ...DEFAULT_SYNC_META };
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return { pendingSync: false, lastSyncedAt: null, lastUpdatedByTab: null, remoteSyncVersion: null };
+    if (!isRecord(parsed)) return { ...DEFAULT_SYNC_META };
     return {
       pendingSync: parsed.pendingSync === true,
       lastSyncedAt: isString(parsed.lastSyncedAt) ? parsed.lastSyncedAt : null,
@@ -675,9 +913,34 @@ export function loadSyncMeta(uid: string): SyncMeta {
         typeof parsed.remoteSyncVersion === 'number' && Number.isInteger(parsed.remoteSyncVersion) && parsed.remoteSyncVersion >= 0
           ? parsed.remoteSyncVersion
           : null,
+      localRevision:
+        typeof parsed.localRevision === 'number' && Number.isInteger(parsed.localRevision) && parsed.localRevision >= 0
+          ? parsed.localRevision
+          : 0,
+      lastSyncedRevision:
+        typeof parsed.lastSyncedRevision === 'number' && Number.isInteger(parsed.lastSyncedRevision) && parsed.lastSyncedRevision >= 0
+          ? parsed.lastSyncedRevision
+          : 0,
+      lastSyncedHash: isString(parsed.lastSyncedHash) ? parsed.lastSyncedHash : null,
+      pendingChangesCount:
+        typeof parsed.pendingChangesCount === 'number' && Number.isInteger(parsed.pendingChangesCount) && parsed.pendingChangesCount >= 0
+          ? parsed.pendingChangesCount
+          : parsed.pendingSync === true
+            ? 1
+            : 0,
+      lastErrorKind:
+        isString(parsed.lastErrorKind) && VALID_ERROR_KINDS.has(parsed.lastErrorKind as SyncErrorKind)
+          ? (parsed.lastErrorKind as SyncErrorKind)
+          : 'none',
+      lastErrorMessage: isString(parsed.lastErrorMessage) ? parsed.lastErrorMessage : null,
+      quotaCooldownUntil:
+        typeof parsed.quotaCooldownUntil === 'number' && Number.isFinite(parsed.quotaCooldownUntil)
+          ? parsed.quotaCooldownUntil
+          : null,
+      deviceId: isString(parsed.deviceId) ? parsed.deviceId : null,
     };
   } catch {
-    return { pendingSync: false, lastSyncedAt: null, lastUpdatedByTab: null, remoteSyncVersion: null };
+    return { ...DEFAULT_SYNC_META };
   }
 }
 
@@ -796,12 +1059,56 @@ export function hasMeaningfulWorkspaceData(data: AppData): boolean {
   return data.habits.some(h => !starterSet.has(h.name));
 }
 
+function mergeTombstoneMaps(
+  localMap?: Record<string, string>,
+  remoteMap?: Record<string, string>,
+): Record<string, string> | undefined {
+  if (!localMap && !remoteMap) return undefined;
+  const combined: Record<string, string> = {};
+  for (const source of [localMap, remoteMap]) {
+    if (!source) continue;
+    for (const [key, ts] of Object.entries(source)) {
+      if (!combined[key] || ts > combined[key]) {
+        combined[key] = ts;
+      }
+    }
+  }
+  return sanitizeTombstoneMap(combined);
+}
+
+function mergeWorkspaceTombstones(
+  localTombstones?: WorkspaceTombstones,
+  remoteTombstones?: WorkspaceTombstones,
+): WorkspaceTombstones | undefined {
+  if (!localTombstones && !remoteTombstones) return undefined;
+  const out: WorkspaceTombstones = {};
+  let hasAny = false;
+  for (const bucket of TOMBSTONE_BUCKETS) {
+    const merged = mergeTombstoneMaps(localTombstones?.[bucket], remoteTombstones?.[bucket]);
+    if (merged) {
+      out[bucket] = merged;
+      hasAny = true;
+    }
+  }
+  return hasAny ? out : undefined;
+}
+
+function getItemRecencyTimestamp(item: unknown): string {
+  if (!isRecord(item)) return '';
+  if (isString(item.updatedAt) && item.updatedAt) return item.updatedAt;
+  if (isString(item.completedAt) && item.completedAt) return item.completedAt;
+  if (isString(item.createdAt) && item.createdAt) return item.createdAt;
+  return '';
+}
+
 function mergeKeyedCollection<T>(
   baseItems: readonly T[],
   localItems: readonly T[],
   remoteItems: readonly T[],
   keyOf: (item: T) => string,
   preferLocalOnConflict: boolean,
+  localTombstones?: Record<string, string>,
+  remoteTombstones?: Record<string, string>,
 ): T[] {
   const baseMap = new Map(baseItems.map(item => [keyOf(item), item]));
   const localMap = new Map(localItems.map(item => [keyOf(item), item]));
@@ -827,6 +1134,8 @@ function mergeKeyedCollection<T>(
     const bJson = b ? JSON.stringify(b) : null;
     const lJson = l ? JSON.stringify(l) : null;
     const rJson = r ? JSON.stringify(r) : null;
+    const localDelTs = localTombstones?.[key];
+    const remoteDelTs = remoteTombstones?.[key];
 
     if (l && r) {
       if (lJson === rJson) {
@@ -839,13 +1148,22 @@ function mergeKeyedCollection<T>(
         out.push(preferLocalOnConflict ? l : r);
       }
     } else if (l && !r) {
-      // Present locally, absent remotely: keep if newly added or edited locally vs deleted remotely when preferLocal
-      if (!b || (lJson !== bJson && preferLocalOnConflict)) {
+      if (remoteDelTs) {
+        const localRecency = getItemRecencyTimestamp(l);
+        // Honor remote deletion unless local recreated/modified this item strictly after deletion
+        if (localRecency && localRecency > remoteDelTs && (!b || (lJson !== bJson && preferLocalOnConflict))) {
+          out.push(l);
+        }
+      } else if (!b || (lJson !== bJson && preferLocalOnConflict)) {
         out.push(l);
       }
     } else if (!l && r) {
-      // Present remotely, absent locally: keep if newly added remotely or edited remotely vs deleted locally
-      if (!b || (rJson !== bJson && !preferLocalOnConflict)) {
+      if (localDelTs) {
+        const remoteRecency = getItemRecencyTimestamp(r);
+        if (remoteRecency && remoteRecency > localDelTs && (!b || (rJson !== bJson && !preferLocalOnConflict))) {
+          out.push(r);
+        }
+      } else if (!b || (rJson !== bJson && !preferLocalOnConflict)) {
         out.push(r);
       }
     }
@@ -902,7 +1220,14 @@ export interface DetailedMergeResult {
 }
 
 
-function mergePersonalOS(base: PersonalOSData | undefined, local: PersonalOSData | undefined, remote: PersonalOSData | undefined, preferLocal: boolean): PersonalOSData {
+function mergePersonalOS(
+  base: PersonalOSData | undefined,
+  local: PersonalOSData | undefined,
+  remote: PersonalOSData | undefined,
+  preferLocal: boolean,
+  localTombstones?: WorkspaceTombstones,
+  remoteTombstones?: WorkspaceTombstones,
+): PersonalOSData {
   const empty: PersonalOSData = { principles: [], decisions: [], claims: [], reflections: [], capacity: { dailyMinutes: 360, focusMinutes: 90, taskEstimates: {} } };
   const b = base ?? empty, l = local ?? empty, r = remote ?? empty;
   const choose = <T>(bv: T, lv: T, rv: T): T => {
@@ -918,10 +1243,10 @@ function mergePersonalOS(base: PersonalOSData | undefined, local: PersonalOSData
     if (typeof value === 'number') taskEstimates[key] = value;
   }
   return {
-    principles: mergeKeyedCollection(b.principles, l.principles, r.principles, x => x.id, preferLocal),
-    decisions: mergeKeyedCollection(b.decisions, l.decisions, r.decisions, x => x.id, preferLocal),
-    claims: mergeKeyedCollection(b.claims, l.claims, r.claims, x => x.id, preferLocal),
-    reflections: mergeKeyedCollection(b.reflections, l.reflections, r.reflections, x => x.id, preferLocal),
+    principles: mergeKeyedCollection(b.principles, l.principles, r.principles, x => x.id, preferLocal, localTombstones?.principles, remoteTombstones?.principles),
+    decisions: mergeKeyedCollection(b.decisions, l.decisions, r.decisions, x => x.id, preferLocal, localTombstones?.decisions, remoteTombstones?.decisions),
+    claims: mergeKeyedCollection(b.claims, l.claims, r.claims, x => x.id, preferLocal, localTombstones?.claims, remoteTombstones?.claims),
+    reflections: mergeKeyedCollection(b.reflections, l.reflections, r.reflections, x => x.id, preferLocal, localTombstones?.reflections, remoteTombstones?.reflections),
     capacity: {
       dailyMinutes: choose(b.capacity.dailyMinutes, l.capacity.dailyMinutes, r.capacity.dailyMinutes),
       focusMinutes: choose(b.capacity.focusMinutes, l.capacity.focusMinutes, r.capacity.focusMinutes),
@@ -937,11 +1262,13 @@ export function threeWayMergeWorkspaceDetailed(
   preferLocalOnConflict = true,
   selectedActiveProjectIds?: readonly string[],
 ): DetailedMergeResult {
-  const lifeAreas = mergeKeyedCollection(base.lifeAreas, local.lifeAreas, remote.lifeAreas, x => x.id, preferLocalOnConflict);
-  const goals = mergeKeyedCollection(base.goals, local.goals, remote.goals, x => x.id, preferLocalOnConflict);
-  const rawProjects = mergeKeyedCollection(base.projects, local.projects, remote.projects, x => x.id, preferLocalOnConflict);
-  const tasks = mergeKeyedCollection(base.tasks, local.tasks, remote.tasks, x => x.id, preferLocalOnConflict);
-  const habits = mergeKeyedCollection(base.habits, local.habits, remote.habits, x => x.id, preferLocalOnConflict);
+  const lt = local.tombstones;
+  const rt = remote.tombstones;
+  const lifeAreas = mergeKeyedCollection(base.lifeAreas, local.lifeAreas, remote.lifeAreas, x => x.id, preferLocalOnConflict, lt?.lifeAreas, rt?.lifeAreas);
+  const goals = mergeKeyedCollection(base.goals, local.goals, remote.goals, x => x.id, preferLocalOnConflict, lt?.goals, rt?.goals);
+  const rawProjects = mergeKeyedCollection(base.projects, local.projects, remote.projects, x => x.id, preferLocalOnConflict, lt?.projects, rt?.projects);
+  const tasks = mergeKeyedCollection(base.tasks, local.tasks, remote.tasks, x => x.id, preferLocalOnConflict, lt?.tasks, rt?.tasks);
+  const habits = mergeKeyedCollection(base.habits, local.habits, remote.habits, x => x.id, preferLocalOnConflict, lt?.habits, rt?.habits);
   const weeklyHabitIds = new Set(habits.filter(h => h.cadence === 'weekly_count').map(h => h.id));
   const habitLogs = mergeKeyedCollection(
     base.habitLogs,
@@ -950,7 +1277,7 @@ export function threeWayMergeWorkspaceDetailed(
     x => (weeklyHabitIds.has(x.habitId) && x.status === 'done' ? `id:${x.id}` : `${x.habitId}:${x.date}`),
     preferLocalOnConflict,
   );
-  const dailyPlans = mergeKeyedCollection(base.dailyPlans, local.dailyPlans, remote.dailyPlans, x => x.date, preferLocalOnConflict);
+  const dailyPlans = mergeKeyedCollection(base.dailyPlans, local.dailyPlans, remote.dailyPlans, x => x.date, preferLocalOnConflict, lt?.dailyPlans, rt?.dailyPlans);
 
   // Merge conflicting same-date DailyReview edits cleanly rather than silently dropping one side
   const baseReviewMap = new Map(base.dailyReviews.map(r => [r.date, r]));
@@ -971,14 +1298,15 @@ export function threeWayMergeWorkspaceDetailed(
       else if (bJson && rJson === bJson) dailyReviews.push(l);
       else dailyReviews.push(mergeReviewFields(preferLocalOnConflict ? l : r, preferLocalOnConflict ? r : l));
     } else if (l && !r) {
-      if (!b || JSON.stringify(l) !== JSON.stringify(b)) dailyReviews.push(l);
+      if (!rt?.dailyReviews?.[date] && (!b || JSON.stringify(l) !== JSON.stringify(b))) dailyReviews.push(l);
     } else if (!l && r) {
-      if (!b || JSON.stringify(r) !== JSON.stringify(b)) dailyReviews.push(r);
+      if (!lt?.dailyReviews?.[date] && (!b || JSON.stringify(r) !== JSON.stringify(b))) dailyReviews.push(r);
     }
   }
 
   const uncappedActive = rawProjects.filter(p => p.status === 'active');
   const applied = applySelectedActiveProjects(rawProjects, selectedActiveProjectIds);
+  const mergedTombstones = mergeWorkspaceTombstones(lt, rt);
 
   const data = sanitizeAppData({
     schemaVersion: 3,
@@ -990,7 +1318,10 @@ export function threeWayMergeWorkspaceDetailed(
     habitLogs,
     dailyPlans,
     dailyReviews,
-    personalOS: mergePersonalOS(base.personalOS, local.personalOS, remote.personalOS, preferLocalOnConflict),
+    ...(local.personalOS || remote.personalOS
+      ? { personalOS: mergePersonalOS(base.personalOS, local.personalOS, remote.personalOS, preferLocalOnConflict, lt, rt) }
+      : {}),
+    ...(mergedTombstones ? { tombstones: mergedTombstones } : {}),
     updatedAt: new Date().toISOString(),
   });
 
@@ -1029,13 +1360,21 @@ export function mergeWorkspaceDataDetailed(
   selectedActiveProjectIds?: readonly string[],
 ): DetailedMergeResult {
   const keyOf = (s: string) => s.trim().toLocaleLowerCase();
+  const notTombstoned = <T>(item: T, itemKey: string, oppositeTombstones?: Record<string, string>): boolean => {
+    const delTs = oppositeTombstones?.[itemKey];
+    if (!delTs) return true;
+    const recency = getItemRecencyTimestamp(item);
+    return Boolean(recency && recency > delTs);
+  };
+  const lt = local.tombstones;
+  const ct = cloud.tombstones;
 
-  const lifeAreas = [...cloud.lifeAreas];
+  const lifeAreas = cloud.lifeAreas.filter(a => notTombstoned(a, a.id, lt?.lifeAreas));
   const areaById = new Map(lifeAreas.map(a => [a.id, a]));
   const areaByName = new Map(lifeAreas.map(a => [keyOf(a.name), a]));
   const areaNamesUsed = new Set(lifeAreas.map(a => keyOf(a.name)));
   const areaIdMap = new Map<string, string>();
-  for (const area of local.lifeAreas) {
+  for (const area of local.lifeAreas.filter(a => notTombstoned(a, a.id, ct?.lifeAreas))) {
     const matched = areaByName.get(keyOf(area.name)) ?? areaById.get(area.id);
     if (matched) {
       areaIdMap.set(area.id, matched.id);
@@ -1058,12 +1397,12 @@ export function mergeWorkspaceDataDetailed(
     }
   }
 
-  const goals = [...cloud.goals];
+  const goals = cloud.goals.filter(g => notTombstoned(g, g.id, lt?.goals));
   const goalById = new Map(goals.map(g => [g.id, g]));
   const goalByTitle = new Map(goals.map(g => [keyOf(g.title), g]));
   const goalTitlesUsed = new Set(goals.map(g => keyOf(g.title)));
   const goalIdMap = new Map<string, string>();
-  for (const goal of local.goals) {
+  for (const goal of local.goals.filter(g => notTombstoned(g, g.id, ct?.goals))) {
     const mappedAreaId = goal.lifeAreaId ? (areaIdMap.get(goal.lifeAreaId) ?? goal.lifeAreaId) : null;
     const matched = goalByTitle.get(keyOf(goal.title)) ?? goalById.get(goal.id);
     const sameMeaning =
@@ -1092,12 +1431,12 @@ export function mergeWorkspaceDataDetailed(
     }
   }
 
-  const rawProjects = [...cloud.projects];
+  const rawProjects = cloud.projects.filter(p => notTombstoned(p, p.id, lt?.projects));
   const projectById = new Map(rawProjects.map(p => [p.id, p]));
   const projectByTitle = new Map(rawProjects.map(p => [keyOf(p.title), p]));
   const projectTitlesUsed = new Set(rawProjects.map(p => keyOf(p.title)));
   const projectIdMap = new Map<string, string>();
-  for (const project of local.projects) {
+  for (const project of local.projects.filter(p => notTombstoned(p, p.id, ct?.projects))) {
     const mappedGoalId = project.goalId ? (goalIdMap.get(project.goalId) ?? project.goalId) : null;
     const matched = projectByTitle.get(keyOf(project.title)) ?? projectById.get(project.id);
     const sameMeaning =
@@ -1129,12 +1468,12 @@ export function mergeWorkspaceDataDetailed(
     }
   }
 
-  const tasks = [...cloud.tasks];
+  const tasks = cloud.tasks.filter(t => notTombstoned(t, t.id, lt?.tasks));
   const taskById = new Map(tasks.map(t => [t.id, t]));
   const taskIdSet = new Set(tasks.map(t => t.id));
   const taskSigMap = new Map(tasks.map(t => [`${keyOf(t.title)}:${t.projectId ?? ''}:${t.dueDate}:${t.status}:${t.priority}`, t]));
   const taskIdMap = new Map<string, string>();
-  for (const task of local.tasks) {
+  for (const task of local.tasks.filter(t => notTombstoned(t, t.id, ct?.tasks))) {
     const mappedProjectId = task.projectId ? (projectIdMap.get(task.projectId) ?? task.projectId) : null;
     const sig = `${keyOf(task.title)}:${mappedProjectId ?? ''}:${task.dueDate}:${task.status}:${task.priority}`;
     const matchedBySig = taskSigMap.get(sig);
@@ -1159,12 +1498,12 @@ export function mergeWorkspaceDataDetailed(
     }
   }
 
-  const habits = [...cloud.habits];
+  const habits = cloud.habits.filter(h => notTombstoned(h, h.id, lt?.habits));
   const habitById = new Map(habits.map(h => [h.id, h]));
   const habitByName = new Map(habits.map(h => [keyOf(h.name), h]));
   const habitNamesUsed = new Set(habits.map(h => keyOf(h.name)));
   const habitIdMap = new Map<string, string>();
-  for (const habit of local.habits) {
+  for (const habit of local.habits.filter(h => notTombstoned(h, h.id, ct?.habits))) {
     const matched = habitByName.get(keyOf(habit.name)) ?? habitById.get(habit.id);
     const sameMeaning =
       matched &&
@@ -1210,8 +1549,8 @@ export function mergeWorkspaceDataDetailed(
     }
   }
 
-  const planMap = new Map(cloud.dailyPlans.map(p => [p.date, p]));
-  for (const plan of local.dailyPlans) {
+  const planMap = new Map(cloud.dailyPlans.filter(p => notTombstoned(p, p.date, lt?.dailyPlans)).map(p => [p.date, p]));
+  for (const plan of local.dailyPlans.filter(p => notTombstoned(p, p.date, ct?.dailyPlans))) {
     const existing = planMap.get(plan.date);
     const mappedIds = plan.priorityTaskIds.map(tid => taskIdMap.get(tid) ?? tid);
     if (!existing) {
@@ -1222,8 +1561,8 @@ export function mergeWorkspaceDataDetailed(
     }
   }
 
-  const reviewMap = new Map(cloud.dailyReviews.map(r => [r.date, r]));
-  for (const review of local.dailyReviews) {
+  const reviewMap = new Map(cloud.dailyReviews.filter(r => notTombstoned(r, r.date, lt?.dailyReviews)).map(r => [r.date, r]));
+  for (const review of local.dailyReviews.filter(r => notTombstoned(r, r.date, ct?.dailyReviews))) {
     const existing = reviewMap.get(review.date);
     if (!existing) {
       reviewMap.set(review.date, review);
@@ -1235,6 +1574,7 @@ export function mergeWorkspaceDataDetailed(
   const uncappedActive = rawProjects.filter(p => p.status === 'active');
   const applied = applySelectedActiveProjects(rawProjects, selectedActiveProjectIds);
 
+  const mergedTombstones = mergeWorkspaceTombstones(lt, ct);
   const data = sanitizeAppData({
     schemaVersion: 3,
     lifeAreas,
@@ -1245,7 +1585,10 @@ export function mergeWorkspaceDataDetailed(
     habitLogs,
     dailyPlans: [...planMap.values()],
     dailyReviews: [...reviewMap.values()],
-    personalOS: mergePersonalOS(cloud.personalOS, local.personalOS, cloud.personalOS, true),
+    ...(cloud.personalOS || local.personalOS
+      ? { personalOS: mergePersonalOS(undefined, local.personalOS, cloud.personalOS, true, lt, ct) }
+      : {}),
+    ...(mergedTombstones ? { tombstones: mergedTombstones } : {}),
     updatedAt: new Date().toISOString(),
   });
 
@@ -1262,19 +1605,30 @@ export function mergeWorkspaceData(cloud: AppData, local: AppData): AppData {
   return mergeWorkspaceDataDetailed(cloud, local).data;
 }
 
-export function buildBackupEnvelope(data: AppData): BackupEnvelope {
+export function buildBackupEnvelope(
+  data: AppData,
+  syncMetadata?: { synced: boolean; syncVersion: number | null; lastSyncedAt: string | null },
+): BackupEnvelope {
   const clean = sanitizeAppData(data);
-  const { syncVersion: _omitVersion, ...portableData } = clean;
+  const { syncVersion: docSyncVersion, ...portableData } = clean;
   return {
     format: 'inpursuit-backup',
     backupVersion: 1,
     exportedAt: new Date().toISOString(),
+    syncMetadata: syncMetadata ?? {
+      synced: typeof docSyncVersion === 'number' && docSyncVersion > 0,
+      syncVersion: typeof docSyncVersion === 'number' ? docSyncVersion : null,
+      lastSyncedAt: clean.updatedAt ?? null,
+    },
     data: portableData,
   };
 }
 
-export function exportData(data: AppData): void {
-  const envelope = buildBackupEnvelope(data);
+export function exportData(
+  data: AppData,
+  syncMetadata?: { synced: boolean; syncVersion: number | null; lastSyncedAt: string | null },
+): void {
+  const envelope = buildBackupEnvelope(data, syncMetadata);
   const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -1290,6 +1644,7 @@ export interface ParsedBackup {
   data: AppData;
   exportedAt: string | null;
   backupVersion: number | null;
+  syncMetadata?: BackupEnvelope['syncMetadata'];
   summary: WorkspaceSummary;
   archivedExcessProjects: number;
   rekeyedDuplicateIds: number;
@@ -1340,6 +1695,7 @@ export function inspectBackupText(rawText: string): ParsedBackup {
   let candidate: unknown = parsed;
   let exportedAt: string | null = null;
   let backupVersion: number | null = null;
+  let syncMetadata: BackupEnvelope['syncMetadata'];
 
   if (isRecord(parsed) && parsed.format === 'inpursuit-backup') {
     if (typeof parsed.backupVersion !== 'number' || parsed.backupVersion > 1) {
@@ -1347,6 +1703,16 @@ export function inspectBackupText(rawText: string): ParsedBackup {
     }
     backupVersion = parsed.backupVersion;
     exportedAt = isString(parsed.exportedAt) ? parsed.exportedAt : null;
+    if (isRecord(parsed.syncMetadata)) {
+      syncMetadata = {
+        synced: parsed.syncMetadata.synced === true,
+        syncVersion:
+          typeof parsed.syncMetadata.syncVersion === 'number' && Number.isInteger(parsed.syncMetadata.syncVersion)
+            ? parsed.syncMetadata.syncVersion
+            : null,
+        lastSyncedAt: isString(parsed.syncMetadata.lastSyncedAt) ? parsed.syncMetadata.lastSyncedAt : null,
+      };
+    }
     candidate = parsed.data;
   }
 
@@ -1366,6 +1732,7 @@ export function inspectBackupText(rawText: string): ParsedBackup {
     data: finalData,
     exportedAt,
     backupVersion,
+    syncMetadata,
     summary: summarizeWorkspace(finalData),
     archivedExcessProjects: enforced.archivedCount,
     rekeyedDuplicateIds: rekeyed.rekeyedCount,

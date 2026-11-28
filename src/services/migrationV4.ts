@@ -8,6 +8,7 @@ import type {
   HabitLog,
   HabitLogMonthDoc,
   LifeArea,
+  PersonalOSData,
   Project,
   Task,
   WorkspaceMetaV4,
@@ -24,6 +25,7 @@ export interface V4WorkspaceBundle {
   habitLogMonths: HabitLogMonthDoc[];
   dailyPlans: DailyPlan[];
   dailyReviews: DailyReview[];
+  personalOS?: PersonalOSData;
 }
 
 export interface MigrationPlanReport {
@@ -95,6 +97,7 @@ export function buildV4DocumentsFromV3(source: AppData): V4WorkspaceBundle {
     habitLogMonths,
     dailyPlans: clean.dailyPlans,
     dailyReviews: clean.dailyReviews,
+    ...(clean.personalOS ? { personalOS: clean.personalOS } : {}),
   };
 }
 
@@ -119,6 +122,7 @@ export function reconstructV3FromV4(bundle: V4WorkspaceBundle): AppData {
     habitLogs,
     dailyPlans: bundle.dailyPlans,
     dailyReviews: bundle.dailyReviews,
+    ...(bundle.personalOS ? { personalOS: bundle.personalOS } : {}),
     updatedAt: bundle.meta.updatedAt,
   });
 }
@@ -181,6 +185,9 @@ export async function migrateWorkspaceV3ToV4(
     ...bundle.habitLogMonths.map(item => ({ ref: doc(firestore, 'users', uid, 'habitLogMonths', item.month), data: { ...item } })),
     ...bundle.dailyPlans.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyPlans', item.date), data: { ...item } })),
     ...bundle.dailyReviews.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyReviews', item.date), data: { ...item } })),
+    ...(bundle.personalOS
+      ? [{ ref: doc(firestore, 'users', uid, 'personalOS', 'default'), data: { ...bundle.personalOS } }]
+      : []),
   ];
 
   if (!dryRun) {
@@ -220,16 +227,21 @@ export async function loadV4BundleFromFirestore(
   uid: string,
   meta: WorkspaceMetaV4,
 ): Promise<V4WorkspaceBundle> {
-  const [lifeAreasSnap, goalsSnap, projectsSnap, tasksSnap, habitsSnap, monthsSnap, plansSnap, reviewsSnap] = await Promise.all([
-    getDocs(collection(firestore, 'users', uid, 'lifeAreas')),
-    getDocs(collection(firestore, 'users', uid, 'goals')),
-    getDocs(collection(firestore, 'users', uid, 'projects')),
-    getDocs(collection(firestore, 'users', uid, 'tasks')),
-    getDocs(collection(firestore, 'users', uid, 'habits')),
-    getDocs(collection(firestore, 'users', uid, 'habitLogMonths')),
-    getDocs(collection(firestore, 'users', uid, 'dailyPlans')),
-    getDocs(collection(firestore, 'users', uid, 'dailyReviews')),
-  ]);
+  const [lifeAreasSnap, goalsSnap, projectsSnap, tasksSnap, habitsSnap, monthsSnap, plansSnap, reviewsSnap, personalOSSnap] =
+    await Promise.all([
+      getDocs(collection(firestore, 'users', uid, 'lifeAreas')),
+      getDocs(collection(firestore, 'users', uid, 'goals')),
+      getDocs(collection(firestore, 'users', uid, 'projects')),
+      getDocs(collection(firestore, 'users', uid, 'tasks')),
+      getDocs(collection(firestore, 'users', uid, 'habits')),
+      getDocs(collection(firestore, 'users', uid, 'habitLogMonths')),
+      getDocs(collection(firestore, 'users', uid, 'dailyPlans')),
+      getDocs(collection(firestore, 'users', uid, 'dailyReviews')),
+      getDoc(doc(firestore, 'users', uid, 'personalOS', 'default')).catch(() => null),
+    ]);
+
+  const personalOS =
+    personalOSSnap && personalOSSnap.exists() ? (personalOSSnap.data() as PersonalOSData) : undefined;
 
   return {
     meta,
@@ -241,6 +253,7 @@ export async function loadV4BundleFromFirestore(
     habitLogMonths: monthsSnap.docs.map(d => d.data() as HabitLogMonthDoc),
     dailyPlans: plansSnap.docs.map(d => d.data() as DailyPlan),
     dailyReviews: reviewsSnap.docs.map(d => d.data() as DailyReview),
+    ...(personalOS ? { personalOS } : {}),
   };
 }
 

@@ -1,5 +1,5 @@
 import { collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
-import type { AppData, WorkspaceMetaV4 } from '../types';
+import type { AppData, SyncErrorKind, WorkspaceMetaV4 } from '../types';
 import { classifyRemoteSnapshot, isValidAppData, sanitizeAppData, stripUndefinedDeep } from './appStore';
 import { auth, db } from './firebase';
 
@@ -90,6 +90,154 @@ export function isQuotaExceededError(error: unknown): boolean {
   );
 }
 
+export interface SyncErrorClassification {
+  kind: SyncErrorKind;
+  retryable: boolean;
+  userMessage: string;
+  technicalMessage: string;
+}
+
+function extractRawErrorDetails(error: unknown): {
+  code: string;
+  message: string;
+  authState?: { authenticated?: boolean; emailVerified?: boolean };
+} {
+  const directCode =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code).toLowerCase()
+      : '';
+  const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  try {
+    const parsed = JSON.parse(rawMessage) as {
+      error?: unknown;
+      authState?: { authenticated?: boolean; emailVerified?: boolean };
+    };
+    if (parsed && typeof parsed === 'object' && typeof parsed.error === 'string') {
+      return {
+        code: directCode,
+        message: parsed.error,
+        authState: parsed.authState,
+      };
+    }
+  } catch {
+    // Plain error string
+  }
+  return { code: directCode, message: rawMessage };
+}
+
+export function classifySyncError(error: unknown): SyncErrorClassification {
+  if (error instanceof SyncConflictError) {
+    return {
+      kind: 'conflict',
+      retryable: false,
+      userMessage: 'Cloud workspace changed on another device. Resolve conflict to continue syncing.',
+      technicalMessage: error.message,
+    };
+  }
+  if (error instanceof IncompatibleSchemaError) {
+    return {
+      kind: 'incompatible-schema',
+      retryable: false,
+      userMessage: `This cloud account uses schema v${error.schemaVersion}. Syncing is locked to protect your cloud data—export a recovery backup below.`,
+      technicalMessage: error.message,
+    };
+  }
+
+  const { code, message, authState } = extractRawErrorDetails(error);
+  const lower = message.toLowerCase();
+
+  if (
+    isOfflineError(error) ||
+    lower.includes('offline') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('network error')
+  ) {
+    return {
+      kind: 'offline',
+      retryable: true,
+      userMessage: 'Offline · changes saved on this device and queued for upload.',
+      technicalMessage: message || 'offline',
+    };
+  }
+
+  if (isQuotaExceededError(error) || lower.includes('quota limit exceeded') || lower.includes('quota exceeded')) {
+    return {
+      kind: 'quota-exceeded',
+      retryable: false,
+      userMessage:
+        'Cloud sync paused: daily Firestore free-tier quota was exceeded. Your changes remain saved on this device and will sync after quota resets tomorrow.',
+      technicalMessage: message || 'resource-exhausted',
+    };
+  }
+
+  if (
+    lower.includes('email_verified') ||
+    lower.includes('verify your email') ||
+    (authState?.authenticated === true && authState?.emailVerified === false) ||
+    (auth.currentUser !== null && auth.currentUser.emailVerified === false && (code === 'permission-denied' || lower.includes('permission')))
+  ) {
+    return {
+      kind: 'auth-unverified',
+      retryable: false,
+      userMessage: 'Email verification is required before syncing to cloud. Verify your Google account email, then retry.',
+      technicalMessage: message || 'email_verified required',
+    };
+  }
+
+  if (
+    code === 'unauthenticated' ||
+    code === 'auth/user-token-expired' ||
+    code === 'auth/id-token-expired' ||
+    code === 'auth/requires-recent-login' ||
+    lower.includes('unauthenticated') ||
+    lower.includes('token expired') ||
+    lower.includes('session expired')
+  ) {
+    return {
+      kind: 'auth-expired',
+      retryable: false,
+      userMessage: 'Your sign-in session expired. Sign in again to resume cloud sync—local changes are safe.',
+      technicalMessage: message || 'unauthenticated',
+    };
+  }
+
+  if (
+    code === 'permission-denied' ||
+    lower.includes('permission-denied') ||
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('insufficient permissions')
+  ) {
+    return {
+      kind: 'permission-denied',
+      retryable: false,
+      userMessage: 'Cloud sync was rejected by Firestore permissions. Your changes are safe locally.',
+      technicalMessage: message || 'permission-denied',
+    };
+  }
+
+  if (
+    code === 'invalid-argument' ||
+    lower.includes('cannot sync invalid workspace') ||
+    lower.includes('unsupported or invalid data format') ||
+    lower.includes('exceeds') ||
+    lower.includes('maximum document size')
+  ) {
+    return {
+      kind: 'validation-error',
+      retryable: false,
+      userMessage: message || 'Workspace data could not be validated for cloud upload. Changes remain saved locally.',
+      technicalMessage: message || 'invalid-argument',
+    };
+  }
+
+  return {
+    kind: 'server-error',
+    retryable: true,
+    userMessage: message || 'Temporary cloud sync error. Your changes remain saved on this device.',
+    technicalMessage: message || 'server-error',
+  };
+}
+
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): Error {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -119,6 +267,15 @@ export function prepareFirestorePayload(data: AppData, syncVersion?: number): Ap
     dailyReviews: sanitized.dailyReviews,
     updatedAt,
   };
+  if (sanitized.personalOS) {
+    payload.personalOS = sanitized.personalOS;
+  }
+  if (sanitized.tombstones) {
+    payload.tombstones = sanitized.tombstones;
+  }
+  if (sanitized.lastModifiedByDevice) {
+    payload.lastModifiedByDevice = sanitized.lastModifiedByDevice;
+  }
   if (typeof syncVersion === 'number' && Number.isInteger(syncVersion) && syncVersion >= 0) {
     payload.syncVersion = syncVersion;
   }

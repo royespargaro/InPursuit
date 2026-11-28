@@ -34,8 +34,10 @@ export const SettingsModal = ({
     deleteAccount,
     syncStatus,
     syncError,
+    syncErrorKind,
     lastSyncedAt,
     pendingSync,
+    pendingChangesCount,
     retrySync,
     entitlement,
     deletionPhase,
@@ -160,10 +162,11 @@ export const SettingsModal = ({
       return l('Synchronizing changes with Firestore…', 'Menyinkronkan perubahan ke Firestore…');
     }
     if (syncStatus === 'offline') {
+      const queuedCount = Math.max(pendingChangesCount ?? 0, pendingSync ? 1 : 0);
       return pendingSync
         ? l(
-            'Currently offline. Recent changes are stored on this device and will upload automatically when reconnected.',
-            'Sedang luring. Perubahan terbaru tersimpan di perangkat ini dan akan otomatis diunggah saat terhubung kembali.',
+            `Currently offline (${queuedCount} pending change${queuedCount === 1 ? '' : 's'}). Changes are stored on this device and will upload automatically when reconnected.`,
+            `Sedang luring (${queuedCount} perubahan tertunda). Perubahan tersimpan di perangkat ini dan akan otomatis diunggah saat terhubung kembali.`,
           )
         : l(
             'Currently offline. Using cached workspace on this device.',
@@ -172,6 +175,18 @@ export const SettingsModal = ({
     }
     if (syncStatus === 'deleting') return l('Deleting your cloud account and workspace data…', 'Menghapus akun cloud dan data ruang kerja Anda…');
     if (syncStatus === 'conflict') return l('A workspace conflict needs your confirmation.', 'Terdapat konflik ruang kerja yang memerlukan konfirmasi Anda.');
+    if (syncErrorKind === 'quota-exceeded') {
+      return syncError || l(
+        'Cloud sync paused: daily Firestore quota was exceeded. Changes remain saved on this device.',
+        'Sinkronisasi cloud dijeda: kuota harian Firestore terlampaui. Perubahan tetap tersimpan di perangkat ini.',
+      );
+    }
+    if (syncErrorKind === 'auth-unverified') {
+      return syncError || l(
+        'Email verification is required before writing to cloud sync.',
+        'Verifikasi email diperlukan sebelum menulis ke sinkronisasi cloud.',
+      );
+    }
     return syncError || l('Cloud synchronization failed. Your changes remain safe on this device.', 'Sinkronisasi cloud gagal. Perubahan Anda tetap aman di perangkat ini.');
   };
 

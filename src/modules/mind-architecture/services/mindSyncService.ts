@@ -1,6 +1,7 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../../services/firebase';
 import {
+  classifySyncError,
   isOfflineError,
   isQuotaExceededError,
   OperationType,
@@ -58,6 +59,7 @@ export function subscribeToMindWorkspace(
 
   return onSnapshot(
     ref,
+    { includeMetadataChanges: true },
     (snapshot) => {
       if (!snapshot.exists()) {
         onData({
@@ -95,4 +97,4 @@ export async function pushMindWorkspaceToFirestore(
   }
 }
 
-export { isOfflineError, isQuotaExceededError };
+export { classifySyncError, isOfflineError, isQuotaExceededError };

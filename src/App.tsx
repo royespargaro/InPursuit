@@ -101,8 +101,11 @@ export default function App() {
     user,
     authReady,
     syncStatus,
+    syncError,
+    syncErrorKind,
     lastSyncedAt,
     pendingSync,
+    pendingChangesCount,
     conflict,
     resolveConflict,
     retrySync,
@@ -177,9 +180,10 @@ export default function App() {
     };
   }, []);
 
-  // Automatically promote planned projects/phases when their startDate arrives (respecting 3-active limit)
+  // Automatically promote planned projects/phases when their startDate arrives (after initial cloud hydration settles)
   useEffect(() => {
     if (!authReady) return;
+    if (user && syncStatus === 'hydrating') return;
     const { promotedIds } = promoteDuePlannedProjects(data.projects, today);
     if (promotedIds.length === 0) return;
     updateData(current => {
@@ -187,7 +191,7 @@ export default function App() {
       if (next.promotedIds.length === 0) return current;
       return { ...current, projects: next.projects };
     });
-  }, [authReady, today, data.projects, updateData]);
+  }, [authReady, user, syncStatus, today, data.projects, updateData]);
 
   const avatarPhotoUrl = user?.photoURL && user.photoURL !== failedPhotoUrl ? user.photoURL : null;
 
@@ -763,7 +767,16 @@ export default function App() {
             <button type="button" onClick={() => setShowPlanImport(true)}>
               <Icon name="spark" size={15} /> {l('Import plan', 'Impor rencana')}
             </button>
-            <button type="button" onClick={() => exportData(data)}>
+            <button
+              type="button"
+              onClick={() =>
+                exportData(data, {
+                  synced: !pendingSync && syncStatus === 'synced',
+                  syncVersion: data.syncVersion ?? null,
+                  lastSyncedAt,
+                })
+              }
+            >
               <Icon name="download" size={15} /> {l('Export backup', 'Ekspor cadangan')}
             </button>
             <button type="button" onClick={() => importRef.current?.click()}>
@@ -772,8 +785,10 @@ export default function App() {
           </div>
           <SyncIndicator
             syncStatus={syncStatus}
+            syncErrorKind={syncErrorKind}
             lastSyncedAt={lastSyncedAt}
             pendingSync={pendingSync}
+            pendingChangesCount={pendingChangesCount}
             onRetry={() => void retrySync()}
             onOpenSettings={() => setModal('settings')}
           />
@@ -876,13 +891,40 @@ export default function App() {
           {user && incompatibleSchema === null && (syncStatus === 'error' || (syncStatus === 'offline' && pendingSync)) && (
             <div className="mobile-sync-banner" role="status">
               <span>
-                {syncStatus === 'error'
-                  ? l('Cloud sync failed · changes saved on this device', 'Sinkronisasi cloud gagal · perubahan tersimpan di perangkat ini')
-                  : l('Offline · changes queued for upload', 'Luring · perubahan menunggu diunggah')}
+                {syncStatus === 'offline'
+                  ? l(
+                      `Offline · ${Math.max(pendingChangesCount, 1)} change${pendingChangesCount === 1 ? '' : 's'} queued on this device`,
+                      `Luring · ${Math.max(pendingChangesCount, 1)} perubahan antre di perangkat ini`,
+                    )
+                  : syncErrorKind === 'quota-exceeded'
+                    ? l(
+                        'Cloud sync paused (daily Firestore quota exceeded) · changes saved on this device',
+                        'Sinkronisasi cloud dijeda (kuota harian Firestore terlampaui) · perubahan tersimpan di perangkat ini',
+                      )
+                    : syncErrorKind === 'auth-unverified'
+                      ? l(
+                          'Verify your email to sync changes to cloud · changes saved on this device',
+                          'Verifikasi email Anda untuk menyinkronkan ke cloud · perubahan tersimpan di perangkat ini',
+                        )
+                      : syncErrorKind === 'auth-expired'
+                        ? l(
+                            'Sign-in session expired · sign in again via Settings (changes saved locally)',
+                            'Sesi masuk berakhir · masuk lagi lewat Pengaturan (perubahan tersimpan lokal)',
+                          )
+                        : syncError || l(
+                            'Cloud sync failed · changes saved on this device',
+                            'Sinkronisasi cloud gagal · perubahan tersimpan di perangkat ini',
+                          )}
               </span>
-              <button type="button" className="sync-retry-btn" onClick={() => void retrySync()}>
-                {l('Retry', 'Coba lagi')}
-              </button>
+              {syncErrorKind === 'auth-expired' || syncErrorKind === 'auth-unverified' ? (
+                <button type="button" className="sync-retry-btn" onClick={() => setModal('settings')}>
+                  {l('Settings', 'Pengaturan')}
+                </button>
+              ) : (
+                <button type="button" className="sync-retry-btn" onClick={() => void retrySync()}>
+                  {l('Retry', 'Coba lagi')}
+                </button>
+              )}
             </div>
           )}
 

@@ -144,6 +144,30 @@ vi.mock('../services/syncService', () => {
       const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
       return msg.includes('quota limit exceeded') || msg.includes('quota exceeded') || msg.includes('resource-exhausted');
     },
+    classifySyncError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err ?? '');
+      const lower = msg.toLowerCase();
+      if (lower.includes('offline')) {
+        return { kind: 'offline', retryable: true, userMessage: 'Offline', technicalMessage: msg };
+      }
+      if (lower.includes('quota limit exceeded') || lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+        return {
+          kind: 'quota-exceeded',
+          retryable: false,
+          userMessage: 'Cloud sync paused: daily Firestore free-tier quota was exceeded. Your changes remain saved on this device and will sync after quota resets tomorrow.',
+          technicalMessage: msg,
+        };
+      }
+      if (lower.includes('permission')) {
+        return {
+          kind: 'permission-denied',
+          retryable: false,
+          userMessage: 'Cloud sync was rejected by Firestore permissions. Your changes are safe locally.',
+          technicalMessage: msg,
+        };
+      }
+      return { kind: 'server-error', retryable: true, userMessage: msg || 'Cloud sync failed.', technicalMessage: msg };
+    },
   };
 });
 
@@ -1139,6 +1163,7 @@ describe('HabitContext synchronization & account isolation', () => {
           schemaVersion: 3,
           goals: [expect.objectContaining({ id: 'v4-g1', title: 'V4 Goal' })],
         }),
+        expect.objectContaining({ synced: false }),
       );
     });
   });

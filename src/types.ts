@@ -4,6 +4,17 @@ export type ProjectStatus = Status | 'planned';
 export type TaskStatus = 'todo' | 'done' | 'skipped';
 export type Priority = 'high' | 'medium' | 'low';
 export type SyncStatus = 'local' | 'hydrating' | 'syncing' | 'synced' | 'offline' | 'error' | 'conflict' | 'deleting';
+export type SyncErrorKind =
+  | 'none'
+  | 'offline'
+  | 'auth-expired'
+  | 'auth-unverified'
+  | 'permission-denied'
+  | 'quota-exceeded'
+  | 'server-error'
+  | 'validation-error'
+  | 'incompatible-schema'
+  | 'conflict';
 export type AccountDeletionPhase =
   | 'idle'
   | 'reauthenticating'
@@ -184,6 +195,20 @@ export interface PersonalOSData {
   };
 }
 
+export interface WorkspaceTombstones {
+  lifeAreas?: Record<string, string>;
+  goals?: Record<string, string>;
+  projects?: Record<string, string>;
+  tasks?: Record<string, string>;
+  habits?: Record<string, string>;
+  dailyPlans?: Record<string, string>;
+  dailyReviews?: Record<string, string>;
+  principles?: Record<string, string>;
+  decisions?: Record<string, string>;
+  claims?: Record<string, string>;
+  reflections?: Record<string, string>;
+}
+
 export interface AppData {
   schemaVersion: 3;
   syncVersion?: number;
@@ -196,6 +221,8 @@ export interface AppData {
   dailyPlans: DailyPlan[];
   dailyReviews: DailyReview[];
   personalOS?: PersonalOSData;
+  tombstones?: WorkspaceTombstones;
+  lastModifiedByDevice?: string;
   updatedAt?: string;
 }
 
@@ -294,6 +321,11 @@ export interface BackupEnvelope {
   format: 'inpursuit-backup';
   backupVersion: 1;
   exportedAt: string;
+  syncMetadata?: {
+    synced: boolean;
+    syncVersion: number | null;
+    lastSyncedAt: string | null;
+  };
   data: AppData;
 }
 
@@ -313,6 +345,14 @@ export interface SyncMeta {
   lastSyncedAt: string | null;
   lastUpdatedByTab?: string | null;
   remoteSyncVersion?: number | null;
+  localRevision?: number;
+  lastSyncedRevision?: number;
+  lastSyncedHash?: string | null;
+  pendingChangesCount?: number;
+  lastErrorKind?: SyncErrorKind;
+  lastErrorMessage?: string | null;
+  quotaCooldownUntil?: number | null;
+  deviceId?: string | null;
 }
 
 export type EntitlementTier = 'free' | 'pro';

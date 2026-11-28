@@ -43,10 +43,13 @@ import {
   type UpsertMindNodeInput,
 } from '../services/mindBuilder';
 import {
+  computeMindWorkspaceHash,
   createDefaultMindProfile,
+  loadLocalMindSyncMeta,
   loadLocalMindWorkspace,
   MAX_RECENT_EXPLORATIONS,
   sanitizeKnowledgeDataset,
+  saveLocalMindSyncMeta,
   saveLocalMindWorkspace,
 } from '../services/mindStore';
 import {
@@ -61,6 +64,7 @@ import {
   supersedeMindClaim as supersedeMindClaimRecord,
 } from '../services/mindModel';
 import {
+  classifySyncError,
   isOfflineError,
   isQuotaExceededError,
   pushMindWorkspaceToFirestore,
@@ -138,10 +142,14 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
   );
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
-  const dirtyRef = useRef(false);
+  const initialMeta = loadLocalMindSyncMeta(scope);
+  const dirtyRef = useRef(initialMeta.pendingSync);
+  const lastSyncedHashRef = useRef<string | null>(initialMeta.lastSyncedHash);
   const scopeRef = useRef(scope);
+  const recordRef = useRef(record);
+  recordRef.current = record;
   const pushTimerRef = useRef<number | null>(null);
-  const quotaBlockedUntilRef = useRef<number>(0);
+  const quotaBlockedUntilRef = useRef<number>(initialMeta.quotaCooldownUntil ?? 0);
 
   const fetchSampleArchive = useCallback(async () => {
     const cached = getCachedMindBundle(DEFAULT_MIND_DATASET_URL);
@@ -172,18 +180,126 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
     void fetchSampleArchive();
   }, [fetchSampleArchive]);
 
-  // Reload per-user local cache on account switch
+  // Reload per-user local cache & durable sync meta on account switch
   useEffect(() => {
     scopeRef.current = scope;
-    dirtyRef.current = false;
     if (pushTimerRef.current !== null) {
       window.clearTimeout(pushTimerRef.current);
       pushTimerRef.current = null;
     }
-    setRecord(loadLocalMindWorkspace(scope, ownerName));
-    setSyncNotice(null);
-    setSyncState(user ? 'syncing' : 'local');
+    const localRecord = loadLocalMindWorkspace(scope, ownerName);
+    const meta = loadLocalMindSyncMeta(scope);
+    dirtyRef.current = meta.pendingSync;
+    lastSyncedHashRef.current = meta.lastSyncedHash;
+    quotaBlockedUntilRef.current = meta.quotaCooldownUntil ?? 0;
+    recordRef.current = localRecord;
+    setRecord(localRecord);
+    if (user && meta.quotaCooldownUntil && Date.now() < meta.quotaCooldownUntil) {
+      setSyncNotice('Cloud quota reached — saved locally on this device.');
+      setSyncState('error');
+    } else {
+      setSyncNotice(null);
+      setSyncState(user ? (typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'syncing') : 'local');
+    }
   }, [scope, ownerName, user]);
+
+  const scheduleCloudPush = useCallback(
+    (nextRecord: MindWorkspaceRecord) => {
+      const targetUid = user?.uid;
+      if (!user || !targetUid || user.emailVerified === false) {
+        setSyncState(user && user.emailVerified === false ? 'error' : 'local');
+        if (user && user.emailVerified === false) {
+          setSyncNotice('Verify email to sync Mind Architecture to cloud.');
+        }
+        return;
+      }
+
+      const nextHash = computeMindWorkspaceHash(nextRecord);
+      if (lastSyncedHashRef.current === nextHash && !dirtyRef.current) {
+        setSyncState('synced');
+        setSyncNotice(null);
+        return;
+      }
+
+      if (Date.now() < quotaBlockedUntilRef.current) {
+        saveLocalMindSyncMeta(targetUid, {
+          pendingSync: true,
+          lastSyncedHash: lastSyncedHashRef.current,
+          lastSyncedAt: loadLocalMindSyncMeta(targetUid).lastSyncedAt,
+          quotaCooldownUntil: quotaBlockedUntilRef.current,
+        });
+        setSyncState('error');
+        setSyncNotice('Daily cloud quota exceeded — changes saved locally.');
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSyncState('offline');
+        setSyncNotice('Offline — changes saved on this device.');
+        return;
+      }
+
+      if (pushTimerRef.current !== null) {
+        window.clearTimeout(pushTimerRef.current);
+      }
+      setSyncState('syncing');
+
+      pushTimerRef.current = window.setTimeout(() => {
+        pushTimerRef.current = null;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setSyncState('offline');
+          return;
+        }
+        void pushMindWorkspaceToFirestore(targetUid, nextRecord)
+          .then(() => {
+            if (scopeRef.current !== targetUid) return;
+            const syncedAt = new Date().toISOString();
+            const syncedHash = computeMindWorkspaceHash(nextRecord);
+            dirtyRef.current = false;
+            lastSyncedHashRef.current = syncedHash;
+            quotaBlockedUntilRef.current = 0;
+            saveLocalMindSyncMeta(targetUid, {
+              pendingSync: false,
+              lastSyncedHash: syncedHash,
+              lastSyncedAt: syncedAt,
+              quotaCooldownUntil: null,
+            });
+            setSyncState('synced');
+            setSyncNotice(null);
+          })
+          .catch((err) => {
+            if (scopeRef.current !== targetUid) return;
+            const classified = classifySyncError(err);
+            if (classified.kind === 'offline') {
+              setSyncState('offline');
+              setSyncNotice('Offline — changes saved on this device.');
+            } else if (classified.kind === 'quota-exceeded') {
+              const until = Date.now() + 5 * 60 * 1000;
+              quotaBlockedUntilRef.current = until;
+              saveLocalMindSyncMeta(targetUid, {
+                pendingSync: true,
+                lastSyncedHash: lastSyncedHashRef.current,
+                lastSyncedAt: loadLocalMindSyncMeta(targetUid).lastSyncedAt,
+                quotaCooldownUntil: until,
+              });
+              setSyncState('error');
+              setSyncNotice('Daily cloud quota exceeded — changes saved locally.');
+            } else if (classified.kind === 'auth-unverified') {
+              setSyncState('error');
+              setSyncNotice('Verify email to sync Mind Architecture to cloud.');
+            } else {
+              setSyncState('error');
+              setSyncNotice(
+                err instanceof Error && err.message.includes('KB')
+                  ? err.message
+                  : classified.userMessage || 'Cloud sync failed — saved locally.'
+              );
+            }
+          });
+      }, CLOUD_SYNC_DEBOUNCE_MS);
+    },
+    [user]
+  );
 
   // Subscribe to user-scoped Firestore Mind Architecture doc when signed in
   useEffect(() => {
@@ -198,26 +314,71 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
       ownerName,
       (snapshot) => {
         if (cancelled) return;
+        const isServerConfirmed = !snapshot.fromCache && !snapshot.hasPendingWrites;
         if (snapshot.record) {
-          if (!dirtyRef.current) {
-            setRecord((prev) => {
-              // Keep newer local state if remote timestamp is older
-              if (
-                prev.updatedAt &&
-                snapshot.record?.updatedAt &&
-                prev.updatedAt > snapshot.record.updatedAt
-              ) {
-                return prev;
+          const remoteHash = computeMindWorkspaceHash(snapshot.record);
+          if (dirtyRef.current) {
+            if (!snapshot.fromCache) {
+              const localHash = computeMindWorkspaceHash(recordRef.current);
+              if (localHash === remoteHash) {
+                dirtyRef.current = false;
+                lastSyncedHashRef.current = remoteHash;
+                saveLocalMindSyncMeta(user.uid, {
+                  pendingSync: false,
+                  lastSyncedHash: remoteHash,
+                  lastSyncedAt: snapshot.record.updatedAt ?? new Date().toISOString(),
+                  quotaCooldownUntil: null,
+                });
+                setSyncState('synced');
+                setSyncNotice(null);
+              } else {
+                // Flush pending local Mind changes after remote hydration
+                scheduleCloudPush(recordRef.current);
               }
-              saveLocalMindWorkspace(user.uid, snapshot.record!);
-              return snapshot.record!;
-            });
+            }
+            return;
           }
-          setSyncState(snapshot.fromCache ? 'offline' : 'synced');
-          setSyncNotice(null);
+
+          setRecord((prev) => {
+            if (
+              prev.updatedAt &&
+              snapshot.record?.updatedAt &&
+              prev.updatedAt > snapshot.record.updatedAt
+            ) {
+              return prev;
+            }
+            saveLocalMindWorkspace(user.uid, snapshot.record!);
+            return snapshot.record!;
+          });
+
+          if (isServerConfirmed) {
+            lastSyncedHashRef.current = remoteHash;
+            saveLocalMindSyncMeta(user.uid, {
+              pendingSync: false,
+              lastSyncedHash: remoteHash,
+              lastSyncedAt: snapshot.record.updatedAt ?? new Date().toISOString(),
+              quotaCooldownUntil: null,
+            });
+            setSyncState('synced');
+            setSyncNotice(null);
+          } else {
+            setSyncState(
+              typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'syncing'
+            );
+          }
         } else {
-          // User does not have a Mind doc in Firestore yet -> keep local / sample without noisy write
-          setSyncState(snapshot.fromCache ? 'offline' : 'synced');
+          // User does not have a Mind doc in Firestore yet
+          if (dirtyRef.current && !snapshot.fromCache) {
+            scheduleCloudPush(recordRef.current);
+            return;
+          }
+          setSyncState(
+            isServerConfirmed
+              ? 'synced'
+              : typeof navigator !== 'undefined' && navigator.onLine === false
+                ? 'offline'
+                : 'syncing'
+          );
         }
       },
       (err) => {
@@ -226,7 +387,12 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
           setSyncState('offline');
           setSyncNotice('Offline — changes stay saved on this device.');
         } else if (isQuotaExceededError(err)) {
-          quotaBlockedUntilRef.current = Date.now() + 5 * 60 * 1000;
+          const until = Date.now() + 5 * 60 * 1000;
+          quotaBlockedUntilRef.current = until;
+          saveLocalMindSyncMeta(user.uid, {
+            ...loadLocalMindSyncMeta(user.uid),
+            quotaCooldownUntil: until,
+          });
           setSyncState('error');
           setSyncNotice('Cloud quota reached — saved locally on this device.');
         } else {
@@ -240,59 +406,28 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
       cancelled = true;
       unsubscribe();
     };
-  }, [authReady, user, ownerName]);
+  }, [authReady, user, ownerName, scheduleCloudPush]);
 
-  const scheduleCloudPush = useCallback(
-    (nextRecord: MindWorkspaceRecord) => {
-      if (!user || !user.emailVerified) {
-        setSyncState('local');
-        if (user && !user.emailVerified) {
-          setSyncNotice('Verify email to sync Mind Architecture to cloud.');
-        }
-        return;
-      }
-      if (Date.now() < quotaBlockedUntilRef.current) {
-        setSyncState('error');
-        return;
-      }
-
-      if (pushTimerRef.current !== null) {
-        window.clearTimeout(pushTimerRef.current);
-      }
-      setSyncState('syncing');
-      const targetUid = user.uid;
-
-      pushTimerRef.current = window.setTimeout(() => {
-        pushTimerRef.current = null;
-        void pushMindWorkspaceToFirestore(targetUid, nextRecord)
-          .then(() => {
-            if (scopeRef.current !== targetUid) return;
-            dirtyRef.current = false;
-            setSyncState('synced');
-            setSyncNotice(null);
-          })
-          .catch((err) => {
-            if (scopeRef.current !== targetUid) return;
-            if (isOfflineError(err)) {
-              setSyncState('offline');
-              setSyncNotice('Offline — changes saved on this device.');
-            } else if (isQuotaExceededError(err)) {
-              quotaBlockedUntilRef.current = Date.now() + 5 * 60 * 1000;
-              setSyncState('error');
-              setSyncNotice('Daily cloud quota exceeded — changes saved locally.');
-            } else {
-              setSyncState('error');
-              setSyncNotice(
-                err instanceof Error && err.message.includes('KB')
-                  ? err.message
-                  : 'Cloud sync failed — saved locally.'
-              );
-            }
-          });
-      }, CLOUD_SYNC_DEBOUNCE_MS);
-    },
-    [user]
-  );
+  // Flush dirty Mind Architecture changes when connectivity/focus resumes
+  useEffect(() => {
+    const handleResume = () => {
+      if (!user || !dirtyRef.current) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (Date.now() < quotaBlockedUntilRef.current) return;
+      scheduleCloudPush(recordRef.current);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') handleResume();
+    };
+    window.addEventListener('online', handleResume);
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', handleResume);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [user, scheduleCloudPush]);
 
   useEffect(() => {
     return () => {
@@ -316,8 +451,16 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
           updatedAt: now,
         };
         saveLocalMindWorkspace(scopeRef.current, stamped);
+        recordRef.current = stamped;
         if (pushToCloud) {
           dirtyRef.current = true;
+          saveLocalMindSyncMeta(scopeRef.current, {
+            pendingSync: true,
+            lastSyncedHash: lastSyncedHashRef.current,
+            lastSyncedAt: loadLocalMindSyncMeta(scopeRef.current).lastSyncedAt,
+            quotaCooldownUntil:
+              quotaBlockedUntilRef.current > Date.now() ? quotaBlockedUntilRef.current : null,
+          });
           scheduleCloudPush(stamped);
         }
         return stamped;
@@ -639,6 +782,7 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
       const node = bundle?.indexed.nodeById.get(nodeId);
       if (!node) return;
       const now = new Date().toISOString();
+      // Keep exploration history persisted locally so browsing nodes does not consume Firestore write quota
       commitRecord((prev) => {
         const entry: RecentExplorationEntry = {
           nodeId,
@@ -651,7 +795,7 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
           ...prev,
           recentExplorations: [entry, ...filtered].slice(0, MAX_RECENT_EXPLORATIONS),
         };
-      });
+      }, false);
     },
     [bundle, commitRecord]
   );

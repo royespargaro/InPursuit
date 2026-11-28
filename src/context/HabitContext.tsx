@@ -16,6 +16,7 @@ import type {
   AppData,
   EffectiveEntitlement,
   Project,
+  SyncErrorKind,
   SyncStatus,
   WorkspaceMetaV4,
   WorkspaceSummary,
@@ -32,6 +33,7 @@ import {
   consumeLoadWarning,
   createDefaultData,
   exportData,
+  getOrCreateDeviceId,
   hasMeaningfulWorkspaceData,
   isGuestDirty,
   loadAccountData,
@@ -40,6 +42,7 @@ import {
   loadSyncMeta,
   mergeWorkspaceDataDetailed,
   readDeletionBroadcast,
+  recordWorkspaceTombstones,
   sanitizeAppData,
   saveAccountData,
   saveData as saveLocalWorkspace,
@@ -55,6 +58,7 @@ import {
 import { DEFAULT_FREE_ENTITLEMENT, subscribeToEntitlement } from '../services/entitlementService';
 import { loadV4BundleFromFirestore, reconstructV3FromV4 } from '../services/migrationV4';
 import * as sync from '../services/syncService';
+import type { SyncErrorClassification } from '../services/syncService';
 
 export interface ConflictState {
   reason: 'guest-merge' | 'offline-divergence' | 'active-project-limit';
@@ -78,8 +82,10 @@ type HabitContextValue = {
   authReady: boolean;
   syncStatus: SyncStatus;
   syncError: string;
+  syncErrorKind: SyncErrorKind;
   lastSyncedAt: string | null;
   pendingSync: boolean;
+  pendingChangesCount: number;
   conflict: ConflictState | null;
   entitlement: EffectiveEntitlement;
   deletionPhase: AccountDeletionPhase;
@@ -105,9 +111,14 @@ const SYNC_DEBOUNCE_MS = 650;
 const QUOTA_COOLDOWN_MS = 5 * 60 * 1000;
 const RECENT_AUTH_MAX_AGE_MS = 2 * 60 * 1000;
 const MAX_CONFLICT_RETRIES = 2;
+const MAX_TRANSIENT_RETRIES = 3;
+const BASE_RETRY_BACKOFF_MS = 2000;
 
 const QUOTA_EXCEEDED_USER_MESSAGE =
   'Cloud sync paused: daily Firestore free-tier quota was exceeded. Your changes remain saved on this device and will sync after quota resets tomorrow.';
+
+const UNVERIFIED_EMAIL_MESSAGE =
+  'Email verification is required before syncing to cloud. Verify your Google account email, then retry.';
 
 function isSessionConfirmedRecent(user: User): boolean {
   const raw = user.metadata?.lastSignInTime;
@@ -132,27 +143,50 @@ function isQuotaError(error: unknown): boolean {
   );
 }
 
-function formatFriendlySyncError(error: unknown): string {
+function classifyErrorSafe(error: unknown): SyncErrorClassification {
+  if (typeof sync.classifySyncError === 'function') {
+    return sync.classifySyncError(error);
+  }
+  if (sync.isOfflineError(error)) {
+    return {
+      kind: 'offline',
+      retryable: true,
+      userMessage: 'Offline · changes saved on this device and queued for upload.',
+      technicalMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
   if (isQuotaError(error)) {
-    return QUOTA_EXCEEDED_USER_MESSAGE;
+    return {
+      kind: 'quota-exceeded',
+      retryable: false,
+      userMessage: QUOTA_EXCEEDED_USER_MESSAGE,
+      technicalMessage: error instanceof Error ? error.message : String(error),
+    };
   }
   const raw = error instanceof Error ? error.message : String(error);
-  try {
-    const parsed = JSON.parse(raw) as { error?: string };
-    if (typeof parsed.error === 'string') {
-      const lower = parsed.error.toLowerCase();
-      if (lower.includes('permission') || lower.includes('insufficient')) {
-        return 'Cloud sync was rejected by Firestore permissions. Your changes are safe locally.';
-      }
-      if (lower.includes('quota limit exceeded') || lower.includes('quota exceeded')) {
-        return QUOTA_EXCEEDED_USER_MESSAGE;
-      }
-      return parsed.error;
-    }
-  } catch {
-    // Plain error string
+  const lower = raw.toLowerCase();
+  if (lower.includes('unauthenticated') || lower.includes('token expired')) {
+    return {
+      kind: 'auth-expired',
+      retryable: false,
+      userMessage: 'Your sign-in session expired. Sign in again to resume cloud sync—local changes are safe.',
+      technicalMessage: raw,
+    };
   }
-  return raw || 'Cloud synchronization failed. Your changes remain saved on this device.';
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return {
+      kind: 'permission-denied',
+      retryable: false,
+      userMessage: 'Cloud sync was rejected by Firestore permissions. Your changes are safe locally.',
+      technicalMessage: raw,
+    };
+  }
+  return {
+    kind: 'server-error',
+    retryable: true,
+    userMessage: raw || 'Cloud synchronization failed. Your changes remain saved on this device.',
+    technicalMessage: raw,
+  };
 }
 
 export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
@@ -161,8 +195,10 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
   const [authReady, setAuthReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
   const [syncError, setSyncError] = useState('');
+  const [syncErrorKind, setSyncErrorKind] = useState<SyncErrorKind>('none');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [pendingSync, setPendingSync] = useState(false);
+  const [pendingChangesCount, setPendingChangesCount] = useState(0);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [entitlement, setEntitlement] = useState<EffectiveEntitlement>(DEFAULT_FREE_ENTITLEMENT);
   const [deletionPhase, setDeletionPhase] = useState<AccountDeletionPhase>('idle');
@@ -184,16 +220,22 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
   const syncStatusRef = useRef<SyncStatus>(syncStatus);
   syncStatusRef.current = syncStatus;
 
+  const deviceIdRef = useRef(getOrCreateDeviceId());
   const tabIdRef = useRef(`tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const sessionGenRef = useRef(0);
   const writeSeqRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryAttemptRef = useRef(0);
   const inFlightSyncRef = useRef<Promise<void> | null>(null);
   const lastSyncedHashRef = useRef<string | null>(null);
   const lastKnownRemoteVersionRef = useRef<number | null>(null);
   const pendingConflictRef = useRef<PendingConflict | null>(null);
   const incompatibleMetaRef = useRef<WorkspaceMetaV4 | null>(null);
   const quotaCooldownUntilRef = useRef<number>(0);
+  const localRevisionRef = useRef<number>(0);
+  const lastSyncedRevisionRef = useRef<number>(0);
+  const pendingChangesCountRef = useRef<number>(0);
 
   const unsubscribeFirestoreRef = useRef<(() => void) | null>(null);
   const unsubscribeEntitlementRef = useRef<(() => void) | null>(null);
@@ -216,8 +258,17 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  const clearRetryTimer = () => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  };
+
   const suspendCloudListeners = useCallback(() => {
     clearDebounce();
+    clearRetryTimer();
+    retryAttemptRef.current = 0;
     sessionGenRef.current += 1;
     unsubscribeFirestoreRef.current?.();
     unsubscribeFirestoreRef.current = null;
@@ -226,15 +277,33 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   const persistLocalScoped = useCallback(
-    (uid: string | null, next: AppData, isPending: boolean, syncedAt: string | null, remoteVersion?: number | null) => {
+    (
+      uid: string | null,
+      next: AppData,
+      isPending: boolean,
+      syncedAt: string | null,
+      remoteVersion?: number | null,
+      errorKind: SyncErrorKind = isPending ? 'none' : 'none',
+      errorMessage: string | null = null,
+    ) => {
       try {
         if (uid) {
           saveAccountData(uid, next);
+          const nextPendingCount = isPending ? Math.max(1, pendingChangesCountRef.current || 1) : 0;
+          pendingChangesCountRef.current = nextPendingCount;
           saveSyncMeta(uid, {
             pendingSync: isPending,
             lastSyncedAt: syncedAt,
             lastUpdatedByTab: tabIdRef.current,
             remoteSyncVersion: remoteVersion === undefined ? lastKnownRemoteVersionRef.current : remoteVersion,
+            localRevision: localRevisionRef.current,
+            lastSyncedRevision: lastSyncedRevisionRef.current,
+            lastSyncedHash: lastSyncedHashRef.current,
+            pendingChangesCount: nextPendingCount,
+            lastErrorKind: errorKind,
+            lastErrorMessage: errorMessage,
+            quotaCooldownUntil: quotaCooldownUntilRef.current > Date.now() ? quotaCooldownUntilRef.current : null,
+            deviceId: deviceIdRef.current,
           });
         } else {
           saveLocalWorkspace(next);
@@ -283,6 +352,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         activeProjectCandidates,
       });
       setSyncStatus('conflict');
+      setSyncErrorKind('conflict');
       setSyncError('');
     },
     [persistLocalScoped],
@@ -291,14 +361,41 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
   const flushCloudWrite = useCallback(
     async (uid: string, sessionGen: number, expectedSeq?: number, force = false) => {
       if (sessionGen !== sessionGenRef.current || isCloudWriteBlocked(uid)) return;
+      if (force) {
+        quotaCooldownUntilRef.current = 0;
+        retryAttemptRef.current = 0;
+        clearRetryTimer();
+      }
       if (!force && Date.now() < quotaCooldownUntilRef.current) {
+        pendingChangesCountRef.current = Math.max(1, pendingChangesCountRef.current || 1);
         setPendingSync(true);
+        setPendingChangesCount(pendingChangesCountRef.current);
         setSyncStatus('error');
+        setSyncErrorKind('quota-exceeded');
         setSyncError(QUOTA_EXCEEDED_USER_MESSAGE);
+        return;
+      }
+      const activeUser = userRef.current;
+      if (activeUser && activeUser.uid === uid && activeUser.emailVerified === false) {
+        pendingChangesCountRef.current = Math.max(1, pendingChangesCountRef.current || 1);
+        setPendingSync(true);
+        setPendingChangesCount(pendingChangesCountRef.current);
+        setSyncStatus('error');
+        setSyncErrorKind('auth-unverified');
+        setSyncError(UNVERIFIED_EMAIL_MESSAGE);
+        saveSyncMeta(uid, {
+          ...loadSyncMeta(uid),
+          pendingSync: true,
+          pendingChangesCount: pendingChangesCountRef.current,
+          lastErrorKind: 'auth-unverified',
+          lastErrorMessage: UNVERIFIED_EMAIL_MESSAGE,
+          deviceId: deviceIdRef.current,
+        });
         return;
       }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         setSyncStatus('offline');
+        setSyncErrorKind('offline');
         setPendingSync(true);
         setSyncError('');
         return;
@@ -317,13 +414,18 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
 
           // Avoid redundant Firestore writes when data content is already identical to last confirmed sync
           if (lastSyncedHashRef.current && lastSyncedHashRef.current === snapshotHash && !currentMeta.pendingSync) {
+            pendingChangesCountRef.current = 0;
+            lastSyncedRevisionRef.current = localRevisionRef.current;
             setSyncStatus('synced');
+            setSyncErrorKind('none');
             setPendingSync(false);
+            setPendingChangesCount(0);
             setSyncError('');
             return;
           }
 
           setSyncStatus('syncing');
+          setSyncErrorKind('none');
           setSyncError('');
 
           try {
@@ -339,21 +441,36 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
                   ? lastKnownRemoteVersionRef.current + 1
                   : 1;
 
+            retryAttemptRef.current = 0;
+            clearRetryTimer();
+            quotaCooldownUntilRef.current = 0;
             lastKnownRemoteVersionRef.current = confirmedVersion;
             lastSyncedHashRef.current = snapshotHash;
             saveSyncBase(uid, snapshotData);
 
             if (writeSeqRef.current === attemptSeq) {
               const syncedTime = writeResult?.updatedAt || new Date().toISOString();
+              lastSyncedRevisionRef.current = localRevisionRef.current;
+              pendingChangesCountRef.current = 0;
               saveSyncMeta(uid, {
                 pendingSync: false,
                 lastSyncedAt: syncedTime,
                 lastUpdatedByTab: tabIdRef.current,
                 remoteSyncVersion: confirmedVersion,
+                localRevision: localRevisionRef.current,
+                lastSyncedRevision: lastSyncedRevisionRef.current,
+                lastSyncedHash: snapshotHash,
+                pendingChangesCount: 0,
+                lastErrorKind: 'none',
+                lastErrorMessage: null,
+                quotaCooldownUntil: null,
+                deviceId: deviceIdRef.current,
               });
               setPendingSync(false);
+              setPendingChangesCount(0);
               setLastSyncedAt(syncedTime);
               setSyncStatus('synced');
+              setSyncErrorKind('none');
               setSyncError('');
             } else {
               // Another edit happened while this write was in flight; schedule follow-up flush.
@@ -364,9 +481,11 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
             if (sessionGen !== sessionGenRef.current || isCloudWriteBlocked(uid)) return;
 
             if (error instanceof sync.IncompatibleSchemaError) {
+              clearRetryTimer();
               incompatibleMetaRef.current = error.meta;
               setIncompatibleSchema(error.schemaVersion);
               setSyncStatus('error');
+              setSyncErrorKind('incompatible-schema');
               setSyncError(
                 `This cloud account uses schema v${error.schemaVersion}. Syncing is locked to protect your cloud data—export a recovery backup below.`,
               );
@@ -418,24 +537,57 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
               return;
             }
 
-            const offline = sync.isOfflineError(error);
-            const quotaHit = isQuotaError(error);
-            if (quotaHit) {
+            const classified = classifyErrorSafe(error);
+            if (classified.kind === 'quota-exceeded') {
+              clearRetryTimer();
               quotaCooldownUntilRef.current = Date.now() + QUOTA_COOLDOWN_MS;
             }
+            pendingChangesCountRef.current = Math.max(1, pendingChangesCountRef.current || 1);
             saveSyncMeta(uid, {
               pendingSync: true,
               lastSyncedAt: lastSyncedAtRef.current,
               lastUpdatedByTab: tabIdRef.current,
               remoteSyncVersion: lastKnownRemoteVersionRef.current,
+              localRevision: localRevisionRef.current,
+              lastSyncedRevision: lastSyncedRevisionRef.current,
+              lastSyncedHash: lastSyncedHashRef.current,
+              pendingChangesCount: pendingChangesCountRef.current,
+              lastErrorKind: classified.kind,
+              lastErrorMessage: classified.kind === 'offline' ? null : classified.userMessage,
+              quotaCooldownUntil: quotaCooldownUntilRef.current > Date.now() ? quotaCooldownUntilRef.current : null,
+              deviceId: deviceIdRef.current,
             });
             setPendingSync(true);
-            if (offline) {
+            setPendingChangesCount(pendingChangesCountRef.current);
+            if (classified.kind === 'offline') {
               setSyncStatus('offline');
+              setSyncErrorKind('offline');
               setSyncError('');
             } else {
               setSyncStatus('error');
-              setSyncError(formatFriendlySyncError(error));
+              setSyncErrorKind(classified.kind);
+              setSyncError(classified.userMessage);
+
+              if (
+                classified.retryable &&
+                classified.kind === 'server-error' &&
+                retryAttemptRef.current < MAX_TRANSIENT_RETRIES
+              ) {
+                const delay = BASE_RETRY_BACKOFF_MS * Math.pow(2, retryAttemptRef.current);
+                retryAttemptRef.current += 1;
+                clearRetryTimer();
+                retryTimerRef.current = window.setTimeout(() => {
+                  retryTimerRef.current = null;
+                  if (
+                    sessionGen === sessionGenRef.current &&
+                    !isCloudWriteBlocked(uid) &&
+                    Date.now() >= quotaCooldownUntilRef.current &&
+                    (typeof navigator === 'undefined' || navigator.onLine !== false)
+                  ) {
+                    void flushCloudWrite(uid, sessionGen, writeSeqRef.current);
+                  }
+                }, delay);
+              }
             }
             return;
           }
@@ -453,19 +605,31 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
   const scheduleCloudSync = useCallback(
     (uid: string, seq: number) => {
       clearDebounce();
+      clearRetryTimer();
       if (isCloudWriteBlocked(uid)) return;
       if (Date.now() < quotaCooldownUntilRef.current) {
         setPendingSync(true);
         setSyncStatus('error');
+        setSyncErrorKind('quota-exceeded');
         setSyncError(QUOTA_EXCEEDED_USER_MESSAGE);
+        return;
+      }
+      const activeUser = userRef.current;
+      if (activeUser && activeUser.uid === uid && activeUser.emailVerified === false) {
+        setPendingSync(true);
+        setSyncStatus('error');
+        setSyncErrorKind('auth-unverified');
+        setSyncError(UNVERIFIED_EMAIL_MESSAGE);
         return;
       }
       const sessionGen = sessionGenRef.current;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         setSyncStatus('offline');
+        setSyncErrorKind('offline');
         return;
       }
       setSyncStatus('syncing');
+      setSyncErrorKind('none');
       syncTimerRef.current = window.setTimeout(() => {
         syncTimerRef.current = null;
         if (!isCloudWriteBlocked(uid)) {
@@ -557,6 +721,8 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
 
               if (localHash === remoteHash) {
                 lastSyncedHashRef.current = remoteHash;
+                lastSyncedRevisionRef.current = localRevisionRef.current;
+                pendingChangesCountRef.current = 0;
                 saveSyncBase(uid, event.data);
                 persistLocalScoped(
                   uid,
@@ -566,8 +732,10 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
                   event.syncVersion ?? lastKnownRemoteVersionRef.current,
                 );
                 setPendingSync(false);
+                setPendingChangesCount(0);
                 setLastSyncedAt(event.data.updatedAt ?? new Date().toISOString());
                 setSyncStatus('synced');
+                setSyncErrorKind('none');
                 setSyncError('');
                 return;
               }
@@ -591,6 +759,8 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
                   return;
                 }
                 writeSeqRef.current += 1;
+                localRevisionRef.current += 1;
+                pendingChangesCountRef.current = Math.max(1, localRevisionRef.current - lastSyncedRevisionRef.current);
                 dataRef.current = mergedResult.data;
                 setData(mergedResult.data);
                 saveSyncBase(uid, event.data);
@@ -603,6 +773,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
                   event.syncVersion ?? lastKnownRemoteVersionRef.current,
                 );
                 setPendingSync(true);
+                setPendingChangesCount(pendingChangesCountRef.current);
                 void flushCloudWrite(uid, sessionGen, writeSeqRef.current);
                 return;
               }
@@ -622,44 +793,73 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
             dataRef.current = event.data;
             setData(event.data);
             const syncedAt = event.data.updatedAt ?? currentMeta.lastSyncedAt ?? new Date().toISOString();
-            if (!event.fromCache) {
+            const isServerConfirmed = !event.fromCache && !event.hasPendingWrites;
+            if (isServerConfirmed) {
               lastSyncedHashRef.current = remoteHash;
+              lastSyncedRevisionRef.current = localRevisionRef.current;
+              pendingChangesCountRef.current = 0;
               saveSyncBase(uid, event.data);
             }
+            const nextPending = event.hasPendingWrites;
             persistLocalScoped(
               uid,
               event.data,
-              false,
+              nextPending,
               syncedAt,
               event.syncVersion ?? lastKnownRemoteVersionRef.current,
             );
-            setPendingSync(false);
+            setPendingSync(nextPending);
+            setPendingChangesCount(nextPending ? Math.max(1, pendingChangesCountRef.current || 1) : 0);
             setLastSyncedAt(syncedAt);
-            setSyncStatus(event.fromCache && typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'synced');
-            setSyncError('');
+            if (isServerConfirmed) {
+              setSyncStatus('synced');
+              setSyncErrorKind('none');
+              setSyncError('');
+            } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              setSyncStatus('offline');
+              setSyncErrorKind('offline');
+              setSyncError('');
+            } else {
+              // Cached or local pending write snapshot: do NOT report 'synced' before server confirmation
+              setSyncStatus(event.hasPendingWrites ? 'syncing' : 'hydrating');
+              setSyncError('');
+            }
           } else if (!event.fromCache) {
             initialHydrationDone = true;
             const seedData = cachedAccount ?? candidateGuestData ?? createDefaultData();
-            const stamped = sanitizeAppData({ ...seedData, updatedAt: new Date().toISOString() });
+            const stamped = sanitizeAppData({
+              ...seedData,
+              lastModifiedByDevice: deviceIdRef.current,
+              updatedAt: new Date().toISOString(),
+            });
             if (candidateGuestData && !cachedAccount) {
               clearGuestWorkspace();
             }
             lastKnownRemoteVersionRef.current = null;
+            localRevisionRef.current = Math.max(1, localRevisionRef.current + 1);
+            pendingChangesCountRef.current = 1;
             dataRef.current = stamped;
             setData(stamped);
             persistLocalScoped(uid, stamped, true, null, null);
             setPendingSync(true);
+            setPendingChangesCount(1);
             void flushCloudWrite(uid, sessionGen);
           }
         },
         (error, offline) => {
           if (sessionGen !== sessionGenRef.current || isCloudWriteBlocked(uid)) return;
-          if (offline) {
+          const classified = offline ? { kind: 'offline' as SyncErrorKind, userMessage: '' } : classifyErrorSafe(error);
+          if (classified.kind === 'quota-exceeded') {
+            quotaCooldownUntilRef.current = Date.now() + QUOTA_COOLDOWN_MS;
+          }
+          if (classified.kind === 'offline') {
             setSyncStatus('offline');
+            setSyncErrorKind('offline');
             setSyncError('');
           } else {
             setSyncStatus('error');
-            setSyncError(formatFriendlySyncError(error));
+            setSyncErrorKind(classified.kind);
+            setSyncError(classified.userMessage);
           }
         },
       );
@@ -694,9 +894,14 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       lastKnownRemoteVersionRef.current = null;
       incompatibleMetaRef.current = null;
       quotaCooldownUntilRef.current = 0;
+      localRevisionRef.current = 0;
+      lastSyncedRevisionRef.current = 0;
+      pendingChangesCountRef.current = 0;
       setIncompatibleSchema(null);
       setConflict(null);
       setSyncError('');
+      setSyncErrorKind('none');
+      setPendingChangesCount(0);
 
       // If previous session signed out, wipe prior account cache unless unsynced changes need recovery backup
       if (previousUser && previousUser.uid !== currentUser?.uid) {
@@ -727,8 +932,10 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         dataRef.current = local;
         setData(local);
         setPendingSync(false);
+        setPendingChangesCount(0);
         setLastSyncedAt(null);
         setSyncStatus('local');
+        setSyncErrorKind('none');
         return;
       }
 
@@ -740,7 +947,13 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       const meta = loadSyncMeta(uid);
 
       lastKnownRemoteVersionRef.current = meta.remoteSyncVersion ?? null;
-      if (cachedBase) {
+      quotaCooldownUntilRef.current = meta.quotaCooldownUntil ?? 0;
+      localRevisionRef.current = meta.localRevision ?? 0;
+      lastSyncedRevisionRef.current = meta.lastSyncedRevision ?? 0;
+      pendingChangesCountRef.current = meta.pendingChangesCount ?? (meta.pendingSync ? 1 : 0);
+      if (meta.lastSyncedHash) {
+        lastSyncedHashRef.current = meta.lastSyncedHash;
+      } else if (cachedBase) {
         lastSyncedHashRef.current = computeWorkspaceHash(cachedBase);
       }
 
@@ -749,8 +962,20 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       dataRef.current = initialAccountState;
       setData(initialAccountState);
       setPendingSync(meta.pendingSync);
+      setPendingChangesCount(pendingChangesCountRef.current);
       setLastSyncedAt(meta.lastSyncedAt);
-      setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'hydrating');
+
+      if (meta.quotaCooldownUntil && Date.now() < meta.quotaCooldownUntil) {
+        setSyncStatus('error');
+        setSyncErrorKind('quota-exceeded');
+        setSyncError(QUOTA_EXCEEDED_USER_MESSAGE);
+      } else if (currentUser.emailVerified === false) {
+        setSyncStatus('error');
+        setSyncErrorKind('auth-unverified');
+        setSyncError(UNVERIFIED_EMAIL_MESSAGE);
+      } else {
+        setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'hydrating');
+      }
 
       attachCloudSubscriptions(uid, { candidateGuestData, cachedAccount, sessionGen });
     });
@@ -848,27 +1073,53 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     return () => window.removeEventListener('storage', handleStorage);
   }, [isCloudWriteBlocked, suspendCloudListeners]);
 
-  // Auto-sync when connectivity returns
+  // Auto-sync when connectivity or app focus/visibility returns (iOS Safari + desktop resume)
   useEffect(() => {
-    const handleOnline = () => {
+    const attemptResumeSync = () => {
       const currentUser = userRef.current;
       if (!currentUser || isCloudWriteBlocked(currentUser.uid)) return;
+      if (pendingConflictRef.current !== null) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (Date.now() < quotaCooldownUntilRef.current) return;
+      if (currentUser.emailVerified === false) return;
+
       const meta = loadSyncMeta(currentUser.uid);
+      const isTerminalError =
+        syncStatusRef.current === 'error' &&
+        (meta.lastErrorKind === 'quota-exceeded' ||
+          meta.lastErrorKind === 'auth-unverified' ||
+          meta.lastErrorKind === 'auth-expired' ||
+          meta.lastErrorKind === 'permission-denied' ||
+          meta.lastErrorKind === 'validation-error' ||
+          meta.lastErrorKind === 'incompatible-schema');
+      if (isTerminalError) return;
+
       if (meta.pendingSync || syncStatusRef.current === 'offline' || syncStatusRef.current === 'error') {
         void flushCloudWrite(currentUser.uid, sessionGenRef.current);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        attemptResumeSync();
       }
     };
 
     const handleOffline = () => {
       if (userRef.current && !isCloudWriteBlocked(userRef.current.uid)) {
         setSyncStatus('offline');
+        setSyncErrorKind('offline');
       }
     };
 
-    window.addEventListener('online', handleOnline);
+    window.addEventListener('online', attemptResumeSync);
+    window.addEventListener('focus', attemptResumeSync);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('offline', handleOffline);
     return () => {
-      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('online', attemptResumeSync);
+      window.removeEventListener('focus', attemptResumeSync);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('offline', handleOffline);
     };
   }, [flushCloudWrite, isCloudWriteBlocked]);
@@ -879,10 +1130,16 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         // Read-only protection when remote workspace is at v4+
         return;
       }
-      const prevHash = computeWorkspaceHash(dataRef.current);
+      const nowIso = new Date().toISOString();
+      const prevData = dataRef.current;
+      const prevHash = computeWorkspaceHash(prevData);
+      const updated = updater(prevData);
+      const mergedTombstones = recordWorkspaceTombstones(prevData, updated, nowIso);
       const next = sanitizeAppData({
-        ...updater(dataRef.current),
-        updatedAt: new Date().toISOString(),
+        ...updated,
+        ...(mergedTombstones ? { tombstones: mergedTombstones } : {}),
+        lastModifiedByDevice: deviceIdRef.current,
+        updatedAt: nowIso,
       });
       const nextHash = computeWorkspaceHash(next);
       dataRef.current = next;
@@ -895,6 +1152,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
           setGuestDirty(true);
         }
         setSyncStatus('local');
+        setSyncErrorKind('none');
         return;
       }
 
@@ -910,8 +1168,11 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       writeSeqRef.current += 1;
+      localRevisionRef.current += 1;
+      pendingChangesCountRef.current = Math.max(1, localRevisionRef.current - lastSyncedRevisionRef.current);
       const seq = writeSeqRef.current;
       setPendingSync(true);
+      setPendingChangesCount(pendingChangesCountRef.current);
       persistLocalScoped(currentUser.uid, next, true, lastSyncedAtRef.current);
       scheduleCloudSync(currentUser.uid, seq);
     },
@@ -945,14 +1206,19 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         setData(pending.cloudData);
         const syncedAt = pending.cloudData.updatedAt ?? new Date().toISOString();
         lastSyncedHashRef.current = computeWorkspaceHash(pending.cloudData);
+        lastSyncedRevisionRef.current = localRevisionRef.current;
+        pendingChangesCountRef.current = 0;
         if (typeof pending.cloudData.syncVersion === 'number') {
           lastKnownRemoteVersionRef.current = pending.cloudData.syncVersion;
         }
         saveSyncBase(currentUser.uid, pending.cloudData);
         persistLocalScoped(currentUser.uid, pending.cloudData, false, syncedAt, lastKnownRemoteVersionRef.current);
         setPendingSync(false);
+        setPendingChangesCount(0);
         setLastSyncedAt(syncedAt);
         setSyncStatus('synced');
+        setSyncErrorKind('none');
+        setSyncError('');
         return;
       }
 
@@ -964,6 +1230,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         chosen = sanitizeAppData({
           ...pending.localData,
           projects: appliedLocal.projects,
+          lastModifiedByDevice: deviceIdRef.current,
           updatedAt: new Date().toISOString(),
         });
       }
@@ -972,9 +1239,12 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         lastKnownRemoteVersionRef.current = pending.cloudData.syncVersion;
       }
       writeSeqRef.current += 1;
+      localRevisionRef.current += 1;
+      pendingChangesCountRef.current = Math.max(1, localRevisionRef.current - lastSyncedRevisionRef.current);
       dataRef.current = chosen;
       setData(chosen);
       setPendingSync(true);
+      setPendingChangesCount(pendingChangesCountRef.current);
       persistLocalScoped(currentUser.uid, chosen, true, lastSyncedAtRef.current, lastKnownRemoteVersionRef.current);
       await flushCloudWrite(currentUser.uid, sessionGenRef.current, writeSeqRef.current);
     },
@@ -985,6 +1255,8 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     const currentUser = userRef.current;
     if (!currentUser || isCloudWriteBlocked(currentUser.uid)) return;
     quotaCooldownUntilRef.current = 0;
+    retryAttemptRef.current = 0;
+    clearRetryTimer();
     await flushCloudWrite(currentUser.uid, sessionGenRef.current, writeSeqRef.current, true);
   }, [flushCloudWrite, isCloudWriteBlocked]);
 
@@ -993,11 +1265,19 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     if (currentUser && incompatibleMetaRef.current) {
       const bundle = await loadV4BundleFromFirestore(db, currentUser.uid, incompatibleMetaRef.current);
       const reconstructed = reconstructV3FromV4(bundle);
-      exportData(reconstructed);
+      exportData(reconstructed, {
+        synced: !pendingSync && syncStatus === 'synced',
+        syncVersion: lastKnownRemoteVersionRef.current,
+        lastSyncedAt: lastSyncedAtRef.current,
+      });
       return;
     }
-    exportData(dataRef.current);
-  }, []);
+    exportData(dataRef.current, {
+      synced: !pendingSync && syncStatus === 'synced',
+      syncVersion: lastKnownRemoteVersionRef.current,
+      lastSyncedAt: lastSyncedAtRef.current,
+    });
+  }, [pendingSync, syncStatus]);
 
   const signIn = async () => {
     setAuthNotice('');
@@ -1222,8 +1502,10 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         authReady,
         syncStatus,
         syncError,
+        syncErrorKind,
         lastSyncedAt,
         pendingSync,
+        pendingChangesCount,
         conflict,
         entitlement,
         deletionPhase,
