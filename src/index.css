@@ -2086,7 +2086,9 @@ select:focus-visible {
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font: 600 12px inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
 
