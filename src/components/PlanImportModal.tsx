@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import type { Extraction, HabitCadence, PlanImportRecord, Priority, WeekdayKey } from '../types';
 import { MAX_PLAN_TEXT_CHARS } from '../utils/planImportSchema';
-import { buildExternalBlueprintPrompt, parseExternalBlueprintJson } from '../utils/externalBlueprint';
+import { BLUEPRINT_TEMPLATES, buildExternalBlueprintPrompt, parseExternalBlueprintJson, type ExternalBlueprintTemplate } from '../utils/externalBlueprint';
 import { Check, LoaderCircle, MessageSquare, RotateCcw, Sparkles, Trash2, X } from './Icon';
 import { Button, cx } from './ui';
 
@@ -107,6 +107,7 @@ export function PlanImportModal({
   const [planText, setPlanText] = useState('');
   const [inputMode, setInputMode] = useState<'external' | 'builtin'>('external');
   const [externalBrief, setExternalBrief] = useState('');
+  const [blueprintTemplate, setBlueprintTemplate] = useState<ExternalBlueprintTemplate>('full-system');
   const [externalJson, setExternalJson] = useState('');
   const [externalError, setExternalError] = useState('');
   const [promptCopied, setPromptCopied] = useState(false);
@@ -435,7 +436,7 @@ export function PlanImportModal({
 
   const handleCopyExternalPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(buildExternalBlueprintPrompt(externalBrief));
+      await navigator.clipboard.writeText(buildExternalBlueprintPrompt(externalBrief, blueprintTemplate));
       setPromptCopied(true);
       setExternalError('');
     } catch {
@@ -575,6 +576,14 @@ export function PlanImportModal({
                   <div className="eyebrow">{l('external blueprint · no in-app AI call', 'blueprint eksternal · tanpa panggilan AI di aplikasi')}</div>
                   <p>{l('Describe what you want to build. Copy the tailored prompt into ChatGPT, Claude, Gemini or another AI. It can ask questions first, then return an import-ready JSON plan.', 'Jelaskan apa yang ingin kamu bangun. Salin prompt ke ChatGPT, Claude, Gemini, atau AI lain. AI dapat bertanya lebih dulu, lalu menghasilkan rencana JSON yang siap diimpor.')}</p>
                 </div>
+                <label className="field">
+                  <span>{l('Blueprint type', 'Jenis blueprint')}</span>
+                  <select value={blueprintTemplate} onChange={e => { setBlueprintTemplate(e.target.value as ExternalBlueprintTemplate); setPromptCopied(false); }}>
+                    {BLUEPRINT_TEMPLATES.map(template => (
+                      <option key={template.id} value={template.id}>{l(template.label, template.id === 'full-system' ? 'Bangun sistem lengkap' : template.id === 'habits' ? 'Rancang kebiasaan' : template.id === 'goal' ? 'Uraikan sebuah tujuan' : template.id === 'project' ? 'Rencanakan proyek' : 'Bangun rutinitas mingguan')}</option>
+                    ))}
+                  </select>
+                </label>
                 <label className="field">
                   <span>{l('What do you want to organize?', 'Apa yang ingin kamu susun?')}</span>
                   <textarea rows={5} maxLength={MAX_PLAN_TEXT_CHARS} value={externalBrief} onChange={e => { setExternalBrief(e.target.value); setPromptCopied(false); setExternalError(''); }} placeholder={l('Example: I want to improve my fitness, build strength for a muscle-up, and train at home four times a week. Help me create a realistic system.', 'Contoh: Saya ingin meningkatkan kebugaran, membangun kekuatan untuk muscle-up, dan latihan di rumah empat kali seminggu. Bantu saya membuat sistem yang realistis.')} />
