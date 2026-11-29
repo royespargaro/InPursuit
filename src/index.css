@@ -2,6 +2,7 @@
 
 @theme {
   --font-display: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif;
+  --font-editorial: 'Instrument Serif', Georgia, serif;
   --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -14,7 +15,7 @@
   --orange: #ff6a00;
   --blue: #234dcc;
   --amber: #f59e0b;
-  font-family: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   color: #f5f5f3;
   background: #000;
   color-scheme: dark;
@@ -33,7 +34,7 @@ body {
   min-height: 100vh;
   background: #000;
   color: #f5f5f3;
-  font-family: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
 }
 
 body::before {
@@ -3018,4 +3019,40 @@ h1, h2, h3, h4, .brand, .mobile-brand, .settings-card-title,
 }
 @media (prefers-reduced-motion:reduce) {
   .page-hero, .panel, .ui-btn { scroll-behavior:auto; transition:none; }
+}
+
+
+/* Editorial typography system: expressive display, quiet interface, precise data. */
+.section-title h1,
+.page-hero .section-title h1 {
+  font-family: var(--font-editorial), Georgia, serif;
+  font-size: clamp(38px, 4.4vw, 58px);
+  font-weight: 400;
+  line-height: .98;
+  letter-spacing: -.035em;
+  text-transform: none;
+  text-wrap: balance;
+}
+.page-hero {
+  padding-block: clamp(24px, 3vw, 38px);
+}
+.page-hero .eyebrow,
+.section-title .eyebrow {
+  letter-spacing: .16em;
+}
+.panel-head h2,
+.matrix-head h2 {
+  font-family: var(--font-display);
+  letter-spacing: -.035em;
+}
+.stat-value {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.055em;
+}
+@media (max-width: 700px) {
+  .section-title h1,
+  .page-hero .section-title h1 {
+    font-size: clamp(34px, 9vw, 46px);
+  }
 }
