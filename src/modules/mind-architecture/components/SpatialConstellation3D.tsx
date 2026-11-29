@@ -1359,10 +1359,6 @@ export const SpatialConstellation3D = forwardRef<
       const kineticActive = now < kineticUntil && !reducedMotion && !isSoftwareGl && !document.hidden;
       if (kineticActive) {
         const elapsed = now * 0.001;
-        coreCrystal.rotation.y = elapsed * 0.28;
-        eqRing.rotation.z = elapsed * 0.16;
-        cobaltRing.rotation.z = -elapsed * 0.21;
-        emberRing.rotation.y = elapsed * 0.14;
         if (reticleMesh.visible) {
           reticleMesh.lookAt(camera.position);
           reticleMesh.rotation.z = elapsed * 0.9;
