@@ -43,30 +43,19 @@ export function SectionTitle({
   toolbar?: ReactNode;
   children?: ReactNode;
 }) {
-  if (subtitle !== undefined || toolbar !== undefined) {
-    return (
-      <header className="page-hero">
-        <div className="section-title">
-          <div className="min-w-0">
-            <div className="eyebrow">{eyebrow}</div>
-            <h1>{title}</h1>
-            {subtitle && <p className="page-lede">{subtitle}</p>}
-          </div>
-          {children}
-        </div>
-        {toolbar && <div className="page-hero-toolbar">{toolbar}</div>}
-      </header>
-    );
-  }
-
+  const isExpressive = subtitle !== undefined || toolbar !== undefined;
   return (
-    <div className="section-title">
-      <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1>{title}</h1>
+    <header className={cx('page-hero', isExpressive ? 'page-hero--standard' : 'page-hero--compact')}>
+      <div className="section-title">
+        <div className="section-title-copy">
+          <div className="eyebrow">{eyebrow}</div>
+          <h1>{title}</h1>
+          {subtitle !== undefined && <p className="page-lede">{subtitle}</p>}
+        </div>
+        {children && <div className="page-hero-actions">{children}</div>}
       </div>
-      {children}
-    </div>
+      {toolbar && <div className="page-hero-toolbar">{toolbar}</div>}
+    </header>
   );
 }
 
