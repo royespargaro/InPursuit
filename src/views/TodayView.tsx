@@ -347,7 +347,7 @@ export function TodayView({
   );
 
   return (
-    <div className="view-stack">
+    <div className="view-stack today-dashboard">
       <FilmHeader
         eyebrow={prettyDate(today, undefined, locale)}
         title={greeting.toLowerCase()}

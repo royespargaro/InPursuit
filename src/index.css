@@ -3019,3 +3019,139 @@ h1, h2, h3, h4, .brand, .mobile-brand, .settings-card-title,
 @media (prefers-reduced-motion:reduce) {
   .page-hero, .panel, .ui-btn { scroll-behavior:auto; transition:none; }
 }
+
+
+/* Management-inspired Today dashboard composition */
+.today-dashboard {
+  display:grid;
+  grid-template-columns:repeat(12,minmax(0,1fr));
+  align-items:start;
+  gap:16px;
+  color:#171916;
+}
+.today-dashboard > :first-child { grid-column:1/-1; }
+.today-dashboard .capacity-signal {
+  grid-column:1/-1;
+  grid-template-columns:minmax(180px,1fr) minmax(120px,2fr) auto;
+  padding:12px 16px;
+  border:1px solid rgba(22,24,20,.10);
+  border-radius:16px;
+  background:#f3f3ef;
+  color:#171916;
+}
+.today-dashboard .capacity-signal-copy small { color:#74776e; }
+.today-dashboard .capacity-signal strong { color:#65751c; }
+.today-dashboard .capacity-signal-track { background:rgba(20,22,18,.12); }
+.today-dashboard .daily-briefing-panel {
+  display:grid !important;
+  grid-column:span 8;
+  min-width:0;
+  padding:20px;
+  border:1px solid rgba(22,24,20,.08);
+  border-radius:20px;
+  background:#f4f4f0;
+  color:#171916;
+  box-shadow:0 16px 40px -34px rgba(0,0,0,.28);
+}
+.today-dashboard .daily-briefing-panel .panel-head h2,
+.today-dashboard .daily-briefing-panel .eyebrow { color:#171916; }
+.today-dashboard .daily-briefing-panel .text-action { color:#626b35; }
+.today-dashboard .daily-briefing-panel .grid > div {
+  border:1px solid rgba(22,24,20,.09);
+  border-radius:14px;
+  background:#fff;
+  padding:14px;
+}
+.today-dashboard .daily-briefing-panel .grid p:first-of-type { color:#171916; }
+.today-dashboard .daily-briefing-panel .grid p:last-of-type { color:#73766e; }
+.today-dashboard .stat-grid {
+  display:grid !important;
+  grid-column:span 4;
+  grid-template-columns:1fr;
+  gap:8px;
+  min-width:0;
+}
+.today-dashboard .stat-card {
+  min-height:0;
+  padding:13px 15px;
+  border:1px solid rgba(22,24,20,.08);
+  border-radius:15px;
+  background:#f4f4f0 !important;
+  color:#171916;
+  box-shadow:none;
+}
+.today-dashboard .stat-top,
+.today-dashboard .stat-foot { color:#6f726a; }
+.today-dashboard .stat-value { color:#171916; font-size:27px; }
+.today-dashboard .stat-quiet { color:#777a72; }
+.today-dashboard .today-queue-panel {
+  grid-column:span 7;
+  min-width:0;
+  padding:22px;
+  border:0;
+  border-radius:20px;
+  background:#10110f;
+  color:#f3f4ef;
+  box-shadow:0 18px 42px -32px rgba(0,0,0,.45);
+}
+.today-dashboard .today-columns {
+  grid-column:span 5;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) !important;
+  gap:12px;
+  min-width:0;
+}
+.today-dashboard .today-columns > .panel {
+  padding:17px;
+  border:1px solid rgba(22,24,20,.08);
+  border-radius:18px;
+  background:#f4f4f0;
+  color:#171916;
+  box-shadow:none;
+}
+.today-dashboard .today-columns .panel-head h2,
+.today-dashboard .today-columns .eyebrow { color:#171916; }
+.today-dashboard .today-columns .task-title-button,
+.today-dashboard .today-columns .task-title-button b { color:#22251f; }
+.today-dashboard .today-columns small,
+.today-dashboard .today-columns .panel-foot span { color:#777a72; }
+.today-dashboard .today-columns .check-control { border-color:rgba(20,22,18,.22); }
+.today-dashboard .today-columns .habit-check-row { color:#252820; }
+.today-dashboard .today-columns .habit-check-row-wrap { border-color:rgba(20,22,18,.08); }
+.today-dashboard .today-columns .count-pill { background:rgba(20,22,18,.07); color:#44483d; }
+.today-dashboard .today-columns .habits-progress { color:#62665a; }
+.today-dashboard > .tasks-panel,
+.today-dashboard > .task-manager-trigger,
+.today-dashboard > .onboarding-card,
+.today-dashboard > .import-undo-bar { grid-column:1/-1; }
+.today-dashboard .tasks-panel {
+  border-radius:20px;
+  background:#f4f4f0;
+  color:#171916;
+}
+.today-dashboard .tasks-panel .panel-head h2,
+.today-dashboard .tasks-panel .eyebrow { color:#171916; }
+
+@media (max-width:1050px) {
+  .today-dashboard .daily-briefing-panel { grid-column:span 7; }
+  .today-dashboard .stat-grid { grid-column:span 5; }
+  .today-dashboard .today-queue-panel { grid-column:1/-1; }
+  .today-dashboard .today-columns { grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+}
+@media (max-width:700px) {
+  .today-dashboard { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .today-dashboard > *,
+  .today-dashboard .daily-briefing-panel,
+  .today-dashboard .stat-grid,
+  .today-dashboard .today-queue-panel,
+  .today-dashboard .today-columns { grid-column:1/-1; }
+  .today-dashboard .stat-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .today-dashboard .stat-card { padding:11px 9px; }
+  .today-dashboard .stat-value { font-size:22px; }
+  .today-dashboard .daily-briefing-panel { padding:15px; }
+  .today-dashboard .daily-briefing-panel .grid { grid-template-columns:1fr; }
+  .today-dashboard .today-columns { grid-template-columns:1fr !important; }
+  .today-dashboard .capacity-signal { grid-template-columns:minmax(0,1fr) auto; }
+  .today-dashboard .capacity-signal-track { grid-column:1/-1; grid-row:2; }
+  .today-dashboard .today-queue-panel { padding:16px; }
+}
