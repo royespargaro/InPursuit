@@ -18,7 +18,7 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
     const scheduled = [
       { id: 'today', title: 'Today', projectId: null, dueDate: '2026-11-29', priority: 'high', status: 'todo', createdAt: '2026-11-29T00:00:00.000Z', completedAt: null },
     ] as AppData['tasks'];
-    const selected = [
+    const selected: AppData['tasks'] = [
       { id: 'undated', title: 'Selected undated task', projectId: null, dueDate: '', priority: 'medium', status: 'todo', createdAt: '2026-11-29T00:00:00.000Z', completedAt: null },
       { ...scheduled[0], title: 'Updated today task' },
     ];
