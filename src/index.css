@@ -42,6 +42,7 @@ body::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  will-change: transform;
   background:
     radial-gradient(60% 42% at 5% 100%, rgba(255, 106, 0, 0.16), transparent 72%),
     radial-gradient(55% 48% at 100% 0%, rgba(35, 77, 204, 0.18), transparent 72%);
@@ -95,6 +96,7 @@ select:focus-visible {
   flex-direction: column;
   padding: 27px 18px 18px;
   z-index: 20;
+  will-change: transform;
 }
 
 .brand {
@@ -330,6 +332,7 @@ select:focus-visible {
   top: 0;
   background: rgba(0, 0, 0, 0.88);
   z-index: 10;
+  will-change: transform;
 }
 
 .breadcrumbs {
@@ -1650,6 +1653,7 @@ select:focus-visible {
   font-size: 12px;
   font-weight: 600;
   box-shadow: 0 10px 35px #0008;
+  will-change: transform;
 }
 
 .storage-warning {
@@ -1676,6 +1680,7 @@ select:focus-visible {
 
 .spin {
   animation: spin 1s linear infinite;
+  will-change: transform;
 }
 
 @keyframes spin {
@@ -1979,6 +1984,7 @@ select:focus-visible {
     padding: 7px 6px calc(7px + env(safe-area-inset-bottom));
     border-top: 1px solid rgba(255, 255, 255, 0.13);
     background: rgba(10, 11, 14, 0.96);
+    will-change: transform;
   }
 
   .mobile-nav-item {
@@ -2514,6 +2520,7 @@ select:focus-visible {
 
 .spin {
   animation: spin 1s linear infinite;
+  will-change: transform;
 }
 
 @keyframes spin {

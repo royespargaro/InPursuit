@@ -29,7 +29,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   const stickyClasses =
     activeView === 'graph'
       ? 'relative z-20 shrink-0'
-      : 'sticky top-[64px] max-md:top-[calc(56px+env(safe-area-inset-top))] z-20 shrink-0';
+      : 'sticky top-[64px] max-md:top-[calc(56px+env(safe-area-inset-top))] z-20 shrink-0 will-change-transform';
 
   return (
     <header

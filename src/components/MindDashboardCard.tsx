@@ -185,12 +185,12 @@ export function MindDashboardCard({
           type="button"
           onClick={onOpen}
           aria-label={l('Open Mind Architecture constellation', 'Buka konstelasi Arsitektur Pikiran')}
-          className="group relative md:col-span-5 h-36 w-full overflow-hidden rounded-xl border border-white/[0.12] bg-[radial-gradient(60%_75%_at_50%_45%,rgba(255,106,0,0.12),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(35,77,204,0.14),transparent_65%),#030407] text-left transition-colors hover:border-[#d4ff3a]/55 focus-visible:outline-none"
+          className="group relative md:col-span-5 h-36 w-full overflow-hidden rounded-xl border border-white/[0.12] bg-[radial-gradient(60%_75%_at_50%_45%,rgba(255,106,0,0.12),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(35,77,204,0.14),transparent_65%),#030407] text-left transition-colors hover:border-[#d4ff3a]/55 focus-visible:outline-none will-change-transform"
         >
           <canvas
             ref={canvasRef}
             aria-hidden="true"
-            className="block h-full w-full pointer-events-none"
+            className="block h-full w-full pointer-events-none will-change-transform"
           />
           {!layout && (
             <svg

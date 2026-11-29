@@ -194,6 +194,7 @@
 @media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
   .panorama-img {
     animation: trainScenicDrift 46s ease-in-out infinite alternate;
+    will-change: transform;
   }
 }
 
@@ -576,6 +577,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.26),
     0 4px 12px rgba(15, 24, 34, 0.16);
   transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), filter 0.16s, box-shadow 0.16s;
+  will-change: transform;
 }
 
 .signin-btn-primary:hover:not(:disabled) {
@@ -596,6 +598,7 @@
 
 .signin-arrow {
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
 }
 
 .signin-btn-primary:focus-visible,
@@ -789,6 +792,7 @@
 
 .signin-spin {
   animation: signinSpin 0.9s linear infinite;
+  will-change: transform;
 }
 
 @keyframes signinSpin {

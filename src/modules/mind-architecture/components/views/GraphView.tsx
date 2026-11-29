@@ -1588,7 +1588,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         {/* Spatial Constellation Viewport (3D Orbit default + 2D Blueprint fallback) */}
         <div
           ref={containerRef}
-          className="relative flex-1 min-h-0 overflow-hidden select-none bg-[#030407]"
+          className="relative flex-1 min-h-0 overflow-hidden select-none bg-[#030407] will-change-transform"
         >
           {renderMode === '3d' ? (
             <SpatialConstellation3D
@@ -1624,7 +1624,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               onPointerLeave={handlePointerLeave}
               onDoubleClick={handleDoubleClick}
               aria-label="Interactive Intellectual Universe Constellation"
-              className={`block h-full w-full touch-none ${
+              className={`block h-full w-full touch-none will-change-transform ${
                 isDraggingUi
                   ? 'cursor-grabbing'
                   : hoveredNodeId || hoveredClusterDomain
@@ -1637,7 +1637,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           {/* Left Vertical Epistemic Strata & Timeline Rail */}
           <aside
             aria-label="Epistemic strata and timeline filter"
-            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 flex-col items-start gap-1.5 rounded-2xl border border-white/[0.09] bg-[#0a0b0f]/92 px-2.5 py-3 font-mono text-[10px]"
+            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 flex-col items-start gap-1.5 rounded-2xl border border-white/[0.09] bg-[#0a0b0f]/92 px-2.5 py-3 font-mono text-[10px] will-change-transform"
           >
             <span className="px-2 pb-1 text-[9px] uppercase tracking-[0.14em] text-[#7f8794]">
               Strata
@@ -1865,7 +1865,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
       {/* Right-hand Archival Dossier Panel */}
       {selectedNodeId && (
-        <div className="absolute inset-y-0 right-0 z-30 w-full max-w-[400px] lg:static lg:h-full lg:w-[400px] lg:shrink-0">
+        <div className="absolute inset-y-0 right-0 z-30 w-full max-w-[400px] lg:static lg:h-full lg:w-[400px] lg:shrink-0 will-change-transform">
           <NodeDossier
             nodeId={selectedNodeId}
             dataset={dataset}

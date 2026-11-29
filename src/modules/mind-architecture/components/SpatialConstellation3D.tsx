@@ -459,6 +459,7 @@ export const SpatialConstellation3D = forwardRef<
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    renderer.domElement.style.willChange = 'transform';
     renderer.domElement.setAttribute(
       'aria-label',
       'Interactive 3D Mind Architecture Spatial Constellation'
@@ -1641,18 +1642,18 @@ export const SpatialConstellation3D = forwardRef<
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#020305] select-none">
       {/* Isolated WebGL mount container */}
-      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
+      <div ref={mountRef} className="absolute inset-0 h-full w-full will-change-transform" />
 
       {/* Projected 3D Cluster Anchors & Focus Targeting Reticle */}
       <div
         ref={labelLayerRef}
-        className="pointer-events-none absolute inset-0 overflow-hidden z-10"
+        className="pointer-events-none absolute inset-0 overflow-hidden z-10 will-change-transform"
       />
       <div
         ref={reticleRef}
         aria-hidden="true"
-        style={{ display: 'none' }}
-        className="pointer-events-none absolute left-0 top-0 z-10 h-14 w-14 rounded-full border border-[#d4ff3a]/80 shadow-[0_0_24px_rgba(212,255,58,0.28)]"
+        style={{ display: 'none', willChange: 'transform' }}
+        className="pointer-events-none absolute left-0 top-0 z-10 h-14 w-14 rounded-full border border-[#d4ff3a]/80 shadow-[0_0_24px_rgba(212,255,58,0.28)] will-change-transform"
       >
         <span className="absolute inset-x-1/2 -top-1.5 h-2.5 w-[1px] bg-[#d4ff3a]" />
         <span className="absolute inset-x-1/2 -bottom-1.5 h-2.5 w-[1px] bg-[#d4ff3a]" />

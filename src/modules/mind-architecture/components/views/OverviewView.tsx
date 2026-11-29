@@ -706,7 +706,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Visual Centerpiece Canvas (3D WebGL Spatial Observatory with 2D radial-spline fallback) */}
         <div
           ref={stageRef}
-          className="relative h-[300px] sm:h-[370px] lg:h-[420px] w-full overflow-hidden bg-[radial-gradient(62%_75%_at_50%_45%,rgba(255,106,0,0.12),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(35,77,204,0.16),transparent_65%),#030407]"
+          className="relative h-[300px] sm:h-[370px] lg:h-[420px] w-full overflow-hidden will-change-transform bg-[radial-gradient(62%_75%_at_50%_45%,rgba(255,106,0,0.12),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(35,77,204,0.16),transparent_65%),#030407]"
         >
           {is3DStageActive ? (
             <SpatialConstellation3D
@@ -736,7 +736,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onPointerLeave={() => setHoveredNode(null)}
               onClick={handleCanvasClick}
               aria-label="Interactive knowledge graph constellation"
-              className="block h-full w-full cursor-pointer"
+              className="block h-full w-full cursor-pointer will-change-transform"
             />
           )}
 
