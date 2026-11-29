@@ -2938,3 +2938,84 @@ select:focus-visible {
   .editor-form .field, .editor-form input, .editor-form select, .editor-form textarea { min-width: 0; max-width: 100%; }
   .modal { width: 100%; max-width: 100vw; }
 }
+
+
+/* InPursuit editorial system — consistent type, hierarchy and responsive composition */
+:root {
+  --type-display: var(--font-display);
+  --type-ui: var(--font-sans);
+  --type-data: var(--font-mono);
+  --text-primary: #f3f4ef;
+  --text-secondary: #a5a99f;
+  --surface-quiet: rgba(17, 18, 17, .72);
+  --surface-raised: rgba(23, 25, 22, .82);
+  --hairline: rgba(255,255,255,.075);
+  --space-page: clamp(16px, 3.2vw, 36px);
+}
+html, body, button, input, textarea, select { font-family: var(--type-ui); }
+body { color: var(--text-primary); }
+h1, h2, h3, h4, .brand, .mobile-brand, .settings-card-title,
+.personal-os-intro h2, .personal-os-layout h3, .personal-os-list h3 {
+  font-family: var(--type-display);
+}
+.eyebrow, .side-label, .date-chip, .breadcrumbs, .count-pill, .tag-label,
+.status-label, .priority-tag, .review-label, .active-project-count,
+.local-badge-btn, .tier-badge, .archive-status, .attention-tag,
+.habit-submeta, .personal-os-counts, .personal-os-status {
+  font-family: var(--type-data);
+}
+.content-wrap { padding-inline: var(--space-page); }
+.view-stack { gap: clamp(16px, 2vw, 22px); }
+.page-hero {
+  gap: 14px;
+  padding: clamp(17px, 2.3vw, 25px) clamp(17px, 2.6vw, 28px);
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  background:
+    radial-gradient(70% 120% at 100% 100%, rgba(212,255,58,.055), transparent 72%),
+    linear-gradient(145deg, rgba(255,255,255,.035), transparent 55%),
+    rgba(13,14,13,.76);
+  box-shadow: none;
+}
+.page-hero--compact { padding-block: 15px; }
+.page-hero .section-title { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; }
+.section-title-copy { min-width:0; }
+.section-title h1 { font-family:var(--type-display); font-size:clamp(25px, 2.6vw, 31px); line-height:1.08; letter-spacing:-.045em; }
+.page-lede { max-width:62ch; font-size:13px; line-height:1.55; }
+.page-hero-actions { display:flex; align-items:center; gap:9px; flex:none; }
+.page-hero-toolbar { padding-top:12px; border-top:1px solid var(--hairline); }
+.panel, .stat-card, .goal-card, .project-card, .habit-summary, .review-metric, .review-prompt, .focus-card {
+  box-shadow: 0 14px 34px -28px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.045);
+}
+.panel::before, .stat-card::before, .goal-card::before, .project-card::before,
+.habit-summary::before, .review-metric::before, .review-prompt::before,
+.focus-card::before { opacity:.42; }
+.panel { background:rgba(15,16,15,.72); }
+.stat-card:nth-child(1), .stat-card:nth-child(2), .stat-card:nth-child(3) { background:rgba(17,18,17,.82); }
+.panel-head { gap:12px; }
+.panel-head h2 { letter-spacing:-.025em; }
+.mind-architecture-shell { min-width:0; width:100%; color:var(--text-primary); font-family:var(--type-ui); }
+.mind-architecture-shell .rounded-2xl.border,
+.mind-architecture-shell .rounded-xl.border { border-color:var(--hairline); }
+.mind-architecture-shell button, .mind-architecture-shell input { font-family:var(--type-ui); }
+.mind-architecture-shell [class*="font-mono"] { font-family:var(--type-data); }
+.mind-architecture-shell canvas { touch-action:pan-y; }
+@media (max-width:767px) {
+  .content-wrap { padding:20px 16px calc(92px + env(safe-area-inset-bottom)); }
+  .view-stack { gap:15px; }
+  .page-hero { padding:17px; border-radius:17px; gap:12px; }
+  .page-hero .section-title { align-items:stretch; flex-direction:column; gap:13px; }
+  .section-title h1 { font-size:27px; }
+  .page-lede { font-size:12.5px; }
+  .page-hero-actions { flex-wrap:wrap; }
+  .page-hero-actions .ui-btn { min-height:42px; }
+  .page-hero-toolbar { padding-top:11px; }
+  .page-hero-toolbar > * { max-width:100%; }
+  .panel { padding:15px; border-radius:17px; }
+  .stat-grid { gap:9px; }
+  .stat-card { min-height:unset; padding:13px; }
+  .mind-architecture-shell { overflow:hidden; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .page-hero, .panel, .ui-btn { scroll-behavior:auto; transition:none; }
+}
