@@ -31,10 +31,13 @@ export function ReviewView({ data, today, onWrite, onDeleteReview }: ReviewViewP
 
   return (
     <div className="view-stack">
-      <SectionTitle eyebrow={l('evidence · adjustment', 'bukti · penyesuaian')} title={l('Weekly review', 'Evaluasi mingguan')}>
+      <SectionTitle
+        eyebrow={l('evidence · adjustment', 'bukti · penyesuaian')}
+        title={l('Weekly review', 'Evaluasi mingguan')}
+        subtitle={l("Look at the evidence. Keep what works. Change what doesn't.", 'Lihat buktinya. Pertahankan yang berhasil. Ubah yang tidak.')}
+      >
         <Button variant="solid" onClick={() => onWrite(today)}><Plus size={15} /> {l("Write today's review", 'Tulis evaluasi hari ini')}</Button>
       </SectionTitle>
-      <div className="page-lede">{l("Look at the evidence. Keep what works. Change what doesn't.", 'Lihat buktinya. Pertahankan yang berhasil. Ubah yang tidak.')}</div>
 
       <div className="review-metrics">
         <div className="review-metric">

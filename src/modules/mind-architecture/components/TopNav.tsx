@@ -33,7 +33,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
   return (
     <header
-      className={`${stickyClasses} border-b border-white/[0.08] bg-black/90 md:bg-black/82 md:backdrop-blur-md`}
+      className={`${stickyClasses} border-b border-white/[0.08] bg-[#07080b]/96`}
     >
       <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2 lg:px-6">
         {!embedded && (

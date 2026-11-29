@@ -41,7 +41,11 @@ export function GoalsView({
 
   return (
     <div className="view-stack">
-      <SectionTitle eyebrow={l('direction · outcomes', 'arah · hasil')} title={l('Goals', 'Tujuan')}>
+      <SectionTitle
+        eyebrow={l('direction · outcomes', 'arah · hasil')}
+        title={l('Goals', 'Tujuan')}
+        subtitle={l('A goal defines the result. Projects and tasks define the work that gets you there.', 'Tujuan menetapkan hasil akhir. Proyek dan tugas menentukan langkah nyata menuju ke sana.')}
+      >
         <div className="project-title-actions">
           {onOpenImportPlan && (
             <Button variant="outline" onClick={onOpenImportPlan}><Sparkles size={14} /> {l('Import plan', 'Impor rencana')}</Button>
@@ -50,7 +54,6 @@ export function GoalsView({
           <Button variant="solid" onClick={onAdd}><Plus size={15} /> {l('New goal', 'Tujuan baru')}</Button>
         </div>
       </SectionTitle>
-      <div className="page-lede">{l('A goal defines the result. Projects and tasks define the work that gets you there.', 'Tujuan menetapkan hasil akhir. Proyek dan tugas menentukan langkah nyata menuju ke sana.')}</div>
 
       {active.length ? (
         <div className="goal-grid">

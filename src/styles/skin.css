@@ -1,8 +1,8 @@
 /* InPursuit skin — seamless glass surfaces (loaded after index.css). Visual layer only; preserves layout & loop. */
 :root {
-  --sk-display: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif;
-  --sk-ui: 'Instrument Sans', system-ui, sans-serif;
-  --sk-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --sk-display: var(--font-display, 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif);
+  --sk-ui: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
+  --sk-mono: var(--font-mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
   --sk-lime: #d4ff3a;
   --sk-r: 22px;
   --sk-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.018) 42%, rgba(0, 0, 0, 0.35)), rgba(13, 14, 17, 0.9);
@@ -28,7 +28,12 @@ body {
 .settings-card-title {
   font-family: var(--sk-display);
   font-weight: 600;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
+}
+
+.section-title h1 {
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .stat-value {
@@ -102,6 +107,7 @@ body {
 
 @supports (corner-shape: squircle) {
   .panel,
+  .page-hero,
   .stat-card,
   .goal-card,
   .project-card,
@@ -140,16 +146,11 @@ body {
 .modal {
   border: 0;
   border-radius: 24px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), rgba(11, 11, 14, 0.96);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), rgba(11, 11, 14, 0.98);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 60px rgba(0, 0, 0, 0.85);
 }
 
 @media (min-width: 768px) {
-  .modal {
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-  }
-
   @supports (corner-shape: squircle) {
     .modal {
       corner-shape: squircle;
@@ -202,8 +203,6 @@ body {
     border-radius: calc(var(--sk-r) * 1.15);
     padding: 22px 14px 16px;
     background: var(--sk-glass);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
     box-shadow: 0 24px 56px -28px #000, inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
@@ -212,9 +211,7 @@ body {
   }
 
   .topbar {
-    background: linear-gradient(180deg, rgba(9, 10, 11, 0.88), rgba(9, 10, 11, 0.68));
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    background: rgba(7, 8, 11, 0.94);
   }
 }
 

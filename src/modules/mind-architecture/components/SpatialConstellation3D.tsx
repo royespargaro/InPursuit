@@ -69,6 +69,19 @@ interface ActiveCurveRecord {
   seed: number;
 }
 
+interface CachedEdgeRecord {
+  id: string;
+  source: string;
+  target: string;
+  basis: ConnectionBasis;
+  p0: THREE.Vector3;
+  p1: THREE.Vector3;
+  p2: THREE.Vector3;
+  srcDom: string;
+  tgtDom: string;
+  color: THREE.Color;
+}
+
 const WORLD_SCALE = 0.052;
 const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 52, 92);
 const DEFAULT_TARGET = new THREE.Vector3(0, 0, 0);
@@ -81,9 +94,9 @@ const _quat = new THREE.Quaternion();
 const _scaleVec = new THREE.Vector3();
 const _euler = new THREE.Euler();
 const _colorTmp = new THREE.Color();
-const _dimColor = new THREE.Color('#20302e');
+const _dimColor = new THREE.Color('#1c202b');
 const _highlightColor = new THREE.Color('#d4ff3a');
-const _goldColor = new THREE.Color('#e6c373');
+const _coreAccent = new THREE.Color('#ff8b3d');
 
 function probeSoftwareWebGL(): { supported: boolean; isSoftwareGl: boolean } {
   if (typeof document === 'undefined') {
@@ -334,6 +347,7 @@ export const SpatialConstellation3D = forwardRef<
     camGoalPos: THREE.Vector3 | null;
     camGoalTarget: THREE.Vector3 | null;
     requestRender: () => void;
+    wakeMotion: (ms?: number) => void;
     rebuildGraphMeshes: () => void;
     updateVisualStates: () => void;
   } | null>(null);
@@ -350,7 +364,7 @@ export const SpatialConstellation3D = forwardRef<
         offset.setLength(dist);
         st.camGoalTarget = target.clone();
         st.camGoalPos = target.clone().add(offset);
-        st.requestRender();
+        st.wakeMotion(1100);
       },
       fitUniverse: () => {
         const st = threeStateRef.current;
@@ -359,7 +373,7 @@ export const SpatialConstellation3D = forwardRef<
         st.camGoalPos = (
           propsRef.current.compactPreview ? COMPACT_CAMERA_POS : DEFAULT_CAMERA_POS
         ).clone();
-        st.requestRender();
+        st.wakeMotion(1400);
       },
       focusDomain: (domain: string | null) => {
         const st = threeStateRef.current;
@@ -369,7 +383,7 @@ export const SpatialConstellation3D = forwardRef<
           st.camGoalPos = (
             propsRef.current.compactPreview ? COMPACT_CAMERA_POS : DEFAULT_CAMERA_POS
           ).clone();
-          st.requestRender();
+          st.wakeMotion(1400);
           return;
         }
         const cInfo = propsRef.current.spatialData.clusterPosMap.get(domain);
@@ -382,7 +396,7 @@ export const SpatialConstellation3D = forwardRef<
           .clone()
           .addScaledVector(radial, 24)
           .add(new THREE.Vector3(0, 14, 18));
-        st.requestRender();
+        st.wakeMotion(1400);
       },
       focusNode: (nodeId: string, zoomIn = true) => {
         const st = threeStateRef.current;
@@ -395,7 +409,7 @@ export const SpatialConstellation3D = forwardRef<
         dir.normalize();
         const desiredDist = zoomIn ? 18 : Math.min(st.camera.position.distanceTo(st.controls.target), 32);
         st.camGoalPos = rec.vec.clone().addScaledVector(dir, desiredDist);
-        st.requestRender();
+        st.wakeMotion(1400);
       },
     }),
     []
@@ -436,12 +450,12 @@ export const SpatialConstellation3D = forwardRef<
         ? 1
         : Math.min(window.devicePixelRatio || 1, propsRef.current.compactPreview ? 1.75 : 2)
     );
-    renderer.setClearColor(0x040908, 1);
+    renderer.setClearColor(0x020305, 1);
 
     const rect = container.getBoundingClientRect();
-    const initW = Math.max(240, Math.round(rect.width || 800));
-    const initH = Math.max(200, Math.round(rect.height || 520));
-    renderer.setSize(initW, initH);
+    let viewW = Math.max(240, Math.round(rect.width || 800));
+    let viewH = Math.max(200, Math.round(rect.height || 520));
+    renderer.setSize(viewW, viewH);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -452,8 +466,8 @@ export const SpatialConstellation3D = forwardRef<
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x040908);
-    scene.fog = new THREE.FogExp2(0x040908, 0.0042);
+    scene.background = new THREE.Color(0x020305);
+    scene.fog = new THREE.FogExp2(0x020305, 0.004);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -462,7 +476,7 @@ export const SpatialConstellation3D = forwardRef<
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(46, initW / initH, 0.5, 450);
+    const camera = new THREE.PerspectiveCamera(46, viewW / viewH, 0.5, 450);
     const startCamPos = propsRef.current.compactPreview
       ? COMPACT_CAMERA_POS
       : DEFAULT_CAMERA_POS;
@@ -470,35 +484,36 @@ export const SpatialConstellation3D = forwardRef<
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.065;
+    controls.dampingFactor = 0.075;
     controls.rotateSpeed = 0.72;
     controls.zoomSpeed = 0.85;
     controls.panSpeed = 0.75;
     controls.minDistance = 14;
     controls.maxDistance = 195;
     controls.maxPolarAngle = Math.PI * 0.88;
-    controls.autoRotate = Boolean(propsRef.current.compactPreview && !isSoftwareGl && !reducedMotion);
-    controls.autoRotateSpeed = 0.35;
+    const allowIntroSpin = Boolean(propsRef.current.compactPreview && !isSoftwareGl && !reducedMotion);
+    controls.autoRotate = allowIntroSpin;
+    controls.autoRotateSpeed = 0.28;
     controls.target.copy(DEFAULT_TARGET);
 
-    // Three-point studio lighting + emerald/gold atmospheric contrast
-    const hemiLight = new THREE.HemisphereLight(0x6bd6c3, 0x050e0c, 0.9);
+    // Three-point lighting matching InPursuit obsidian / ember-orange / cobalt contrast
+    const hemiLight = new THREE.HemisphereLight(0x89a8ff, 0x05060a, 0.95);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xf8d98b, 2.1);
+    const keyLight = new THREE.DirectionalLight(0xffb87a, 2.0);
     keyLight.position.set(42, 68, 48);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38d6b8, 1.35);
+    const rimLight = new THREE.DirectionalLight(0x4d73ff, 1.45);
     rimLight.position.set(-55, -24, -48);
     scene.add(rimLight);
 
-    const coreLight = new THREE.PointLight(0xe6c373, 28, 95, 1.4);
+    const coreLight = new THREE.PointLight(0xff8b3d, 26, 95, 1.4);
     coreLight.position.set(0, 2, 0);
     scene.add(coreLight);
 
     // Procedural starfield + orbital reference grid
-    const starCount = 420;
+    const starCount = 360;
     const starPositions = new Float32Array(starCount * 3);
     const starColors = new Float32Array(starCount * 3);
     let seed = 48271;
@@ -507,10 +522,10 @@ export const SpatialConstellation3D = forwardRef<
       return (seed - 1) / 2147483646;
     };
     const starPalette = [
-      new THREE.Color('#e6c373'),
-      new THREE.Color('#5eead4'),
-      new THREE.Color('#89a8ff'),
       new THREE.Color('#d4ff3a'),
+      new THREE.Color('#ff8b3d'),
+      new THREE.Color('#89a8ff'),
+      new THREE.Color('#f5f5f3'),
       new THREE.Color('#9ba3b0'),
     ];
     for (let i = 0; i < starCount; i++) {
@@ -528,13 +543,13 @@ export const SpatialConstellation3D = forwardRef<
     const starGeom = new THREE.BufferGeometry();
     starGeom.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     starGeom.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-    const glowTex = createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(94,234,212,0.35)');
+    const glowTex = createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(255,139,61,0.34)');
     const starMat = new THREE.PointsMaterial({
-      size: 1.05,
+      size: 1.0,
       map: glowTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.6,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -550,9 +565,9 @@ export const SpatialConstellation3D = forwardRef<
       const rg = new THREE.RingGeometry(radius - 0.08, radius + 0.08, 96);
       rg.rotateX(-Math.PI / 2);
       const rm = new THREE.MeshBasicMaterial({
-        color: idx === 2 ? 0xe6c373 : 0x2dd4bf,
+        color: idx === 2 ? 0xff6a00 : 0x234dcc,
         transparent: true,
-        opacity: idx === 2 ? 0.14 : 0.08,
+        opacity: idx === 2 ? 0.16 : 0.1,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -562,76 +577,75 @@ export const SpatialConstellation3D = forwardRef<
     });
     scene.add(referenceGroup);
 
-    // Composite 7-Part Central Mind Core Sculpture (THREE.Group)
+    // Composite 7-Part Central Mind Core Sculpture (Single-pass PBR materials, zero transmission overhead)
     const coreGroup = new THREE.Group();
     const coreCrystalGeom = new THREE.IcosahedronGeometry(2.15, 1);
-    const coreCrystalMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe6c373,
-      emissive: 0x9b7222,
-      emissiveIntensity: 0.85,
-      metalness: 0.35,
-      roughness: 0.16,
-      clearcoat: 1,
+    const coreCrystalMat = new THREE.MeshStandardMaterial({
+      color: 0xff8b3d,
+      emissive: 0x7a2f06,
+      emissiveIntensity: 0.9,
+      metalness: 0.45,
+      roughness: 0.22,
     });
     const coreCrystal = new THREE.Mesh(coreCrystalGeom, coreCrystalMat);
     coreGroup.add(coreCrystal);
 
     const coreShellGeom = new THREE.SphereGeometry(3.2, 24, 18);
-    const coreShellMat = new THREE.MeshPhysicalMaterial({
-      color: 0x5eead4,
-      metalness: 0.05,
-      roughness: 0.08,
+    const coreShellMat = new THREE.MeshStandardMaterial({
+      color: 0x4d73ff,
+      emissive: 0x162966,
+      emissiveIntensity: 0.45,
+      metalness: 0.35,
+      roughness: 0.22,
       transparent: true,
-      opacity: isSoftwareGl ? 0.22 : 0.34,
-      transmission: isSoftwareGl ? 0 : 0.72,
-      ior: 1.5,
-      thickness: 1.1,
-      clearcoat: 1,
+      opacity: 0.18,
       depthWrite: false,
     });
     const coreShell = new THREE.Mesh(coreShellGeom, coreShellMat);
     coreShell.renderOrder = 2;
     coreGroup.add(coreShell);
 
-    const eqRingGeom = new THREE.TorusGeometry(4.4, 0.13, 14, 72);
+    const eqRingGeom = new THREE.TorusGeometry(4.4, 0.12, 12, 64);
     const eqRingMat = new THREE.MeshStandardMaterial({
-      color: 0xe6c373,
-      metalness: 0.92,
-      roughness: 0.18,
-      emissive: 0x45310c,
-      emissiveIntensity: 0.45,
+      color: 0xd4ff3a,
+      metalness: 0.8,
+      roughness: 0.22,
+      emissive: 0x3a480b,
+      emissiveIntensity: 0.5,
     });
     const eqRing = new THREE.Mesh(eqRingGeom, eqRingMat);
     eqRing.rotation.x = Math.PI / 2 - 0.18;
     coreGroup.add(eqRing);
 
-    const tealRingGeom = new THREE.TorusGeometry(5.8, 0.075, 12, 72);
-    const tealRingMat = new THREE.MeshStandardMaterial({
-      color: 0x5eead4,
-      metalness: 0.75,
-      roughness: 0.22,
-      emissive: 0x134e4a,
+    const cobaltRingGeom = new THREE.TorusGeometry(5.8, 0.075, 12, 64);
+    const cobaltRingMat = new THREE.MeshStandardMaterial({
+      color: 0x4d73ff,
+      metalness: 0.78,
+      roughness: 0.24,
+      emissive: 0x101d4a,
       emissiveIntensity: 0.65,
     });
-    const tealRing = new THREE.Mesh(tealRingGeom, tealRingMat);
-    tealRing.rotation.set(0.7, 0.4, 0);
-    coreGroup.add(tealRing);
+    const cobaltRing = new THREE.Mesh(cobaltRingGeom, cobaltRingMat);
+    cobaltRing.rotation.set(0.7, 0.4, 0);
+    coreGroup.add(cobaltRing);
 
-    const blueRingGeom = new THREE.TorusGeometry(7.0, 0.055, 10, 72);
-    const blueRingMat = new THREE.MeshStandardMaterial({
-      color: 0x89a8ff,
+    const emberRingGeom = new THREE.TorusGeometry(7.0, 0.055, 10, 64);
+    const emberRingMat = new THREE.MeshStandardMaterial({
+      color: 0xff6a00,
       metalness: 0.8,
-      roughness: 0.25,
+      roughness: 0.26,
+      emissive: 0x4a1d00,
+      emissiveIntensity: 0.45,
     });
-    const blueRing = new THREE.Mesh(blueRingGeom, blueRingMat);
-    blueRing.rotation.set(-0.55, 0.65, 0.35);
-    coreGroup.add(blueRing);
+    const emberRing = new THREE.Mesh(emberRingGeom, emberRingMat);
+    emberRing.rotation.set(-0.55, 0.65, 0.35);
+    coreGroup.add(emberRing);
 
     const tickGeom = new THREE.BoxGeometry(0.08, 0.08, 0.45);
     const tickMat = new THREE.MeshStandardMaterial({
-      color: 0xe6c373,
-      metalness: 0.88,
-      roughness: 0.2,
+      color: 0x9ba3b0,
+      metalness: 0.85,
+      roughness: 0.24,
     });
     const tickInstances = new THREE.InstancedMesh(tickGeom, tickMat, 24);
     for (let i = 0; i < 24; i++) {
@@ -649,9 +663,9 @@ export const SpatialConstellation3D = forwardRef<
 
     const coreHaloMat = new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0xe6c373,
+      color: 0xff8b3d,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.42,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -677,28 +691,25 @@ export const SpatialConstellation3D = forwardRef<
     const graphGroup = new THREE.Group();
     scene.add(graphGroup);
 
-    const sphereGeom = new THREE.SphereGeometry(1, 20, 16);
-    const sphereMat = new THREE.MeshPhysicalMaterial({
+    const sphereGeom = new THREE.SphereGeometry(1, 18, 14);
+    const sphereMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.22,
-      metalness: 0.18,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.12,
+      roughness: 0.26,
+      metalness: 0.22,
     });
 
     const diamondGeom = new THREE.OctahedronGeometry(1.12, 0);
-    const diamondMat = new THREE.MeshPhysicalMaterial({
+    const diamondMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.2,
-      metalness: 0.55,
-      clearcoat: 1,
+      roughness: 0.22,
+      metalness: 0.48,
     });
 
-    const ringOrbitGeom = new THREE.TorusGeometry(1.55, 0.055, 8, 40);
+    const ringOrbitGeom = new THREE.TorusGeometry(1.55, 0.055, 8, 36);
     const ringOrbitMat = new THREE.MeshStandardMaterial({
-      color: 0xe6c373,
-      metalness: 0.9,
-      roughness: 0.2,
+      color: 0x89a8ff,
+      metalness: 0.85,
+      roughness: 0.24,
     });
 
     let sphereMesh: THREE.InstancedMesh | null = null;
@@ -708,7 +719,11 @@ export const SpatialConstellation3D = forwardRef<
     let mutedEdgesMesh: THREE.LineSegments | null = null;
     let activeEdgesMesh: THREE.LineSegments | null = null;
     let pulsePoints: THREE.Points | null = null;
+    let cachedEdges: CachedEdgeRecord[] = [];
+    let disciplineNodesCache: Node3DRecord[] = [];
     let activeCurves: ActiveCurveRecord[] = [];
+    let lastActiveSignature = '__dirty__';
+    let lastCameraSig = '';
     let clusterDomLabels: Array<{ domain: string; vec: THREE.Vector3; el: HTMLButtonElement }> = [];
 
     const pulseMat = new THREE.PointsMaterial({
@@ -720,6 +735,21 @@ export const SpatialConstellation3D = forwardRef<
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
+
+    const disposeActiveEdges = () => {
+      if (activeEdgesMesh) {
+        graphGroup.remove(activeEdgesMesh);
+        activeEdgesMesh.geometry.dispose();
+        (activeEdgesMesh.material as THREE.Material).dispose();
+        activeEdgesMesh = null;
+      }
+      if (pulsePoints) {
+        graphGroup.remove(pulsePoints);
+        pulsePoints.geometry.dispose();
+        pulsePoints = null;
+      }
+      activeCurves = [];
+    };
 
     const disposeDynamicChildren = () => {
       if (sphereMesh) {
@@ -749,17 +779,10 @@ export const SpatialConstellation3D = forwardRef<
         (mutedEdgesMesh.material as THREE.Material).dispose();
         mutedEdgesMesh = null;
       }
-      if (activeEdgesMesh) {
-        graphGroup.remove(activeEdgesMesh);
-        activeEdgesMesh.geometry.dispose();
-        (activeEdgesMesh.material as THREE.Material).dispose();
-        activeEdgesMesh = null;
-      }
-      if (pulsePoints) {
-        graphGroup.remove(pulsePoints);
-        pulsePoints.geometry.dispose();
-        pulsePoints = null;
-      }
+      disposeActiveEdges();
+      cachedEdges = [];
+      disciplineNodesCache = [];
+      lastActiveSignature = '__dirty__';
     };
 
     const appendQuadraticArc = (
@@ -769,7 +792,7 @@ export const SpatialConstellation3D = forwardRef<
       p1: THREE.Vector3,
       p2: THREE.Vector3,
       col: THREE.Color,
-      segments = 14
+      segments = 12
     ) => {
       for (let s = 0; s < segments; s++) {
         const t0 = s / segments;
@@ -791,9 +814,16 @@ export const SpatialConstellation3D = forwardRef<
 
     const rebuildGraphMeshes = () => {
       disposeDynamicChildren();
-      const { spatialData: sd, dataset: ds, hypothesisDecisions: decisions, activeBasisFilter: basisVis, explorationMode: expMode, focusedDomain: focDom, selectedNodeId: selId, hoveredNodeId: hovId, hoveredBasis: hovBasis, hideSensitive: hideSens } = propsRef.current;
+      const {
+        spatialData: sd,
+        dataset: ds,
+        hypothesisDecisions: decisions,
+        activeBasisFilter: basisVis,
+        explorationMode: expMode,
+        hideSensitive: hideSens,
+      } = propsRef.current;
 
-      // 1. Spheres & Diamonds InstancedMeshes
+      // 1. Spheres & Diamonds InstancedMeshes (built only when data/filters change)
       if (sd.sphereList.length > 0) {
         sphereMesh = new THREE.InstancedMesh(sphereGeom, sphereMat, sd.sphereList.length);
         sphereMesh.layers.enable(1);
@@ -829,6 +859,7 @@ export const SpatialConstellation3D = forwardRef<
 
       // 2. Orbital rings around Discipline Hubs
       const disciplineNodes = sd.sphereList.filter((r) => r.pos.node.type === 'Discipline');
+      disciplineNodesCache = disciplineNodes;
       if (disciplineNodes.length > 0) {
         clusterRingMesh = new THREE.InstancedMesh(ringOrbitGeom, ringOrbitMat, disciplineNodes.length);
         disciplineNodes.forEach((rec, i) => {
@@ -843,26 +874,15 @@ export const SpatialConstellation3D = forwardRef<
         graphGroup.add(clusterRingMesh);
       }
 
-      // 3. Golden Radial Fiber-Optic Rays from Core (0,0,0) to each Discipline Hub
+      // 3. Ember Radial Fiber-Optic Rays from Core (0,0,0) to each Discipline Hub
       const rayPos: number[] = [];
       const rayCol: number[] = [];
-      const activeCurvesNext: ActiveCurveRecord[] = [];
       const origin = new THREE.Vector3(0, 0, 0);
 
       for (const rec of disciplineNodes) {
         const mid = origin.clone().lerp(rec.vec, 0.5);
         mid.y += 4.8;
-        const rayTint = rec.pos.primaryDomain === focDom ? _highlightColor : _goldColor;
-        appendQuadraticArc(rayPos, rayCol, origin, mid, rec.vec, rayTint, 16);
-        if (!focDom || rec.pos.primaryDomain === focDom) {
-          activeCurvesNext.push({
-            p0: origin.clone(),
-            p1: mid,
-            p2: rec.vec.clone(),
-            color: _goldColor.clone(),
-            seed: (rec.instanceIdx * 0.19) % 1,
-          });
-        }
+        appendQuadraticArc(rayPos, rayCol, origin, mid, rec.vec, _coreAccent, 12);
       }
 
       if (rayPos.length > 0) {
@@ -874,40 +894,25 @@ export const SpatialConstellation3D = forwardRef<
           new THREE.LineBasicMaterial({
             vertexColors: true,
             transparent: true,
-            opacity: focDom ? 0.38 : 0.44,
+            opacity: 0.42,
           })
         );
         graphGroup.add(coreRaysMesh);
       }
 
-      // 4. Curved Semantic & Structural Connection Arcs
-      const actId = hovId ?? selId;
-      const activeNeighborSet = new Set<string>();
-      const activeEdgeIds = new Set<string>();
-      if (actId) {
-        activeNeighborSet.add(actId);
-        for (const e of ds.edgesByNodeId.get(actId) ?? []) {
-          if (!basisVis[e.basis]) continue;
-          if (hideSens && (ds.sensitiveNodeIds.has(e.source) || ds.sensitiveNodeIds.has(e.target))) continue;
-          activeEdgeIds.add(e.id);
-          activeNeighborSet.add(e.source);
-          activeNeighborSet.add(e.target);
-        }
-      }
-
+      // 4. Precompute structural/semantic edges once & build ambient muted edge layer
+      const nextCached: CachedEdgeRecord[] = [];
       const mutedPos: number[] = [];
       const mutedCol: number[] = [];
-      const activePos: number[] = [];
-      const activeCol: number[] = [];
 
-      ds.raw.edges.forEach((edge: KnowledgeEdge, idx: number) => {
+      ds.raw.edges.forEach((edge: KnowledgeEdge) => {
         if (edge.source === edge.target) return;
         if (!basisVis[edge.basis]) return;
         if (hideSens && (ds.sensitiveNodeIds.has(edge.source) || ds.sensitiveNodeIds.has(edge.target))) return;
         if (expMode === 'q3') {
           const sN = ds.nodeById.get(edge.source);
           const tN = ds.nodeById.get(edge.target);
-          if (sN?.evidence_grade !== 'Q3' && tN?.evidence_grade !== 'Q3' && !activeEdgeIds.has(edge.id)) {
+          if (sN?.evidence_grade !== 'Q3' && tN?.evidence_grade !== 'Q3') {
             return;
           }
         }
@@ -922,9 +927,9 @@ export const SpatialConstellation3D = forwardRef<
           decision === 'confirmed'
             ? '#72e3a8'
             : edge.basis === 'explicit'
-              ? '#e6c373'
+              ? '#d4ff3a'
               : BASIS_META[edge.basis].color;
-        _colorTmp.set(edgeHex);
+        const edgeColor = new THREE.Color(edgeHex);
 
         const mid = s.vec.clone().lerp(t.vec, 0.5);
         const dist = s.vec.distanceTo(t.vec);
@@ -934,26 +939,25 @@ export const SpatialConstellation3D = forwardRef<
           mid.multiplyScalar(0.86);
         }
 
-        const isFocusedEdge =
-          activeEdgeIds.has(edge.id) ||
-          hovBasis === edge.basis ||
-          (focDom !== null && (s.pos.primaryDomain === focDom || t.pos.primaryDomain === focDom) && edge.basis !== 'structural');
+        nextCached.push({
+          id: edge.id,
+          source: edge.source,
+          target: edge.target,
+          basis: edge.basis,
+          p0: s.vec.clone(),
+          p1: mid,
+          p2: t.vec.clone(),
+          srcDom: s.pos.primaryDomain,
+          tgtDom: t.pos.primaryDomain,
+          color: edgeColor,
+        });
 
-        if (isFocusedEdge) {
-          appendQuadraticArc(activePos, activeCol, s.vec, mid, t.vec, _colorTmp, 14);
-          if (activeCurvesNext.length < 90) {
-            activeCurvesNext.push({
-              p0: s.vec.clone(),
-              p1: mid,
-              p2: t.vec.clone(),
-              color: _colorTmp.clone(),
-              seed: (idx * 0.137) % 1,
-            });
-          }
-        } else if (edge.basis !== 'structural' || focDom !== null) {
-          appendQuadraticArc(mutedPos, mutedCol, s.vec, mid, t.vec, _colorTmp, 8);
+        if (edge.basis !== 'structural') {
+          appendQuadraticArc(mutedPos, mutedCol, s.vec, mid, t.vec, edgeColor, 8);
         }
       });
+
+      cachedEdges = nextCached;
 
       if (mutedPos.length > 0) {
         const mg = new THREE.BufferGeometry();
@@ -964,10 +968,94 @@ export const SpatialConstellation3D = forwardRef<
           new THREE.LineBasicMaterial({
             vertexColors: true,
             transparent: true,
-            opacity: actId ? 0.08 : 0.24,
+            opacity: 0.24,
           })
         );
         graphGroup.add(mutedEdgesMesh);
+      }
+
+      // 5. Rebuild projected DOM labels for Discipline clusters once per dataset/filter update
+      const labelLayer = labelLayerRef.current;
+      if (labelLayer) {
+        labelLayer.innerHTML = '';
+        clusterDomLabels = [];
+        lastCameraSig = '';
+        if (!propsRef.current.compactPreview) {
+          for (const [domain, cInfo] of sd.clusterPosMap.entries()) {
+            if (domain === '(no domain)' && cInfo.anchor.nodeCount === 0) continue;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className =
+              'pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-white/[0.12] bg-[#0a0b0f]/92 px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#f5f5f3] shadow-lg transition-colors hover:border-[#d4ff3a]/70 hover:text-[#d4ff3a]';
+            btn.style.willChange = 'transform';
+            btn.innerHTML = `<span class="font-mono text-[9px] mr-1" style="color:${cInfo.anchor.theme.color}">${cInfo.anchor.theme.roman}</span>${cInfo.anchor.theme.shortName}`;
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const nextDom =
+                propsRef.current.focusedDomain === domain ? null : domain;
+              propsRef.current.onFocusDomain?.(nextDom);
+            });
+            labelLayer.appendChild(btn);
+            clusterDomLabels.push({
+              domain,
+              vec: cInfo.vec.clone().add(new THREE.Vector3(0, 2.8, 0)),
+              el: btn,
+            });
+          }
+        }
+      }
+    };
+
+    const updateActiveEdges = (actId: string | null, focDom: string | null, hovBasis: ConnectionBasis | null) => {
+      const sig = `${actId ?? ''}|${focDom ?? ''}|${hovBasis ?? ''}`;
+      if (sig === lastActiveSignature) return;
+      lastActiveSignature = sig;
+
+      disposeActiveEdges();
+
+      const activePos: number[] = [];
+      const activeCol: number[] = [];
+      const activeCurvesNext: ActiveCurveRecord[] = [];
+      const origin = new THREE.Vector3(0, 0, 0);
+
+      for (let i = 0; i < disciplineNodesCache.length; i++) {
+        const rec = disciplineNodesCache[i];
+        if (!focDom || rec.pos.primaryDomain === focDom) {
+          const mid = origin.clone().lerp(rec.vec, 0.5);
+          mid.y += 4.8;
+          activeCurvesNext.push({
+            p0: origin.clone(),
+            p1: mid,
+            p2: rec.vec.clone(),
+            color: focDom ? _highlightColor.clone() : _coreAccent.clone(),
+            seed: (rec.instanceIdx * 0.19) % 1,
+          });
+        }
+      }
+
+      if (actId || focDom || hovBasis) {
+        for (let i = 0; i < cachedEdges.length; i++) {
+          const edge = cachedEdges[i];
+          const isNodeTouch = actId !== null && (edge.source === actId || edge.target === actId);
+          const isBasisMatch = hovBasis !== null && edge.basis === hovBasis;
+          const isDomainMatch =
+            focDom !== null &&
+            (edge.srcDom === focDom || edge.tgtDom === focDom) &&
+            edge.basis !== 'structural';
+
+          if (isNodeTouch || isBasisMatch || isDomainMatch) {
+            appendQuadraticArc(activePos, activeCol, edge.p0, edge.p1, edge.p2, edge.color, 12);
+            if (activeCurvesNext.length < 72) {
+              activeCurvesNext.push({
+                p0: edge.p0,
+                p1: edge.p1,
+                p2: edge.p2,
+                color: edge.color,
+                seed: (i * 0.137) % 1,
+              });
+            }
+          }
+        }
       }
 
       if (activePos.length > 0) {
@@ -1005,36 +1093,6 @@ export const SpatialConstellation3D = forwardRef<
         pulsePoints = new THREE.Points(pg, pulseMat);
         graphGroup.add(pulsePoints);
       }
-
-      // 5. Rebuild projected DOM labels for the Discipline clusters
-      const labelLayer = labelLayerRef.current;
-      if (labelLayer) {
-        labelLayer.innerHTML = '';
-        clusterDomLabels = [];
-        if (!propsRef.current.compactPreview) {
-          for (const [domain, cInfo] of sd.clusterPosMap.entries()) {
-            if (domain === '(no domain)' && cInfo.anchor.nodeCount === 0) continue;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className =
-              'pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-white/[0.12] bg-[#060d0c]/88 px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#f5f5f3] shadow-lg transition-colors hover:border-[#e6c373]/70 hover:text-[#e6c373]';
-            btn.style.willChange = 'transform';
-            btn.innerHTML = `<span class="font-mono text-[9px] mr-1" style="color:${cInfo.anchor.theme.color}">${cInfo.anchor.theme.roman}</span>${cInfo.anchor.theme.shortName}`;
-            btn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              const nextDom =
-                propsRef.current.focusedDomain === domain ? null : domain;
-              propsRef.current.onFocusDomain?.(nextDom);
-            });
-            labelLayer.appendChild(btn);
-            clusterDomLabels.push({
-              domain,
-              vec: cInfo.vec.clone().add(new THREE.Vector3(0, 2.8, 0)),
-              el: btn,
-            });
-          }
-        }
-      }
     };
 
     const updateVisualStates = () => {
@@ -1044,6 +1102,7 @@ export const SpatialConstellation3D = forwardRef<
         selectedNodeId: selId,
         hoveredNodeId: hovId,
         focusedDomain: focDom,
+        hoveredBasis: hovBasis,
         explorationMode: expMode,
         activeBasisFilter: basisVis,
         hideSensitive: hideSens,
@@ -1118,6 +1177,19 @@ export const SpatialConstellation3D = forwardRef<
       updateList(sphereMesh, sd.sphereList);
       updateList(diamondMesh, sd.diamondList);
 
+      if (mutedEdgesMesh) {
+        (mutedEdgesMesh.material as THREE.LineBasicMaterial).opacity = actId
+          ? 0.08
+          : focDom
+            ? 0.14
+            : 0.24;
+      }
+      if (coreRaysMesh) {
+        (coreRaysMesh.material as THREE.LineBasicMaterial).opacity = focDom ? 0.34 : 0.42;
+      }
+
+      updateActiveEdges(actId, focDom, hovBasis);
+
       // Update cluster label opacity
       for (const item of clusterDomLabels) {
         const dimmed =
@@ -1141,15 +1213,18 @@ export const SpatialConstellation3D = forwardRef<
       } else {
         reticleMesh.visible = false;
       }
+      lastCameraSig = '';
     };
 
-    // Frame pacing & on-demand render scheduler
+    // Frame pacing & bounded kinetic render scheduler (0% idle GPU when resting)
     let rafId = 0;
     let timerId = 0;
     let renderBusy = false;
     let renderDirty = false;
     let lastTime = performance.now();
     let lastZoomReported = -1;
+    let autoRotateUntil = allowIntroSpin ? performance.now() + 3400 : 0;
+    let kineticUntil = allowIntroSpin ? performance.now() + 3400 : 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1172,6 +1247,11 @@ export const SpatialConstellation3D = forwardRef<
     };
 
     const projectDomOverlays = (w: number, h: number) => {
+      const focusId = propsRef.current.hoveredNodeId ?? propsRef.current.selectedNodeId ?? '';
+      const camSig = `${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)},${controls.target.x.toFixed(2)},${controls.target.y.toFixed(2)},${controls.target.z.toFixed(2)},${w}x${h},${focusId}`;
+      if (camSig === lastCameraSig) return;
+      lastCameraSig = camSig;
+
       for (let i = 0; i < clusterDomLabels.length; i++) {
         const item = clusterDomLabels[i];
         _vec3.copy(item.vec).project(camera);
@@ -1191,7 +1271,6 @@ export const SpatialConstellation3D = forwardRef<
 
       const retEl = reticleRef.current;
       if (retEl) {
-        const focusId = propsRef.current.hoveredNodeId ?? propsRef.current.selectedNodeId;
         const focusRec = focusId
           ? propsRef.current.spatialData.nodeRecords.get(focusId)
           : undefined;
@@ -1216,6 +1295,10 @@ export const SpatialConstellation3D = forwardRef<
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
+      if (controls.autoRotate && now > autoRotateUntil) {
+        controls.autoRotate = false;
+      }
+
       let keepAnimating = false;
       const st = threeStateRef.current;
       if (st && st.camGoalPos && st.camGoalTarget) {
@@ -1225,12 +1308,12 @@ export const SpatialConstellation3D = forwardRef<
           st.camGoalPos = null;
           st.camGoalTarget = null;
         } else {
-          camera.position.x = THREE.MathUtils.damp(camera.position.x, st.camGoalPos.x, 7.5, dt);
-          camera.position.y = THREE.MathUtils.damp(camera.position.y, st.camGoalPos.y, 7.5, dt);
-          camera.position.z = THREE.MathUtils.damp(camera.position.z, st.camGoalPos.z, 7.5, dt);
-          controls.target.x = THREE.MathUtils.damp(controls.target.x, st.camGoalTarget.x, 7.5, dt);
-          controls.target.y = THREE.MathUtils.damp(controls.target.y, st.camGoalTarget.y, 7.5, dt);
-          controls.target.z = THREE.MathUtils.damp(controls.target.z, st.camGoalTarget.z, 7.5, dt);
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, st.camGoalPos.x, 8, dt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, st.camGoalPos.y, 8, dt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, st.camGoalPos.z, 8, dt);
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, st.camGoalTarget.x, 8, dt);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, st.camGoalTarget.y, 8, dt);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, st.camGoalTarget.z, 8, dt);
 
           const posDist = camera.position.distanceTo(st.camGoalPos);
           const tgtDist = controls.target.distanceTo(st.camGoalTarget);
@@ -1250,19 +1333,17 @@ export const SpatialConstellation3D = forwardRef<
         keepAnimating = true;
       }
 
-      // Subtle breathing rotation on the central Mind Core & active pulses
-      if (!reducedMotion && !isSoftwareGl && !document.hidden) {
+      const kineticActive = now < kineticUntil && !reducedMotion && !isSoftwareGl && !document.hidden;
+      if (kineticActive) {
         const elapsed = now * 0.001;
         coreCrystal.rotation.y = elapsed * 0.28;
         eqRing.rotation.z = elapsed * 0.16;
-        tealRing.rotation.z = -elapsed * 0.21;
-        blueRing.rotation.y = elapsed * 0.14;
+        cobaltRing.rotation.z = -elapsed * 0.21;
+        emberRing.rotation.y = elapsed * 0.14;
         if (reticleMesh.visible) {
           reticleMesh.lookAt(camera.position);
           reticleMesh.rotation.z = elapsed * 0.9;
-          keepAnimating = true;
         }
-
         if (pulsePoints && activeCurves.length > 0) {
           const posAttr = pulsePoints.geometry.getAttribute('position') as THREE.BufferAttribute;
           const arr = posAttr.array as Float32Array;
@@ -1275,8 +1356,8 @@ export const SpatialConstellation3D = forwardRef<
             arr[i * 3 + 2] = inv * inv * c.p0.z + 2 * inv * t * c.p1.z + t * t * c.p2.z;
           }
           posAttr.needsUpdate = true;
-          keepAnimating = true;
         }
+        keepAnimating = true;
       } else if (reticleMesh.visible) {
         reticleMesh.lookAt(camera.position);
       }
@@ -1284,14 +1365,11 @@ export const SpatialConstellation3D = forwardRef<
       // Report zoom percentage smoothly without spamming React state
       const camDist = camera.position.distanceTo(controls.target);
       const pct = Math.round(THREE.MathUtils.clamp((105 / Math.max(14, camDist)) * 100, 35, 320));
-      if (Math.abs(pct - lastZoomReported) >= 2) {
+      if (Math.abs(pct - lastZoomReported) >= 3) {
         lastZoomReported = pct;
         propsRef.current.onZoomPercentChange?.(pct);
       }
 
-      const currentRect = container.getBoundingClientRect();
-      const viewW = Math.max(1, currentRect.width || initW);
-      const viewH = Math.max(1, currentRect.height || initH);
       projectDomOverlays(viewW, viewH);
 
       renderer.render(scene, camera);
@@ -1322,12 +1400,20 @@ export const SpatialConstellation3D = forwardRef<
       });
     };
 
+    const wakeMotion = (ms = 1200) => {
+      if (!reducedMotion && !isSoftwareGl) {
+        kineticUntil = Math.max(kineticUntil, performance.now() + ms);
+      }
+      requestRender();
+    };
+
     threeStateRef.current = {
       camera,
       controls,
       camGoalPos: null,
       camGoalTarget: null,
       requestRender,
+      wakeMotion,
       rebuildGraphMeshes,
       updateVisualStates,
     };
@@ -1347,6 +1433,7 @@ export const SpatialConstellation3D = forwardRef<
         threeStateRef.current.camGoalTarget = null;
       }
       controls.autoRotate = false;
+      wakeMotion(1400);
     };
     const onControlChange = () => requestRender();
     controls.addEventListener('start', onControlStart);
@@ -1392,7 +1479,7 @@ export const SpatialConstellation3D = forwardRef<
       if (e.pointerType === 'touch') return;
       if (pointerDownPos) return; // orbiting
       const now = performance.now();
-      if (now - lastHoverCheck < 45) return;
+      if (now - lastHoverCheck < 50) return;
       lastHoverCheck = now;
 
       const hitId = pickNodeAt(e.clientX, e.clientY);
@@ -1425,14 +1512,14 @@ export const SpatialConstellation3D = forwardRef<
           threeStateRef.current.camGoalTarget = rec.vec.clone();
           const dir = camera.position.clone().sub(controls.target).normalize();
           threeStateRef.current.camGoalPos = rec.vec.clone().addScaledVector(dir, 16);
-          requestRender();
+          wakeMotion(1400);
         }
       } else if (threeStateRef.current) {
         threeStateRef.current.camGoalTarget = DEFAULT_TARGET.clone();
         threeStateRef.current.camGoalPos = (
           propsRef.current.compactPreview ? COMPACT_CAMERA_POS : DEFAULT_CAMERA_POS
         ).clone();
-        requestRender();
+        wakeMotion(1400);
       }
     };
 
@@ -1457,9 +1544,12 @@ export const SpatialConstellation3D = forwardRef<
     const onResize = () => {
       const r = container.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
-      camera.aspect = r.width / r.height;
+      viewW = Math.max(1, r.width);
+      viewH = Math.max(1, r.height);
+      camera.aspect = viewW / viewH;
       camera.updateProjectionMatrix();
-      renderer.setSize(r.width, r.height);
+      renderer.setSize(viewW, viewH);
+      lastCameraSig = '';
       requestRender();
     };
     const ro =
@@ -1499,10 +1589,10 @@ export const SpatialConstellation3D = forwardRef<
       coreShellMat.dispose();
       eqRingGeom.dispose();
       eqRingMat.dispose();
-      tealRingGeom.dispose();
-      tealRingMat.dispose();
-      blueRingGeom.dispose();
-      blueRingMat.dispose();
+      cobaltRingGeom.dispose();
+      cobaltRingMat.dispose();
+      emberRingGeom.dispose();
+      emberRingMat.dispose();
       tickGeom.dispose();
       tickMat.dispose();
       tickInstances.dispose();
@@ -1525,35 +1615,31 @@ export const SpatialConstellation3D = forwardRef<
     };
   }, []);
 
-  // Rebuild meshes & curves when structural graph inputs change
+  // Rebuild heavy structural graph geometry ONLY when nodes/filters/decisions change
   useEffect(() => {
     const st = threeStateRef.current;
     if (!st) return;
     st.rebuildGraphMeshes();
     st.updateVisualStates();
-    st.requestRender();
+    st.wakeMotion(1000);
   }, [
     spatialData,
     activeBasisFilter,
-    hoveredBasis,
     explorationMode,
-    focusedDomain,
-    selectedNodeId,
-    hoveredNodeId,
     hideSensitive,
     hypothesisDecisions,
   ]);
 
-  // Update visual highlights smoothly without rebuilding geometry
+  // Update active highlights, edge ribbons, and reticle in-place without rebuilding InstancedMeshes
   useEffect(() => {
     const st = threeStateRef.current;
     if (!st) return;
     st.updateVisualStates();
-    st.requestRender();
-  }, [selectedNodeId, hoveredNodeId, focusedDomain, explorationMode]);
+    st.wakeMotion(hoveredNodeId || selectedNodeId || focusedDomain || hoveredBasis ? 1200 : 0);
+  }, [selectedNodeId, hoveredNodeId, focusedDomain, hoveredBasis, explorationMode]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#040908] select-none">
+    <div className="relative h-full w-full overflow-hidden bg-[#020305] select-none">
       {/* Isolated WebGL mount container */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
@@ -1575,8 +1661,8 @@ export const SpatialConstellation3D = forwardRef<
       </div>
 
       {contextLost && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#040908]/95 p-6 text-center">
-          <p className="font-mono text-xs text-[#e6c373]">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#030407]/95 p-6 text-center">
+          <p className="font-mono text-xs text-[#d4ff3a]">
             Restoring 3D spatial context…
           </p>
         </div>

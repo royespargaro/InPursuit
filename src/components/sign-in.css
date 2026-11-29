@@ -19,7 +19,7 @@
     radial-gradient(90% 45% at 50% 0%, rgba(44, 78, 74, 0.28), transparent 68%),
     linear-gradient(180deg, var(--ti-wall-top) 0%, var(--ti-wall) 46%, var(--ti-wall-deep) 100%);
   color: #f4f7f5;
-  font-family: var(--sk-ui, 'Instrument Sans', 'Inter Tight', system-ui, sans-serif);
+  font-family: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
   overflow-x: hidden;
 }
 
@@ -58,7 +58,7 @@
 }
 
 .carriage-brand-name {
-  font-family: var(--sk-display, 'Bricolage Grotesque', 'Inter Tight', sans-serif);
+  font-family: var(--font-display, 'Bricolage Grotesque', 'Instrument Sans', sans-serif);
   font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -452,7 +452,7 @@
   background: rgba(255, 255, 255, 0.88);
   border: 1px solid rgba(15, 24, 34, 0.14);
   color: #1a2836;
-  font-family: var(--sk-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -462,7 +462,7 @@
 
 .signin-heading {
   margin: 0;
-  font-family: var(--sk-display, 'Bricolage Grotesque', 'Inter Tight', sans-serif);
+  font-family: var(--font-display, 'Bricolage Grotesque', 'Instrument Sans', sans-serif);
   font-size: clamp(26px, 3vw, 36px);
   font-weight: 700;
   line-height: 1.08;

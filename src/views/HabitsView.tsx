@@ -138,10 +138,13 @@ export function HabitsView({
 
   return (
     <div className="view-stack">
-      <SectionTitle eyebrow={l('consistency · repeatable actions', 'konsistensi · aksi berulang')} title={l('Habits', 'Kebiasaan')}>
+      <SectionTitle
+        eyebrow={l('consistency · repeatable actions', 'konsistensi · aksi berulang')}
+        title={l('Habits', 'Kebiasaan')}
+        subtitle={l('Build a rhythm, not a perfect streak. Click cells to mark done (or add completions for weekly targets), skipped, or clear.', 'Bangun ritme, bukan sekadar rentetan sempurna. Klik kotak untuk menandai selesai (atau tambah capaian target mingguan), dilewati, atau kosongkan.')}
+      >
         <Button variant="solid" onClick={onAdd}><Plus size={15} /> {l('New habit', 'Kebiasaan baru')}</Button>
       </SectionTitle>
-      <div className="page-lede">{l('Build a rhythm, not a perfect streak. Click cells to mark done (or add completions for weekly targets), skipped, or clear.', 'Bangun ritme, bukan sekadar rentetan sempurna. Klik kotak untuk menandai selesai (atau tambah capaian target mingguan), dilewati, atau kosongkan.')}</div>
 
       <div className="habit-summary">
         <div><span>{l('Active habits', 'Kebiasaan aktif')}</span><b>{activeHabitsList.length}</b></div>

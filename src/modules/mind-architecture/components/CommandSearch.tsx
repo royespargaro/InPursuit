@@ -110,7 +110,7 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Search intellectual archive"
-      className="fixed inset-0 z-[90] flex items-start justify-center bg-black/75 pt-[8vh] px-3 sm:px-4 md:backdrop-blur-sm"
+      className="fixed inset-0 z-[90] flex items-start justify-center bg-black/82 pt-[8vh] px-3 sm:px-4"
       onClick={onClose}
     >
       <div

@@ -30,7 +30,35 @@ export function Button({ children, onClick, variant = 'ghost', className = '', t
   );
 }
 
-export function SectionTitle({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
+export function SectionTitle({
+  eyebrow,
+  title,
+  subtitle,
+  toolbar,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  subtitle?: ReactNode;
+  toolbar?: ReactNode;
+  children?: ReactNode;
+}) {
+  if (subtitle !== undefined || toolbar !== undefined) {
+    return (
+      <header className="page-hero">
+        <div className="section-title">
+          <div className="min-w-0">
+            <div className="eyebrow">{eyebrow}</div>
+            <h1>{title}</h1>
+            {subtitle && <p className="page-lede">{subtitle}</p>}
+          </div>
+          {children}
+        </div>
+        {toolbar && <div className="page-hero-toolbar">{toolbar}</div>}
+      </header>
+    );
+  }
+
   return (
     <div className="section-title">
       <div>

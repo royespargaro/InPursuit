@@ -53,22 +53,25 @@ export function ProjectsView({
 
   return (
     <div className="view-stack">
-      <SectionTitle eyebrow={l('strategy · deliverables', 'strategi · target nyata')} title={l('Projects', 'Proyek')}>
+      <SectionTitle
+        eyebrow={l('strategy · deliverables', 'strategi · target nyata')}
+        title={l('Projects', 'Proyek')}
+        subtitle={l(`Projects turn goals into milestones you can actually complete. Limit active work to ${MAX_ACTIVE_PROJECTS}; future phases stay planned.`, `Proyek mengubah tujuan menjadi tonggak yang benar-benar bisa diselesaikan. Batasi proyek aktif hingga ${MAX_ACTIVE_PROJECTS}; fase berikutnya tetap berstatus direncanakan.`)}
+        toolbar={(
+          <div className="segmented">
+            <button type="button" className={filter === 'active' ? 'selected' : ''} onClick={() => setFilter('active')}>{l('Active', 'Aktif')}</button>
+            <button type="button" className={filter === 'planned' ? 'selected' : ''} onClick={() => setFilter('planned')}>
+              {l('Planned', 'Direncanakan')}{plannedCount > 0 ? ` (${plannedCount})` : ''}
+            </button>
+            <button type="button" className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>{l('All', 'Semua')}</button>
+          </div>
+        )}
+      >
         <div className="project-title-actions">
           <span className="active-project-count">{activeCount}/{MAX_ACTIVE_PROJECTS} {l('active', 'aktif')}</span>
           <Button variant="solid" onClick={onAdd}><Plus size={15} /> {l('New project', 'Proyek baru')}</Button>
         </div>
       </SectionTitle>
-      <div className="page-toolbar">
-        <p className="page-lede">{l(`Projects turn goals into milestones you can actually complete. Limit active work to ${MAX_ACTIVE_PROJECTS}; future phases stay planned.`, `Proyek mengubah tujuan menjadi tonggak yang benar-benar bisa diselesaikan. Batasi proyek aktif hingga ${MAX_ACTIVE_PROJECTS}; fase berikutnya tetap berstatus direncanakan.`)}</p>
-        <div className="segmented">
-          <button type="button" className={filter === 'active' ? 'selected' : ''} onClick={() => setFilter('active')}>{l('Active', 'Aktif')}</button>
-          <button type="button" className={filter === 'planned' ? 'selected' : ''} onClick={() => setFilter('planned')}>
-            {l('Planned', 'Direncanakan')}{plannedCount > 0 ? ` (${plannedCount})` : ''}
-          </button>
-          <button type="button" className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>{l('All', 'Semua')}</button>
-        </div>
-      </div>
 
       {visible.length ? (
         <div className="project-list">

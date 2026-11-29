@@ -89,16 +89,16 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
   }, [lifecycleNodes]);
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8 space-y-8">
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <div className="border-b border-white/[0.08] pb-6">
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#d4ff3a]">
+      <header className="relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
           Temporal Provenance & Project Lifecycles
         </p>
-        <h1 className="mt-1.5 font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#f5f5f3] text-balance">
+        <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">
           Personal Evolution
         </h1>
-        <p className="mt-1.5 max-w-3xl text-[13px] sm:text-xs leading-relaxed text-[#9ba3b0]">
+        <p className="mt-2 max-w-[68ch] text-[13.5px] leading-[1.55] text-[#9ba3b0]">
           Chronology of memory snapshots, project and goal lifecycles, and unresolved contradictions preserved verbatim without fabrication.
         </p>
 
@@ -109,7 +109,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
             0 of {dataset.raw.sources.length} source records carry original conversation IDs or message timestamps. Dates below indicate when each Claude memory note was last updated or when the ChatGPT export was created—not when an idea was first explored.
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Section 1: Dated Memory Note Chronicle */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">

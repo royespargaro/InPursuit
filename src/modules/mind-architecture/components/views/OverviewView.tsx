@@ -191,6 +191,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const lastExploredId = recentItems[0]?.nodeId;
 
+  const canvasSizeRef = useRef<{ w: number; h: number; dpr: number }>({ w: 0, h: 0, dpr: 1 });
+  const hoveredIdRef = useRef<string | null>(null);
+  hoveredIdRef.current = hoveredNode?.id ?? null;
+
   // Projected screen coordinates for fast zero-lag canvas hover/click hit-testing
   const screenNodesRef = useRef<
     Array<{ id: string; title: string; domain: string; grade: string; x: number; y: number; r: number }>
@@ -209,13 +213,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
     if (!ctx) return;
 
-    const rect = stage.getBoundingClientRect();
-    const width = Math.max(280, Math.round(rect.width || canvas.clientWidth || 720));
-    const height = Math.max(240, Math.round(rect.height || canvas.clientHeight || 360));
+    const width =
+      canvasSizeRef.current.w ||
+      Math.max(280, Math.round(stage.clientWidth || canvas.clientWidth || 720));
+    const height =
+      canvasSizeRef.current.h ||
+      Math.max(240, Math.round(stage.clientHeight || canvas.clientHeight || 360));
     const dpr = Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 2);
+    const targetW = Math.round(width * dpr);
+    const targetH = Math.round(height * dpr);
 
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
@@ -266,14 +277,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const toX = (x: number) => offsetX + x * scale;
     const toY = (y: number) => offsetY + y * scale;
 
-    // Astrolabe outer & inner guide rings + golden core rays when showing full graph
+    // Astrolabe outer & inner guide rings + ember core rays when showing full graph
     const cxCore = toX(layout.centerX);
     const cyCore = toY(layout.centerY);
     if (focusedDomain === 'all') {
       ctx.save();
       for (const rScale of [0.38, 0.72, 1.0]) {
         ctx.strokeStyle =
-          rScale === 0.72 ? 'rgba(230, 195, 115, 0.22)' : 'rgba(94, 234, 212, 0.08)';
+          rScale === 0.72 ? 'rgba(255, 139, 61, 0.24)' : 'rgba(137, 168, 255, 0.14)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(cxCore, cyCore, Math.min(availW, availH) * 0.45 * rScale, 0, Math.PI * 2);
@@ -282,7 +293,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       ctx.restore();
     }
 
-    // Domain orbit rings, golden radial splines & labels
+    // Domain orbit rings, ember radial splines & labels
     for (const cluster of layout.clusters.values()) {
       const isMatch = focusedDomain === 'all' || cluster.domain === focusedDomain;
       if (!isMatch) continue;
@@ -292,7 +303,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       if (focusedDomain === 'all' && cluster.domain !== '(no domain)') {
         const grad = ctx.createLinearGradient(cxCore, cyCore, cx, cy);
-        grad.addColorStop(0, 'rgba(230, 195, 115, 0.42)');
+        grad.addColorStop(0, 'rgba(255, 139, 61, 0.42)');
         grad.addColorStop(1, `${cluster.theme.color}44`);
         ctx.beginPath();
         ctx.moveTo(cxCore, cyCore);
@@ -380,7 +391,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ? 3.1
               : 2.1;
       const nr = focusedDomain === 'all' ? baseR : baseR * 1.25;
-      const isHovered = hoveredNode?.id === pos.node.id;
+      const isHovered = hoveredIdRef.current === pos.node.id;
       const nodeColor = isHovered ? '#d4ff3a' : executionColor ?? pos.color;
 
       ctx.globalAlpha = inFocus ? (isHovered ? 1 : pos.node.type === 'Discipline' || isGoalAnchor ? 0.96 : 0.85) : 0.14;
@@ -419,19 +430,34 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
     ctx.globalAlpha = 1;
     screenNodesRef.current = projected;
-  }, [dataset, focusedDomain, hideSensitive, hoveredNode?.id, hypothesisDecisions, layout]);
+  }, [dataset, focusedDomain, hideSensitive, hypothesisDecisions, layout]);
 
   const is3DStageActive = stageMode === '3d' && webglAvailable && dataset.raw.nodes.length > 0;
 
   useEffect(() => {
     if (is3DStageActive) return;
-    drawPreview();
     const stage = stageRef.current;
-    if (!stage || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => drawPreview());
+    if (!stage) return;
+    const syncAndDraw = () => {
+      const rect = stage.getBoundingClientRect();
+      canvasSizeRef.current = {
+        w: Math.max(280, Math.round(rect.width || 720)),
+        h: Math.max(240, Math.round(rect.height || 360)),
+        dpr: Math.min(window.devicePixelRatio || 1, (rect.width || 720) < 640 ? 1.5 : 2),
+      };
+      drawPreview();
+    };
+    syncAndDraw();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncAndDraw);
     ro.observe(stage);
     return () => ro.disconnect();
   }, [drawPreview, is3DStageActive]);
+
+  useEffect(() => {
+    if (is3DStageActive) return;
+    drawPreview();
+  }, [hoveredNode?.id, drawPreview, is3DStageActive]);
 
   useEffect(() => {
     if (!is3DStageActive) return;
@@ -520,11 +546,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       : `Reference archive · Sample v${dataset.raw.version}`;
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8 space-y-6">
-      {/* 1. Header: Clear Identity, Short Description, Active Status & Primary Actions */}
-      <header className="flex flex-col gap-5 border-b border-white/[0.08] pb-6 lg:flex-row lg:items-end lg:justify-between">
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
+      {/* 1. Unified InPursuit Architectural Hero Masthead */}
+      <header className="relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] text-[#9ba3b0]">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#9ba3b0]">
             <span className="text-[#d4ff3a]">Mind Architecture</span>
             <span aria-hidden="true">·</span>
             <span>{modeSummary}</span>
@@ -535,10 +561,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </>
             )}
           </div>
-          <h1 className="mt-2 font-display text-2xl sm:text-[28px] font-bold tracking-tight text-[#f5f5f3] text-balance">
+          <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">
             {profile.title}
           </h1>
-          <p className="mt-1.5 text-sm text-[#9ba3b0] leading-relaxed">
+          <p className="mt-2 max-w-[66ch] text-[13.5px] leading-[1.55] text-[#9ba3b0]">
             {profile.subtitle}
           </p>
         </div>
@@ -563,7 +589,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </button>
 
           {canSeedFromGoals && (
-            <span className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#72e3a8]/20 bg-[#72e3a8]/[0.05] px-4 py-2 text-xs text-[#72e3a8] whitespace-nowrap shrink-0">
+            <span className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#72e3a8]/25 bg-[#72e3a8]/[0.06] px-4 py-2 text-xs text-[#72e3a8] whitespace-nowrap shrink-0">
               <Layers className="h-3.5 w-3.5" /><span>Execution map auto-synced</span>
             </span>
           )}
@@ -581,16 +607,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* 2. Knowledge Graph Centerpiece + 4 Metrics Strip */}
       <section
         aria-label="Knowledge graph centerpiece"
-        className="overflow-hidden rounded-2xl border border-[#e6c373]/20 bg-[#040908] shadow-[0_24px_70px_-28px_rgba(0,0,0,0.85)]"
+        className="overflow-hidden rounded-[22px] border border-white/[0.1] bg-[#030407] shadow-[0_24px_70px_-28px_rgba(0,0,0,0.85)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#060d0c] px-4 py-3 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0a0b0f] px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setFocusedDomain('all')}
               className={`min-h-[32px] rounded-full border px-3 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                 focusedDomain === 'all'
-                  ? 'border-[#e6c373]/55 bg-[#e6c373]/14 text-[#e6c373]'
+                  ? 'border-[#d4ff3a]/55 bg-[#d4ff3a]/14 text-[#d4ff3a]'
                   : 'border-white/[0.09] text-[#9ba3b0] hover:text-[#f5f5f3]'
               }`}
             >
@@ -605,7 +631,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   onClick={() => setFocusedDomain(active ? 'all' : domain)}
                   className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'border-[#e6c373]/45 bg-[#e6c373]/10 text-[#f5f5f3] font-medium'
+                      ? 'border-[#ff8b3d]/50 bg-[#ff8b3d]/12 text-[#f5f5f3] font-medium'
                       : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -621,14 +647,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             {webglAvailable && dataset.raw.nodes.length > 0 && (
-              <div className="inline-flex items-center rounded-lg border border-white/[0.1] bg-[#040908] p-0.5 text-[11px]">
+              <div className="inline-flex items-center rounded-lg border border-white/[0.1] bg-[#030407] p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setStageMode('3d')}
                   aria-pressed={stageMode === '3d'}
                   className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono transition-colors ${
                     stageMode === '3d'
-                      ? 'bg-[#e6c373]/15 text-[#e6c373]'
+                      ? 'bg-[#ff8b3d]/16 text-[#ff8b3d]'
                       : 'text-[#8c96a4] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -659,7 +685,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   spatialRef.current?.fitUniverse();
                 }}
                 title="Reset 3D camera orbit"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#040908] px-2 py-1 font-mono text-[10px] text-[#9ba3b0] hover:border-[#e6c373]/40 hover:text-[#e6c373] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#030407] px-2 py-1 font-mono text-[10px] text-[#9ba3b0] hover:border-[#d4ff3a]/45 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span className="hidden sm:inline">Reset</span>
@@ -680,7 +706,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Visual Centerpiece Canvas (3D WebGL Spatial Observatory with 2D radial-spline fallback) */}
         <div
           ref={stageRef}
-          className="relative h-[300px] sm:h-[370px] lg:h-[420px] w-full overflow-hidden bg-[radial-gradient(62%_75%_at_50%_45%,rgba(230,195,115,0.09),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(45,212,191,0.10),transparent_65%),#040908]"
+          className="relative h-[300px] sm:h-[370px] lg:h-[420px] w-full overflow-hidden bg-[radial-gradient(62%_75%_at_50%_45%,rgba(255,106,0,0.12),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(35,77,204,0.16),transparent_65%),#030407]"
         >
           {is3DStageActive ? (
             <SpatialConstellation3D
@@ -714,21 +740,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             />
           )}
 
-          <div className="pointer-events-none absolute bottom-3 left-4 z-20 flex flex-wrap gap-2 rounded-lg border border-[#e6c373]/20 bg-[#060d0c]/92 px-2.5 py-1.5 font-mono text-[9px] text-[#9ba3b0]">
+          <div className="pointer-events-none absolute bottom-3 left-4 z-20 flex flex-wrap gap-2 rounded-lg border border-white/[0.12] bg-[#0a0b0f]/92 px-2.5 py-1.5 font-mono text-[9px] text-[#9ba3b0]">
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#d4ff3a]" />Goal</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#ff8b3d]" />Project</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#89a8ff]" />Task</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#72e3a8]" />Habit</span>
             {is3DStageActive && (
-              <span className="hidden sm:inline border-l border-white/10 pl-2 text-[#e6c373]/80">
+              <span className="hidden sm:inline border-l border-white/10 pl-2 text-[#9ba3b0]">
                 Drag to orbit · Scroll to zoom · Click node to inspect
               </span>
             )}
           </div>
           {hoveredNode && (
-            <div className="pointer-events-none absolute left-4 top-4 z-20 max-w-[85%] rounded-lg border border-[#e6c373]/40 bg-[#060d0c]/95 px-3 py-2 text-xs shadow-xl">
+            <div className="pointer-events-none absolute left-4 top-4 z-20 max-w-[85%] rounded-lg border border-[#d4ff3a]/40 bg-[#0a0b0f]/95 px-3 py-2 text-xs shadow-xl">
               <p className="font-medium text-[#f5f5f3] truncate">{hoveredNode.title}</p>
-              <p className="mt-0.5 font-mono text-[10px] text-[#e6c373]">
+              <p className="mt-0.5 font-mono text-[10px] text-[#d4ff3a]">
                 {getDomainTheme(hoveredNode.domain).shortName} · {hoveredNode.grade} · Click to inspect
               </p>
             </div>
@@ -771,7 +797,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         {/* 3. Metrics: 4 Crisp Tabular Slots */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-[#e6c373]/15 bg-[#060d0c]">
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-white/[0.09] bg-[#0a0b0f]">
           <div className="p-4 sm:p-5 border-b lg:border-b-0 border-r border-white/[0.08]">
             <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7f8794]">
               Nodes
@@ -852,7 +878,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Review Panel */}
         <section
           aria-label="Inferred connections review panel"
-          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-[#e6c373]/18 bg-[#060d0c] p-5 sm:p-6"
+          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6"
         >
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -963,7 +989,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {/* Key Insight */}
           <section
             aria-label="Key insight"
-            className="rounded-2xl border border-[#5eead4]/18 bg-[#060d0c] p-5 sm:p-6"
+            className="rounded-2xl border border-[#89a8ff]/22 bg-[#0a0b0f] p-5 sm:p-6"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#89a8ff]">
@@ -989,7 +1015,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {/* Recent Exploration */}
           <section
             aria-label="Recent exploration"
-            className="flex-1 rounded-2xl border border-white/[0.1] bg-[#060d0c] p-5 sm:p-6"
+            className="flex-1 rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d4ff3a]">

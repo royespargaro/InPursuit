@@ -114,19 +114,19 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
   const originalSourceCount = dataset.raw.sources.filter(source => source.original_available).length;
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8 space-y-8">
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <div className="border-b border-white/[0.08] pb-6">
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#d4ff3a]">
+      <header className="relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
           Epistemic Audit & Provenance Ledger
         </p>
-        <h1 className="mt-1.5 font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#f5f5f3] text-balance">
+        <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">
           Evidence Explorer
         </h1>
-        <p className="mt-1.5 max-w-3xl text-[13px] sm:text-xs leading-relaxed text-[#9ba3b0]">
+        <p className="mt-2 max-w-[68ch] text-[13.5px] leading-[1.55] text-[#9ba3b0]">
           Inspect source provenance, verify evidence grades (Q1–Q4), review unconfirmed assistant hypotheses, and audit candidate duplicate pairs without altering immutable IDs.
         </p>
-      </div>
+      </header>
 
       {/* Dataset Integrity & Grade Strip */}
       <section className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-6">

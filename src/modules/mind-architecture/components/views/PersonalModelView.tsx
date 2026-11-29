@@ -52,11 +52,11 @@ export function PersonalModelView({ hideSensitive }: { hideSensitive: boolean })
     setStatement('');
   };
   if(!workspace||!model)return <div className="p-6 text-sm text-[#9ba3b0]">Personal model storage is unavailable.</div>;
-  return <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-    <header className="border-b border-white/[0.08] pb-5">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#d4ff3a]">Canonical personal knowledge base · v2</p>
-      <h1 className="mt-1.5 font-display text-2xl font-bold text-[#f5f5f3]">Personal Model</h1>
-      <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-[#9ba3b0]">A claim is not a fact just because it appears here. Every claim carries its source, observation method, evidence, review history and time context.</p>
+  return <div className="mx-auto w-full max-w-[1280px] space-y-6 px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
+    <header className="relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+      <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">Canonical personal knowledge base · v2</p>
+      <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">Personal Model</h1>
+      <p className="mt-2 max-w-[68ch] text-[13.5px] leading-[1.55] text-[#9ba3b0]">A claim is not a fact just because it appears here. Every claim carries its source, observation method, evidence, review history and time context.</p>
     </header>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {['Claims','Needs review','Current','Challenged'].map((label,i)=><div key={label} className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4"><p className="text-[11px] text-[#9ba3b0]">{label}</p><p className="mt-1 font-mono text-2xl text-[#f5f5f3]">{counts[i]}</p></div>)}

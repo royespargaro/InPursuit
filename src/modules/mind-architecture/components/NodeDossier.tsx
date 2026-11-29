@@ -82,10 +82,10 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
   return (
     <aside
       aria-label={`Archival dossier for ${node.title}`}
-      className="flex h-full flex-col border-l border-[#e6c373]/20 bg-[#050c0b]/98 text-[#f5f5f3]"
+      className="flex h-full flex-col border-l border-white/[0.1] bg-[#0a0b0f] text-[#f5f5f3]"
     >
       {/* Dossier Header */}
-      <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[radial-gradient(120%_80%_at_0%_0%,rgba(20,184,166,0.12),transparent_70%)] px-5 sm:px-6 py-4 sm:py-5">
+      <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[radial-gradient(110%_90%_at_0%_0%,rgba(255,106,0,0.12),transparent_68%),radial-gradient(90%_80%_at_100%_0%,rgba(35,77,204,0.12),transparent_70%)] px-5 sm:px-6 py-4 sm:py-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider text-[#9ba3b0]">
             <span
@@ -98,7 +98,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
             <span aria-hidden="true">·</span>
             <span style={{ color: grade?.color }}>{node.evidence_grade}</span>
           </div>
-          <h2 className="mt-2 font-display text-lg sm:text-base font-semibold tracking-tight leading-tight text-[#f5f5f3] text-balance">
+          <h2 className="mt-2 font-display text-base sm:text-lg font-semibold tracking-tight leading-tight text-[#f5f5f3] text-balance">
             {node.title}
           </h2>
           <p className="mt-1 font-mono text-[11px] text-[#7f8794] break-all">
@@ -184,7 +184,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
 
         {/* Epistemic Metadata Grid */}
         <section className="border-t border-white/[0.08] pt-5">
-          <h3 className="text-[11px] font-mono uppercase tracking-widest text-[#e6c373]">
+          <h3 className="text-[11px] font-mono uppercase tracking-widest text-[#d4ff3a]">
             Epistemic Classification
           </h3>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">

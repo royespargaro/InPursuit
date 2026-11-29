@@ -231,7 +231,7 @@ export function MindArchitectureModule({
       setSelectedNodeId(nodeId);
       recordExploration(nodeId);
       setActiveView(targetView);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
     },
     [dataset, hideSensitive, recordExploration]
   );
@@ -246,14 +246,14 @@ export function MindArchitectureModule({
         recordExploration(preferredNodeId);
       }
       setActiveView('graph');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
     },
     [dataset, hideSensitive, recordExploration]
   );
 
   const handleSelectView = useCallback((view: ViewId) => {
     setActiveView(view);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   }, []);
 
   const retryLoad = useCallback(() => {

@@ -92,17 +92,17 @@ export const AtlasView: React.FC<AtlasViewProps> = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
       {/* Section Masthead */}
-      <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-6 md:flex-row md:items-end md:justify-between">
+      <header className="relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#d4ff3a]">
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
             Domain Encyclopedia · {coverageRows.length - 1} Disciplines
           </p>
-          <h1 className="mt-1.5 font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#f5f5f3] text-balance">
+          <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">
             Intellectual Atlas
           </h1>
-          <p className="mt-1.5 max-w-2xl text-[13px] sm:text-xs leading-relaxed text-[#9ba3b0]">
+          <p className="mt-2 max-w-[66ch] text-[13.5px] leading-[1.55] text-[#9ba3b0]">
             A structured monograph across every intellectual domain in the v{dataset.raw.version} corpus, contrasting active practice against thin or brief-only areas without padding.
           </p>
         </div>
@@ -110,16 +110,16 @@ export const AtlasView: React.FC<AtlasViewProps> = ({
         <button
           type="button"
           onClick={onToggleSensitive}
-          className={`inline-flex items-center gap-2 min-h-[38px] rounded-full border px-4 py-1.5 text-[13px] sm:text-xs self-start transition-colors ${
+          className={`inline-flex items-center gap-2 min-h-[38px] rounded-full border px-4 py-1.5 text-xs shrink-0 self-start md:self-auto transition-colors ${
             hideSensitive
               ? 'border-[#d4ff3a]/45 bg-[#d4ff3a]/12 text-[#d4ff3a]'
-              : 'border-white/[0.1] text-[#9ba3b0] hover:text-[#f5f5f3]'
+              : 'border-white/[0.12] bg-white/[0.03] text-[#9ba3b0] hover:text-[#f5f5f3]'
           }`}
         >
           {hideSensitive ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           <span>{hideSensitive ? 'Sensitive Items Hidden' : 'Showing All Items'}</span>
         </button>
-      </div>
+      </header>
 
       {/* Split Layout: Left Domain Index + Right Monograph */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">

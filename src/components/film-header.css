@@ -29,11 +29,11 @@
 @keyframes fh-rise{from{opacity:0;transform:translateY(12px)}}
 .fh-eyebrow{display:flex;align-items:center;gap:10px;font:11.5px 'JetBrains Mono',monospace;color:#c3c8d2;letter-spacing:.05em;margin-bottom:10px}
 .fh-eyebrow::before{content:'';width:7px;height:7px;flex:none;border-radius:50%;background:var(--fh-lime);box-shadow:0 0 12px var(--fh-lime)}
-.fh-title{padding-bottom:.1em;margin:0;font-family:var(--sk-display,'Bricolage Grotesque','Instrument Sans',sans-serif);font-size:clamp(28px,5.4vw,62px);font-size:clamp(28px,5.4cqw,62px);line-height:1.02;letter-spacing:-.04em;font-weight:800;text-transform:lowercase;text-wrap:balance;background:linear-gradient(180deg,#fff 35%,rgba(255,255,255,.6));-webkit-background-clip:text;background-clip:text;color:transparent}
+.fh-title{padding-bottom:.1em;margin:0;font-family:var(--font-display,'Bricolage Grotesque','Instrument Sans',sans-serif);font-size:clamp(28px,5.2vw,58px);font-size:clamp(28px,5.2cqw,58px);line-height:1.03;letter-spacing:-.035em;font-weight:700;text-transform:lowercase;text-wrap:balance;background:linear-gradient(180deg,#fff 35%,rgba(255,255,255,.64));-webkit-background-clip:text;background-clip:text;color:transparent}
 .fh-title span{color:var(--fh-lime);-webkit-text-fill-color:var(--fh-lime)}
-.fh-text{font-size:15px;line-height:1.55;color:#d6d9e0;margin:12px 0 18px;max-width:440px}
+.fh-text{font-size:14.5px;line-height:1.55;color:#d6d9e0;margin:12px 0 18px;max-width:440px}
 .fh-btns{display:flex;flex-wrap:wrap;gap:10px 12px}
-.fh-btn{display:inline-flex;align-items:center;gap:8px;min-height:42px;font:600 13.5px var(--sk-ui,'Instrument Sans',sans-serif);padding:0 20px;border-radius:999px;cursor:pointer;border:1px solid transparent;white-space:nowrap;transition:transform .15s,box-shadow .2s,background .2s}
+.fh-btn{display:inline-flex;align-items:center;gap:8px;min-height:42px;font:600 13.5px var(--font-sans,'Instrument Sans',sans-serif);padding:0 20px;border-radius:999px;cursor:pointer;border:1px solid transparent;white-space:nowrap;transition:transform .15s,box-shadow .2s,background .2s}
 .fh-btn:active{transform:scale(.97)}
 .fh-btn:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .fh-btn-solid{background:linear-gradient(180deg,#e4ff6e,var(--fh-lime));color:#000;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 8px 24px rgba(212,255,58,.24)}
