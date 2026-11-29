@@ -578,101 +578,123 @@ export const SpatialConstellation3D = forwardRef<
     });
     scene.add(referenceGroup);
 
-    // Composite 7-Part Central Mind Core Sculpture (Single-pass PBR materials, zero transmission overhead)
+    // Layered topographic mind field — evidence strata inside a quiet wireframe volume.
     const coreGroup = new THREE.Group();
-    const coreCrystalGeom = new THREE.IcosahedronGeometry(2.15, 1);
-    const coreCrystalMat = new THREE.MeshStandardMaterial({
-      color: 0xff8b3d,
-      emissive: 0x7a2f06,
-      emissiveIntensity: 0.9,
-      metalness: 0.45,
-      roughness: 0.22,
-    });
-    const coreCrystal = new THREE.Mesh(coreCrystalGeom, coreCrystalMat);
-    coreGroup.add(coreCrystal);
+    const strataGeometries: THREE.BufferGeometry[] = [];
+    const strataMaterials: THREE.Material[] = [];
+    const gradeOrder = ['Q4', 'Q3', 'Q2', 'Q1'] as const;
+    const gradeCounts = gradeOrder.map((grade) =>
+      dataset.raw.nodes.filter((node) => node.evidence_grade === grade).length
+    );
+    const totalEvidence = Math.max(1, gradeCounts.reduce((sum, count) => sum + count, 0));
+    const gridSegments = 42;
+    const layerColors = [0xd8d8cf, 0xb8b4a7, 0xc76b55, 0xe45b42, 0x9d3d35];
 
-    const coreShellGeom = new THREE.SphereGeometry(3.2, 24, 18);
-    const coreShellMat = new THREE.MeshStandardMaterial({
-      color: 0x4d73ff,
-      emissive: 0x162966,
-      emissiveIntensity: 0.45,
-      metalness: 0.35,
-      roughness: 0.22,
-      transparent: true,
-      opacity: 0.18,
-      depthWrite: false,
-    });
-    const coreShell = new THREE.Mesh(coreShellGeom, coreShellMat);
-    coreShell.renderOrder = 2;
-    coreGroup.add(coreShell);
+    for (let layer = 0; layer < 5; layer++) {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const gradeShare = gradeCounts[layer % 4] / totalEvidence;
+      const radiusX = 17.5 + (layer % 2) * 1.6 + gradeShare * 3.5;
+      const radiusZ = 15.5 + ((layer + 1) % 3) * 1.1 + gradeShare * 2.5;
+      const verticalOffset = 17 - layer * 8.4;
 
-    const eqRingGeom = new THREE.TorusGeometry(4.4, 0.12, 12, 64);
-    const eqRingMat = new THREE.MeshStandardMaterial({
-      color: 0xd4ff3a,
-      metalness: 0.8,
-      roughness: 0.22,
-      emissive: 0x3a480b,
-      emissiveIntensity: 0.5,
-    });
-    const eqRing = new THREE.Mesh(eqRingGeom, eqRingMat);
-    eqRing.rotation.x = Math.PI / 2 - 0.18;
-    coreGroup.add(eqRing);
+      for (let row = 0; row <= gridSegments; row++) {
+        for (let col = 0; col <= gridSegments; col++) {
+          const u = col / gridSegments * 2 - 1;
+          const v = row / gridSegments * 2 - 1;
+          const edgeFade = Math.max(0, 1 - Math.pow(Math.max(Math.abs(u), Math.abs(v)), 5));
+          const ridge = Math.sin(u * 8.4 + layer * 0.62) * 1.35
+            + Math.cos(v * 7.2 - layer * 0.48) * 1.05
+            + Math.sin((u + v) * 10.5 + layer) * 0.7;
+          const basin = Math.cos(Math.hypot(u * 1.8, v * 1.65) * 4.2 + layer * 0.5) * 1.25;
+          const y = verticalOffset + edgeFade * (ridge + basin) * (0.62 + gradeShare * 0.55);
+          positions.push(u * radiusX, y, v * radiusZ);
+        }
+      }
 
-    const cobaltRingGeom = new THREE.TorusGeometry(5.8, 0.075, 12, 64);
-    const cobaltRingMat = new THREE.MeshStandardMaterial({
-      color: 0x4d73ff,
-      metalness: 0.78,
-      roughness: 0.24,
-      emissive: 0x101d4a,
-      emissiveIntensity: 0.65,
-    });
-    const cobaltRing = new THREE.Mesh(cobaltRingGeom, cobaltRingMat);
-    cobaltRing.rotation.set(0.7, 0.4, 0);
-    coreGroup.add(cobaltRing);
+      for (let row = 0; row < gridSegments; row++) {
+        for (let col = 0; col < gridSegments; col++) {
+          const a = row * (gridSegments + 1) + col;
+          const b = a + gridSegments + 1;
+          indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
 
-    const emberRingGeom = new THREE.TorusGeometry(7.0, 0.055, 10, 64);
-    const emberRingMat = new THREE.MeshStandardMaterial({
-      color: 0xff6a00,
-      metalness: 0.8,
-      roughness: 0.26,
-      emissive: 0x4a1d00,
-      emissiveIntensity: 0.45,
-    });
-    const emberRing = new THREE.Mesh(emberRingGeom, emberRingMat);
-    emberRing.rotation.set(-0.55, 0.65, 0.35);
-    coreGroup.add(emberRing);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      strataGeometries.push(geometry);
 
-    const tickGeom = new THREE.BoxGeometry(0.08, 0.08, 0.45);
-    const tickMat = new THREE.MeshStandardMaterial({
-      color: 0x9ba3b0,
-      metalness: 0.85,
-      roughness: 0.24,
-    });
-    const tickInstances = new THREE.InstancedMesh(tickGeom, tickMat, 24);
-    for (let i = 0; i < 24; i++) {
-      const a = (i * Math.PI * 2) / 24;
-      _vec3.set(Math.cos(a) * 7.6, 0, Math.sin(a) * 7.6);
-      _euler.set(0, -a + Math.PI / 2, 0);
-      _quat.setFromEuler(_euler);
-      _scaleVec.set(1, 1, i % 3 === 0 ? 1.8 : 1);
-      _mat4.compose(_vec3, _quat, _scaleVec);
-      tickInstances.setMatrixAt(i, _mat4);
+      const color = layerColors[layer];
+      const surfaceMaterial = new THREE.MeshStandardMaterial({
+        color,
+        metalness: 0.32,
+        roughness: 0.48,
+        transparent: true,
+        opacity: layer === 0 ? 0.13 : 0.095,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        emissive: layer >= 2 ? 0x2a0805 : 0x090b0d,
+        emissiveIntensity: layer >= 2 ? 0.24 : 0.08,
+      });
+      strataMaterials.push(surfaceMaterial);
+      const surface = new THREE.Mesh(geometry, surfaceMaterial);
+      surface.renderOrder = 3 + layer;
+      coreGroup.add(surface);
+
+      const wireMaterial = new THREE.MeshBasicMaterial({
+        color: layer >= 2 ? 0xff735b : 0xd9ddd4,
+        wireframe: true,
+        transparent: true,
+        opacity: layer >= 2 ? 0.38 : 0.2,
+        depthWrite: false,
+      });
+      strataMaterials.push(wireMaterial);
+      const wire = new THREE.Mesh(geometry, wireMaterial);
+      wire.renderOrder = 8 + layer;
+      coreGroup.add(wire);
+
+      const rimPoints: THREE.Vector3[] = [];
+      for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * Math.PI * 2;
+        rimPoints.push(new THREE.Vector3(Math.cos(a) * radiusX, verticalOffset, Math.sin(a) * radiusZ));
+      }
+      const rimGeometry = new THREE.BufferGeometry().setFromPoints(rimPoints);
+      strataGeometries.push(rimGeometry);
+      const rimMaterial = new THREE.LineBasicMaterial({
+        color: layer >= 2 ? 0xff6b50 : 0xb8bdb6,
+        transparent: true,
+        opacity: layer >= 2 ? 0.55 : 0.25,
+      });
+      strataMaterials.push(rimMaterial);
+      coreGroup.add(new THREE.Line(rimGeometry, rimMaterial));
     }
-    tickInstances.instanceMatrix.needsUpdate = true;
-    tickInstances.computeBoundingSphere();
-    coreGroup.add(tickInstances);
 
-    const coreHaloMat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0xff8b3d,
+    // Transparent cubic frame gives the layers a measurable spatial context.
+    const volumeGeometry = new THREE.BoxGeometry(50, 64, 46);
+    const volumeEdges = new THREE.EdgesGeometry(volumeGeometry);
+    const volumeMaterial = new THREE.LineBasicMaterial({
+      color: 0x8f9698,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.22,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     });
-    const coreHalo = new THREE.Sprite(coreHaloMat);
-    coreHalo.scale.set(16, 16, 1);
-    coreGroup.add(coreHalo);
+    strataGeometries.push(volumeGeometry, volumeEdges);
+    strataMaterials.push(volumeMaterial);
+    const volumeFrame = new THREE.LineSegments(volumeEdges, volumeMaterial);
+    volumeFrame.position.y = -3;
+    coreGroup.add(volumeFrame);
+
+    const baseGrid = new THREE.GridHelper(46, 12, 0x69717a, 0x343a42);
+    baseGrid.position.y = -35;
+    strataGeometries.push(baseGrid.geometry);
+    const gridMaterial = baseGrid.material as THREE.Material;
+    gridMaterial.transparent = true;
+    gridMaterial.opacity = 0.12;
+    strataMaterials.push(gridMaterial);
+    coreGroup.add(baseGrid);
+
     scene.add(coreGroup);
 
     // Targeting Reticle Ring in 3D space
@@ -1337,10 +1359,6 @@ export const SpatialConstellation3D = forwardRef<
       const kineticActive = now < kineticUntil && !reducedMotion && !isSoftwareGl && !document.hidden;
       if (kineticActive) {
         const elapsed = now * 0.001;
-        coreCrystal.rotation.y = elapsed * 0.28;
-        eqRing.rotation.z = elapsed * 0.16;
-        cobaltRing.rotation.z = -elapsed * 0.21;
-        emberRing.rotation.y = elapsed * 0.14;
         if (reticleMesh.visible) {
           reticleMesh.lookAt(camera.position);
           reticleMesh.rotation.z = elapsed * 0.9;
@@ -1584,20 +1602,8 @@ export const SpatialConstellation3D = forwardRef<
       glowTex.dispose();
       refRingGeoms.forEach((g) => g.dispose());
       refRingMats.forEach((m) => m.dispose());
-      coreCrystalGeom.dispose();
-      coreCrystalMat.dispose();
-      coreShellGeom.dispose();
-      coreShellMat.dispose();
-      eqRingGeom.dispose();
-      eqRingMat.dispose();
-      cobaltRingGeom.dispose();
-      cobaltRingMat.dispose();
-      emberRingGeom.dispose();
-      emberRingMat.dispose();
-      tickGeom.dispose();
-      tickMat.dispose();
-      tickInstances.dispose();
-      coreHaloMat.dispose();
+      strataGeometries.forEach((geometry) => geometry.dispose());
+      strataMaterials.forEach((material) => material.dispose());
       reticleGeom.dispose();
       reticleMat.dispose();
       sphereGeom.dispose();
