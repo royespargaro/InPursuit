@@ -589,7 +589,6 @@ export const SpatialConstellation3D = forwardRef<
     const totalEvidence = Math.max(1, gradeCounts.reduce((sum, count) => sum + count, 0));
     const gridSegments = 42;
     const layerColors = [0xd8d8cf, 0xb8b4a7, 0xc76b55, 0xe45b42, 0x9d3d35];
-    const layerNames = ['Q4', 'Q3', 'Q2', 'Q1', 'Synthesis'];
 
     for (let layer = 0; layer < 5; layer++) {
       const positions: number[] = [];
@@ -689,6 +688,7 @@ export const SpatialConstellation3D = forwardRef<
 
     const baseGrid = new THREE.GridHelper(46, 12, 0x69717a, 0x343a42);
     baseGrid.position.y = -35;
+    strataGeometries.push(baseGrid.geometry);
     const gridMaterial = baseGrid.material as THREE.Material;
     gridMaterial.transparent = true;
     gridMaterial.opacity = 0.12;
