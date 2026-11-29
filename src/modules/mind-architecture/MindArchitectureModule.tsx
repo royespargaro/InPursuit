@@ -312,7 +312,7 @@ export function MindArchitectureModule({
 
   return (
     <div
-      className={`bg-transparent font-sans text-[#f5f5f3] antialiased flex flex-col ${rootHeightClasses} ${className}`}
+      className={`mind-architecture-shell bg-transparent font-sans text-[#f5f5f3] antialiased flex flex-col ${rootHeightClasses} ${className}`}
     >
       <TopNav
         activeView={activeView}
