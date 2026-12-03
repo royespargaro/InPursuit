@@ -10,8 +10,24 @@ import { ProjectsView } from '../views/ProjectsView';
 import { TodayView } from '../views/TodayView';
 import type { AppData, Extraction } from '../types';
 import { MAX_PLAN_TEXT_CHARS } from '../utils/planImportSchema';
+import { includePriorityTasks } from '../utils/todayScheduler';
 
 describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Import Plan UI flow', () => {
+
+  it('keeps manually selected Top-3 tasks in the execution queue even when they are undated or outside active phases, without duplicates', () => {
+    const scheduled = [
+      { id: 'today', title: 'Today', projectId: null, dueDate: '2026-11-29', priority: 'high', status: 'todo', createdAt: '2026-11-29T00:00:00.000Z', completedAt: null },
+    ] as AppData['tasks'];
+    const selected: AppData['tasks'] = [
+      { id: 'undated', title: 'Selected undated task', projectId: null, dueDate: '', priority: 'medium', status: 'todo', createdAt: '2026-11-29T00:00:00.000Z', completedAt: null },
+      { ...scheduled[0], title: 'Updated today task' },
+    ];
+    const result = includePriorityTasks(scheduled, selected);
+    expect(result.map(task => task.id)).toEqual(['today', 'undated']);
+    expect(result.find(task => task.id === 'today')?.title).toBe('Updated today task');
+  });
+
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
