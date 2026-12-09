@@ -33,9 +33,9 @@ export const TopNav: React.FC<TopNavProps> = ({
 
   return (
     <header
-      className={`${stickyClasses} border-b border-white/[0.08] bg-[#07080b]/96`}
+      className={`mind-top-nav ${stickyClasses} border-b border-white/[0.08] bg-[#07080b]/96`}
     >
-      <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2 lg:px-6">
+      <div className="mind-top-nav-inner mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2 lg:px-6">
         {!embedded && (
           <button
             type="button"
@@ -48,7 +48,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         <nav
           aria-label="Primary views"
-          className="flex min-w-0 flex-1 items-center gap-4 sm:gap-5 overflow-x-auto no-scrollbar"
+          className="mind-view-nav flex min-w-0 flex-1 items-center gap-4 sm:gap-5 overflow-x-auto no-scrollbar"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.id;
@@ -57,11 +57,12 @@ export const TopNav: React.FC<TopNavProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectView(item.id)}
-                className={`relative min-h-[36px] py-1.5 text-[13px] sm:text-xs tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a] ${
+                className={`mind-view-tab relative min-h-[36px] py-1.5 text-[13px] sm:text-xs tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a] ${
                   isActive
                     ? 'text-[#f5f5f3] font-semibold'
                     : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
                 }`}
+                aria-current={isActive ? "page" : undefined}
               >
                 {item.label}
                 {isActive && (
@@ -75,7 +76,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           })}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="mind-top-actions flex items-center gap-2 shrink-0">
           {onOpenCustomize && (
             <button
               type="button"
