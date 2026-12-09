@@ -1588,7 +1588,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         {/* Spatial Constellation Viewport (3D Orbit default + 2D Blueprint fallback) */}
         <div
           ref={containerRef}
-          className="relative flex-1 min-h-0 overflow-hidden select-none bg-[#030407] will-change-transform"
+          className="mind-graph-stage relative flex-1 min-h-0 overflow-hidden select-none bg-[#030407] will-change-transform"
         >
           {renderMode === '3d' ? (
             <SpatialConstellation3D

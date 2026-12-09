@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import './mind-architecture.css';
 import { CommandSearch } from './components/CommandSearch';
 import { MindEditorModal, type MindEditorTab } from './components/MindEditorModal';
 import { TopNav } from './components/TopNav';
