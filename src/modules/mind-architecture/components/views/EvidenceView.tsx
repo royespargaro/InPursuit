@@ -116,8 +116,8 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(130,36,31,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(83,97,106,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
-        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d58b84]">
+      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(40,124,120,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(83,97,106,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#70AAA2]">
           Epistemic Audit & Provenance Ledger
         </p>
         <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">
@@ -169,7 +169,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
         </div>
 
         <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#d58b84]">
+          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#70AAA2]">
             <Database className="h-3.5 w-3.5" />
             <span>Evidence Grades & Structural Share</span>
           </div>
@@ -216,7 +216,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
             onClick={() => setActiveTab(tab.id)}
             className={`min-h-[38px] sm:min-h-[34px] rounded-full px-4 py-1.5 text-[13px] sm:text-xs whitespace-nowrap shrink-0 border transition-colors ${
               activeTab === tab.id
-                ? 'border-[#d58b84]/50 bg-[#d58b84]/12 text-[#d58b84] font-medium'
+                ? 'border-[#70AAA2]/50 bg-[#70AAA2]/12 text-[#70AAA2] font-medium'
                 : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
             }`}
           >
@@ -248,7 +248,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                   onClick={() => setSourceClassFilter(cls)}
                   className={`min-h-[30px] rounded-full px-3 py-1 font-mono text-[11px] whitespace-nowrap transition-colors ${
                     sourceClassFilter === cls
-                      ? 'bg-white/[0.1] text-[#d58b84]'
+                      ? 'bg-white/[0.1] text-[#70AAA2]'
                       : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -277,7 +277,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                   ).length;
                   return (
                     <tr key={src.id} className="hover:bg-white/[0.03]">
-                      <td className="py-3 px-5 sm:px-6 font-mono font-medium text-[#d58b84]">
+                      <td className="py-3 px-5 sm:px-6 font-mono font-medium text-[#70AAA2]">
                         {src.id}
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px] text-[#9ba3b0]">
@@ -315,7 +315,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
               <p className="mt-1 text-[13px] sm:text-xs text-[#9ba3b0]">
                 Session review: {decisionCounts.unreviewed} unreviewed ·{' '}
                 <span className="text-[#72e3a8]">{decisionCounts.confirmed} confirmed</span> ·{' '}
-                <span className="text-[#d58b84]">{decisionCounts.rejected} dismissed</span>. Does not mutate the JSON dataset.
+                <span className="text-[#70AAA2]">{decisionCounts.rejected} dismissed</span>. Does not mutate the JSON dataset.
               </p>
             </div>
 
@@ -331,7 +331,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportReviewDecisions}
-                className="inline-flex items-center gap-1.5 min-h-[36px] rounded-full border border-[#d58b84]/40 bg-[#d58b84]/12 px-3.5 py-1.5 text-xs font-medium text-[#d58b84] hover:bg-[#d58b84]/20"
+                className="inline-flex items-center gap-1.5 min-h-[36px] rounded-full border border-[#70AAA2]/40 bg-[#70AAA2]/12 px-3.5 py-1.5 text-xs font-medium text-[#70AAA2] hover:bg-[#70AAA2]/20"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Export Decisions</span>
@@ -358,15 +358,15 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onFocusNodeInGraph(edge.source)}
-                        className="font-medium text-[#f5f5f3] hover:text-[#d58b84]"
+                        className="font-medium text-[#f5f5f3] hover:text-[#70AAA2]"
                       >
                         {sNode?.title ?? edge.source}
                       </button>
-                      <span className="font-mono text-[#d58b84]">→</span>
+                      <span className="font-mono text-[#70AAA2]">→</span>
                       <button
                         type="button"
                         onClick={() => onFocusNodeInGraph(edge.target)}
-                        className="font-medium text-[#f5f5f3] hover:text-[#d58b84]"
+                        className="font-medium text-[#f5f5f3] hover:text-[#70AAA2]"
                       >
                         {tNode?.title ?? edge.target}
                       </button>
@@ -408,7 +408,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                       }
                       className={`inline-flex items-center gap-1 min-h-[36px] rounded-full border px-3.5 py-1.5 font-mono text-[11px] transition-colors ${
                         decision === 'rejected'
-                          ? 'border-[#d58b84] bg-[#d58b84]/18 text-[#d58b84]'
+                          ? 'border-[#70AAA2] bg-[#70AAA2]/18 text-[#70AAA2]'
                           : 'border-white/[0.1] text-[#9ba3b0] hover:text-[#f5f5f3]'
                       }`}
                     >
@@ -448,7 +448,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onFocusNodeInGraph(rq.node_a)}
-                      className="font-medium text-[#f5f5f3] hover:text-[#d58b84] text-left"
+                      className="font-medium text-[#f5f5f3] hover:text-[#70AAA2] text-left"
                     >
                       {nodeA?.title ?? rq.node_a}
                     </button>
@@ -456,14 +456,14 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                       {nodeA?.type} · {nodeA?.evidence_grade}
                     </p>
                   </div>
-                  <div className="md:col-span-1 flex justify-start md:justify-center text-[#d58b84]">
+                  <div className="md:col-span-1 flex justify-start md:justify-center text-[#70AAA2]">
                     <GitFork className="h-3.5 w-3.5" />
                   </div>
                   <div className="md:col-span-4">
                     <button
                       type="button"
                       onClick={() => onFocusNodeInGraph(rq.node_b)}
-                      className="font-medium text-[#f5f5f3] hover:text-[#d58b84] text-left"
+                      className="font-medium text-[#f5f5f3] hover:text-[#70AAA2] text-left"
                     >
                       {nodeB?.title ?? rq.node_b}
                     </button>
@@ -503,7 +503,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onFocusNodeInGraph(n.id)}
-                      className="font-medium text-[#f5f5f3] hover:text-[#d58b84] text-left"
+                      className="font-medium text-[#f5f5f3] hover:text-[#70AAA2] text-left"
                     >
                       {n.title}
                     </button>
@@ -526,7 +526,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                 key={entry.id}
                 className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4 text-[13px] sm:text-xs"
               >
-                <div className="flex items-center justify-between font-mono text-[11px] text-[#d58b84]">
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#70AAA2]">
                   <span>{entry.id}</span>
                   <span>{entry.type}</span>
                 </div>
@@ -548,7 +548,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
       {/* TAB 5: Ingestion Architecture Spec */}
       {activeTab === 'ingestion' && (
         <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#d58b84]">
+          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#70AAA2]">
             <FileCode2 className="h-3.5 w-3.5" />
             <span>ingest_chatgpt_export.py · Stages 0–8</span>
           </div>
@@ -565,7 +565,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
                 key={s.stage}
                 className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"
               >
-                <p className="font-mono text-xs font-medium text-[#d58b84]">{s.stage}</p>
+                <p className="font-mono text-xs font-medium text-[#70AAA2]">{s.stage}</p>
                 <p className="mt-1.5 text-[13px] sm:text-xs leading-relaxed text-[#9ba3b0]">{s.desc}</p>
               </div>
             ))}
