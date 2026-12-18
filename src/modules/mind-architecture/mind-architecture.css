@@ -193,3 +193,28 @@
   .mind-architecture-shell :where(.mind-page-masthead) { border-radius: 7px; }
   .mind-architecture-shell :where(.mind-graph-stage) { min-height: 56vh; border-radius: 6px; }
 }
+
+/* Swiss Constellation system */
+.mind-architecture-shell {
+  --mind-surface: #111314;
+  --mind-surface-raised: #17191a;
+  --mind-line: rgba(216,224,223,.14);
+  --mind-muted: #aeb6b5;
+  --mind-dim: #78817f;
+  color: #f3f4f1;
+  background: #090909;
+}
+.mind-architecture-shell :where(button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible) { outline-color: #d58b84 !important; }
+.mind-architecture-shell .mind-top-nav { background: rgba(9,9,9,.97); border-color: rgba(216,224,223,.14); }
+.mind-architecture-shell .mind-view-nav { border-radius: 5px; background: #111314; border-color: rgba(216,224,223,.14); }
+.mind-architecture-shell .mind-view-tab { border-radius: 3px; color: #aeb6b5; }
+.mind-architecture-shell .mind-view-tab[aria-current="page"] { color: #f0c4bf; background: rgba(130,36,31,.2); border-color: rgba(130,36,31,.45); box-shadow: none; }
+.mind-architecture-shell :where([aria-label="Cognitive architecture"],[aria-label="Contextual retrieval"],[aria-label="Execution intelligence"],[aria-label="Inferred connections review panel"],[aria-label="Key insight"],[aria-label="Recent exploration"]) { background: #111314; border: 1px solid var(--mind-line); border-radius: 7px; box-shadow: none; }
+.mind-architecture-shell :where(.mind-page-masthead) { border-radius: 7px; border: 1px solid var(--mind-line); border-left: 3px solid #82241f; background: linear-gradient(110deg, rgba(130,36,31,.12), transparent 54%), #111314; box-shadow: none; }
+.mind-architecture-shell :where(.mind-graph-stage) { min-height: min(68vh,740px); border: 1px solid rgba(216,224,223,.16); border-radius: 7px; background: #090909; }
+.mind-architecture-shell :where(.mind-filter-chip) { border-radius: 4px; }
+@media (max-width:760px) {
+ .mind-architecture-shell .mind-view-nav { border-radius: 5px; }
+ .mind-architecture-shell :where(.mind-page-masthead) { border-radius: 7px; }
+ .mind-architecture-shell :where(.mind-graph-stage) { min-height: 56vh; border-radius: 6px; }
+}
