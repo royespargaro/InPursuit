@@ -91,8 +91,8 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(130,36,31,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(83,97,106,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
-        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d58b84]">
+      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(40,124,120,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(83,97,106,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#70AAA2]">
           Temporal Provenance & Project Lifecycles
         </p>
         <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">
@@ -102,8 +102,8 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
           Chronology of memory snapshots, project and goal lifecycles, and unresolved contradictions preserved verbatim without fabrication.
         </p>
 
-        <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#d58b84]/30 bg-[#d58b84]/[0.07] px-4 py-3 text-[13px] sm:text-xs text-[#ffd2b0]">
-          <Clock className="h-4 w-4 text-[#d58b84] shrink-0 mt-0.5" />
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#70AAA2]/30 bg-[#70AAA2]/[0.07] px-4 py-3 text-[13px] sm:text-xs text-[#ffd2b0]">
+          <Clock className="h-4 w-4 text-[#70AAA2] shrink-0 mt-0.5" />
           <div>
             <span className="font-semibold text-[#f5f5f3]">Epistemic Date Notice: </span>
             0 of {dataset.raw.sources.length} source records carry original conversation IDs or message timestamps. Dates below indicate when each Claude memory note was last updated or when the ChatGPT export was created—not when an idea was first explored.
@@ -140,7 +140,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                    <span className="font-mono text-xs text-[#d58b84] tabular-nums shrink-0">
+                    <span className="font-mono text-xs text-[#70AAA2] tabular-nums shrink-0">
                       {src.date}
                     </span>
                     <div className="min-w-0">
@@ -202,7 +202,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
         <div className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] flex flex-col overflow-hidden">
           <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs text-[#d58b84]">
+              <span className="font-mono text-xs text-[#70AAA2]">
                 {selectedSource?.id}
               </span>
               <span className="font-mono text-[11px] text-[#9ba3b0]">
@@ -284,7 +284,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
                   onClick={() => setLifecycleFilter(bucket)}
                   className={`min-h-[30px] rounded-full px-3 py-1 text-[11px] font-mono whitespace-nowrap transition-colors ${
                     lifecycleFilter === bucket
-                      ? 'bg-white/[0.1] text-[#d58b84]'
+                      ? 'bg-white/[0.1] text-[#70AAA2]'
                       : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -319,7 +319,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onFocusNodeInGraph(node.id)}
-                        className="font-medium text-[#f5f5f3] hover:text-[#d58b84] text-left transition-colors"
+                        className="font-medium text-[#f5f5f3] hover:text-[#70AAA2] text-left transition-colors"
                       >
                         {node.title}
                       </button>
@@ -333,9 +333,9 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
                           node.lifecycle === 'active'
                             ? 'text-[#72e3a8]'
                             : node.lifecycle === 'conflict' || node.lifecycle === 'rejected'
-                            ? 'text-[#d58b84]'
+                            ? 'text-[#70AAA2]'
                             : node.lifecycle === null
-                            ? 'text-[#d58b84]'
+                            ? 'text-[#70AAA2]'
                             : 'text-[#9ba3b0]'
                         }
                       >
@@ -365,7 +365,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
       {/* Section 3: Recorded Contradictions & Conflicts */}
       <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
         <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#d58b84]">
+          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#70AAA2]">
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>Preserved Contradictions</span>
           </div>
@@ -387,7 +387,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
                 <p className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3]">
                   {conflict.topic}
                 </p>
-                <p className="mt-0.5 font-mono text-[11px] text-[#d58b84]">
+                <p className="mt-0.5 font-mono text-[11px] text-[#70AAA2]">
                   {conflict.resolution}
                 </p>
               </div>
@@ -413,7 +413,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
       {/* Section 4: V4 Conversation Evolution Schema Readiness */}
       <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
         <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#9ba3b0]">
-          <Layers className="h-3.5 w-3.5 text-[#d58b84]" />
+          <Layers className="h-3.5 w-3.5 text-[#70AAA2]" />
           <span>3-Layer Evolution Architecture (Awaiting conversations.json)</span>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
