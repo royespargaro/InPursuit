@@ -9,10 +9,10 @@ interface CognitiveArchitecturePanelProps {
 }
 
 const LAYER_STYLE = {
-  episodic: { color: '#89a8ff', view: 'evolution' as const, short: 'EPI' },
-  semantic: { color: '#d4ff3a', view: 'atlas' as const, short: 'SEM' },
+  episodic: { color: '#9baab2', view: 'evolution' as const, short: 'EPI' },
+  semantic: { color: '#d58b84', view: 'atlas' as const, short: 'SEM' },
   procedural: { color: '#72e3a8', view: 'patterns' as const, short: 'PRO' },
-  executive: { color: '#ff8b3d', view: 'patterns' as const, short: 'ACT' },
+  executive: { color: '#d58b84', view: 'patterns' as const, short: 'ACT' },
   reflective: { color: '#c4a7ff', view: 'evidence' as const, short: 'REF' },
   salience: { color: '#f0b86b', view: 'evidence' as const, short: 'AFF' },
 };
@@ -29,7 +29,7 @@ export const CognitiveArchitecturePanel: React.FC<CognitiveArchitecturePanelProp
     <section aria-label="Cognitive architecture" className="rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#89a8ff]">Cognitive architecture · Functional model</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9baab2]">Cognitive architecture · Functional model</p>
           <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-[#f5f5f3]">How the mind is represented</h2>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#9ba3b0]">
             One connected graph, viewed through different cognitive functions. These are software classifications inspired by memory science, not literal brain-region mappings.
