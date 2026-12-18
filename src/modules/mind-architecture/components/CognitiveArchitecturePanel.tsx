@@ -10,9 +10,9 @@ interface CognitiveArchitecturePanelProps {
 
 const LAYER_STYLE = {
   episodic: { color: '#9baab2', view: 'evolution' as const, short: 'EPI' },
-  semantic: { color: '#d58b84', view: 'atlas' as const, short: 'SEM' },
+  semantic: { color: '#70AAA2', view: 'atlas' as const, short: 'SEM' },
   procedural: { color: '#72e3a8', view: 'patterns' as const, short: 'PRO' },
-  executive: { color: '#d58b84', view: 'patterns' as const, short: 'ACT' },
+  executive: { color: '#70AAA2', view: 'patterns' as const, short: 'ACT' },
   reflective: { color: '#c4a7ff', view: 'evidence' as const, short: 'REF' },
   salience: { color: '#f0b86b', view: 'evidence' as const, short: 'AFF' },
 };
