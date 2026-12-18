@@ -284,7 +284,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       ctx.save();
       for (const rScale of [0.38, 0.72, 1.0]) {
         ctx.strokeStyle =
-          rScale === 0.72 ? 'rgba(255, 139, 61, 0.24)' : 'rgba(130, 36, 31, 0.14)';
+          rScale === 0.72 ? 'rgba(255, 139, 61, 0.24)' : 'rgba(40, 124, 120, 0.14)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(cxCore, cyCore, Math.min(availW, availH) * 0.45 * rScale, 0, Math.PI * 2);
@@ -355,14 +355,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       ctx.lineTo(toX(t.x), toY(t.y));
       ctx.strokeStyle =
         edge.basis === 'explicit'
-          ? 'rgba(130, 36, 31, 0.34)'
+          ? 'rgba(40, 124, 120, 0.34)'
           : edge.basis === 'user_suggested'
             ? 'rgba(114, 227, 168, 0.28)'
             : edge.basis === 'inferred'
               ? decision === 'confirmed'
                 ? 'rgba(114, 227, 168, 0.36)'
                 : 'rgba(255, 139, 61, 0.28)'
-              : 'rgba(130, 36, 31, 0.16)';
+              : 'rgba(40, 124, 120, 0.16)';
       ctx.lineWidth = edge.basis === 'explicit' ? 1.05 : 0.75;
       ctx.stroke();
     }
@@ -375,8 +375,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       const nx = toX(pos.x);
       const ny = toY(pos.y);
       const executionColors: Record<string, string> = {
-        Goal: '#d58b84',
-        Project: '#d58b84',
+        Goal: '#70AAA2',
+        Project: '#70AAA2',
         Task: '#9baab2',
         Habit: '#72e3a8',
       };
@@ -392,7 +392,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               : 2.1;
       const nr = focusedDomain === 'all' ? baseR : baseR * 1.25;
       const isHovered = hoveredIdRef.current === pos.node.id;
-      const nodeColor = isHovered ? '#d58b84' : executionColor ?? pos.color;
+      const nodeColor = isHovered ? '#70AAA2' : executionColor ?? pos.color;
 
       ctx.globalAlpha = inFocus ? (isHovered ? 1 : pos.node.type === 'Discipline' || isGoalAnchor ? 0.96 : 0.85) : 0.14;
       if (pos.node.type === 'Discipline' || isHovered || isGoalAnchor) {
@@ -548,16 +548,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* 1. Unified InPursuit Architectural Hero Masthead */}
-      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(130,36,31,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(83,97,106,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
+      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(40,124,120,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(83,97,106,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 max-w-2xl">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#9ba3b0]">
-            <span className="text-[#d58b84]">Mind Architecture</span>
+            <span className="text-[#70AAA2]">Mind Architecture</span>
             <span aria-hidden="true">·</span>
             <span>{modeSummary}</span>
             {syncNotice && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="text-[#d58b84] normal-case tracking-normal">{syncNotice}</span>
+                <span className="text-[#70AAA2] normal-case tracking-normal">{syncNotice}</span>
               </>
             )}
           </div>
@@ -582,9 +582,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenCustomize('node')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-[#d58b84]/50 hover:text-[#d58b84] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-[#70AAA2]/50 hover:text-[#70AAA2] transition-colors whitespace-nowrap shrink-0"
           >
-            <Plus className="h-3.5 w-3.5 text-[#d58b84]" />
+            <Plus className="h-3.5 w-3.5 text-[#70AAA2]" />
             <span>Add Entry</span>
           </button>
 
@@ -596,7 +596,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={() => onContinueExploring(lastExploredId)}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#d58b84] px-5 py-2 text-xs font-semibold text-black hover:bg-[#b85b52] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#70AAA2] px-5 py-2 text-xs font-semibold text-black hover:bg-[#b85b52] transition-colors whitespace-nowrap shrink-0"
           >
             <span>Continue Exploring</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -616,7 +616,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={() => setFocusedDomain('all')}
               className={`min-h-[32px] rounded-full border px-3 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                 focusedDomain === 'all'
-                  ? 'border-[#d58b84]/55 bg-[#d58b84]/14 text-[#d58b84]'
+                  ? 'border-[#70AAA2]/55 bg-[#70AAA2]/14 text-[#70AAA2]'
                   : 'border-white/[0.09] text-[#9ba3b0] hover:text-[#f5f5f3]'
               }`}
             >
@@ -631,7 +631,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   onClick={() => setFocusedDomain(active ? 'all' : domain)}
                   className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'border-[#d58b84]/50 bg-[#d58b84]/12 text-[#f5f5f3] font-medium'
+                      ? 'border-[#70AAA2]/50 bg-[#70AAA2]/12 text-[#f5f5f3] font-medium'
                       : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -654,7 +654,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   aria-pressed={stageMode === '3d'}
                   className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono transition-colors ${
                     stageMode === '3d'
-                      ? 'bg-[#d58b84]/16 text-[#d58b84]'
+                      ? 'bg-[#70AAA2]/16 text-[#70AAA2]'
                       : 'text-[#8c96a4] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -667,7 +667,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   aria-pressed={stageMode === '2d'}
                   className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono transition-colors ${
                     stageMode === '2d'
-                      ? 'bg-[#d58b84]/15 text-[#d58b84]'
+                      ? 'bg-[#70AAA2]/15 text-[#70AAA2]'
                       : 'text-[#8c96a4] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -685,7 +685,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   spatialRef.current?.fitUniverse();
                 }}
                 title="Reset 3D camera orbit"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#090909] px-2 py-1 font-mono text-[10px] text-[#9ba3b0] hover:border-[#d58b84]/45 hover:text-[#d58b84] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#090909] px-2 py-1 font-mono text-[10px] text-[#9ba3b0] hover:border-[#70AAA2]/45 hover:text-[#70AAA2] transition-colors whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span className="hidden sm:inline">Reset</span>
@@ -695,7 +695,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('graph')}
-              className="inline-flex items-center gap-1 font-mono text-[11px] text-[#d58b84] hover:underline whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-[#70AAA2] hover:underline whitespace-nowrap shrink-0"
             >
               <span>Open Full Map</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -706,7 +706,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Visual Centerpiece Canvas (3D WebGL Spatial Observatory with 2D radial-spline fallback) */}
         <div
           ref={stageRef}
-          className="relative h-[300px] sm:h-[370px] lg:h-[420px] w-full overflow-hidden will-change-transform bg-[radial-gradient(62%_75%_at_50%_45%,rgba(130,36,31,0.12),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(83,97,106,0.16),transparent_65%),#090909]"
+          className="relative h-[300px] sm:h-[370px] lg:h-[420px] w-full overflow-hidden will-change-transform bg-[radial-gradient(62%_75%_at_50%_45%,rgba(40,124,120,0.12),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(83,97,106,0.16),transparent_65%),#090909]"
         >
           {is3DStageActive ? (
             <SpatialConstellation3D
@@ -741,8 +741,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           )}
 
           <div className="pointer-events-none absolute bottom-3 left-4 z-20 flex flex-wrap gap-2 rounded-lg border border-white/[0.12] bg-[#0a0b0f]/92 px-2.5 py-1.5 font-mono text-[9px] text-[#9ba3b0]">
-            <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#d58b84]" />Goal</span>
-            <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#d58b84]" />Project</span>
+            <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#70AAA2]" />Goal</span>
+            <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#70AAA2]" />Project</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#9baab2]" />Task</span>
             <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#72e3a8]" />Habit</span>
             {is3DStageActive && (
@@ -752,9 +752,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             )}
           </div>
           {hoveredNode && (
-            <div className="pointer-events-none absolute left-4 top-4 z-20 max-w-[85%] rounded-lg border border-[#d58b84]/40 bg-[#0a0b0f]/95 px-3 py-2 text-xs shadow-xl">
+            <div className="pointer-events-none absolute left-4 top-4 z-20 max-w-[85%] rounded-lg border border-[#70AAA2]/40 bg-[#0a0b0f]/95 px-3 py-2 text-xs shadow-xl">
               <p className="font-medium text-[#f5f5f3] truncate">{hoveredNode.title}</p>
-              <p className="mt-0.5 font-mono text-[10px] text-[#d58b84]">
+              <p className="mt-0.5 font-mono text-[10px] text-[#70AAA2]">
                 {getDomainTheme(hoveredNode.domain).shortName} · {hoveredNode.grade} · Click to inspect
               </p>
             </div>
@@ -763,7 +763,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {dataset.raw.nodes.length === 0 && (
             <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
               <div className="max-w-md text-center space-y-4">
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#d58b84]">
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#70AAA2]">
                   Empty Personal Constellation
                 </p>
                 <h2 className="font-display text-lg font-semibold text-[#f5f5f3] text-balance">
@@ -778,9 +778,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenCustomize('node')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-[#d58b84]/50 transition-colors"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-[#70AAA2]/50 transition-colors"
                   >
-                    <Plus className="h-3.5 w-3.5 text-[#d58b84]" />
+                    <Plus className="h-3.5 w-3.5 text-[#70AAA2]" />
                     <span>Add First Node</span>
                   </button>
                   <button
@@ -838,7 +838,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7f8794]">
               Practiced Core (Q3/Q4)
             </p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#d58b84]">
+            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#70AAA2]">
               {insights.practicedCount}
             </p>
             <p className="mt-1 text-xs text-[#9ba3b0]">
@@ -883,7 +883,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d58b84]">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#70AAA2]">
                   Synthesis Review
                 </p>
                 <h2 className="mt-1 font-display text-base sm:text-lg font-semibold tracking-tight text-[#f5f5f3]">
@@ -895,7 +895,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('evidence')}
-                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#9ba3b0] hover:text-[#d58b84] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#9ba3b0] hover:text-[#70AAA2] transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Evidence Ledger</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -923,17 +923,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onFocusNodeInGraph(edge.source, 'graph')}
-                            className="hover:text-[#d58b84] transition-colors text-left truncate max-w-[220px]"
+                            className="hover:text-[#70AAA2] transition-colors text-left truncate max-w-[220px]"
                           >
                             {srcNode?.title ?? edge.source}
                           </button>
-                          <span className="font-mono text-[10px] text-[#d58b84]">
+                          <span className="font-mono text-[10px] text-[#70AAA2]">
                             → {edge.relationship} →
                           </span>
                           <button
                             type="button"
                             onClick={() => onFocusNodeInGraph(edge.target, 'graph')}
-                            className="hover:text-[#d58b84] transition-colors text-left truncate max-w-[220px]"
+                            className="hover:text-[#70AAA2] transition-colors text-left truncate max-w-[220px]"
                           >
                             {tgtNode?.title ?? edge.target}
                           </button>
@@ -955,7 +955,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onUpdateHypothesis(edge.id, 'rejected')}
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/[0.12] bg-white/[0.03] px-3 py-1 text-[11px] text-[#9ba3b0] hover:border-[#d58b84]/50 hover:text-[#d58b84] transition-colors"
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/[0.12] bg-white/[0.03] px-3 py-1 text-[11px] text-[#9ba3b0] hover:border-[#70AAA2]/50 hover:text-[#70AAA2] transition-colors"
                         >
                           <X className="h-3 w-3" />
                           <span>Dismiss</span>
@@ -976,7 +976,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('evidence')}
-                className="text-[#d58b84] hover:underline"
+                className="text-[#70AAA2] hover:underline"
               >
                 Review remaining {pendingInferredEdges.length - 4} →
               </button>
@@ -998,7 +998,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('patterns')}
-                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#9ba3b0] hover:text-[#d58b84] transition-colors"
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#9ba3b0] hover:text-[#70AAA2] transition-colors"
               >
                 <Layers className="h-3 w-3" />
                 <span>Patterns</span>
@@ -1018,13 +1018,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             className="flex-1 rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d58b84]">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#70AAA2]">
                 Recent Exploration
               </p>
               <button
                 type="button"
                 onClick={() => onNavigateView('atlas')}
-                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#9ba3b0] hover:text-[#d58b84] transition-colors"
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-[#9ba3b0] hover:text-[#70AAA2] transition-colors"
               >
                 <Compass className="h-3 w-3" />
                 <span>Atlas</span>
@@ -1075,7 +1075,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => onContinueExploring(lastExploredId)}
-                className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#d58b84] hover:underline"
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#70AAA2] hover:underline"
               >
                 <span>Continue Exploring</span>
                 <ArrowRight className="h-3.5 w-3.5" />
