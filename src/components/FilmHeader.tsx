@@ -55,10 +55,10 @@ interface ProjectedHeroEdge {
   color: string;
 }
 
-const HERO_PALETTE = ['#ff8b3d', '#89a8ff', '#d4ff3a', '#ffb86c', '#a9bfff'];
+const HERO_PALETTE = ['#d58b84', '#9baab2', '#d58b84', '#c17a72', '#9baab2'];
 
 function resolveHeroNodeColor(primaryDomain: string, isQ3: boolean, index: number): string {
-  if (isQ3 && index % 4 === 0) return '#d4ff3a';
+  if (isQ3 && index % 4 === 0) return '#d58b84';
   let hash = 0;
   for (let i = 0; i < primaryDomain.length; i++) {
     hash = (hash * 31 + primaryDomain.charCodeAt(i)) | 0;
@@ -194,13 +194,13 @@ export const FilmHeader = ({
         semantic,
         color:
           edge.basis === 'explicit'
-            ? '#d4ff3a'
+            ? '#d58b84'
             : edge.basis === 'user_suggested'
               ? '#72e3a8'
               : edge.basis === 'co_discussed'
-                ? '#89a8ff'
+                ? '#9baab2'
                 : edge.basis === 'inferred'
-                  ? '#ff8b3d'
+                  ? '#d58b84'
                   : '#9ba3b0',
       });
     }
@@ -242,7 +242,7 @@ export const FilmHeader = ({
       // Subtle architectural rings behind the constellation
       ctx.save();
       for (const scale of [0.42, 0.72, 1.0]) {
-        ctx.strokeStyle = scale === 0.72 ? 'rgba(255, 106, 0, 0.16)' : 'rgba(137, 168, 255, 0.12)';
+        ctx.strokeStyle = scale === 0.72 ? 'rgba(130, 36, 31, 0.16)' : 'rgba(130, 36, 31, 0.12)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx * scale, ry * scale, -0.08, 0, Math.PI * 2);
@@ -295,21 +295,21 @@ export const FilmHeader = ({
 
         if (n.isCore || n.isQ3 || isHovered) {
           ctx.globalAlpha = isHovered ? 0.34 : 0.12;
-          ctx.fillStyle = isHovered ? '#d4ff3a' : n.color;
+          ctx.fillStyle = isHovered ? '#d58b84' : n.color;
           ctx.beginPath();
           ctx.arc(x, y, isHovered ? n.radius * 4.2 : n.radius * 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
 
         ctx.globalAlpha = isHovered ? 1 : hovIdx !== -1 ? 0.25 : n.isCore || n.isQ3 ? 0.92 : 0.42;
-        ctx.fillStyle = isHovered ? '#d4ff3a' : n.color;
+        ctx.fillStyle = isHovered ? '#d58b84' : n.color;
         ctx.beginPath();
         ctx.arc(x, y, isHovered ? n.radius * 1.45 : n.radius, 0, Math.PI * 2);
         ctx.fill();
 
         if (isHovered) {
           ctx.globalAlpha = 0.9;
-          ctx.strokeStyle = '#d4ff3a';
+          ctx.strokeStyle = '#d58b84';
           ctx.lineWidth = 1.25;
           ctx.beginPath();
           ctx.arc(x, y, n.radius * 2.4, 0, Math.PI * 2);
