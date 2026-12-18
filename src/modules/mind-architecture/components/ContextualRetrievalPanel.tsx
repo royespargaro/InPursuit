@@ -35,7 +35,7 @@ export const ContextualRetrievalPanel: React.FC<ContextualRetrievalPanelProps> =
     <section aria-label="Contextual retrieval" className="rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d58b84]">Working memory · Contextual retrieval</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#70AAA2]">Working memory · Contextual retrieval</p>
           <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-[#f5f5f3]">What matters to this goal?</h2>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#9ba3b0]">
             Surface connected knowledge around an active goal, project or problem. Results are ranked from recorded graph relationships and shared domains—not generated conclusions.
@@ -77,7 +77,7 @@ export const ContextualRetrievalPanel: React.FC<ContextualRetrievalPanelProps> =
                 key={result.node.id}
                 type="button"
                 onClick={() => onFocusNodeInGraph(result.node.id)}
-                className="group rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5 text-left transition-colors hover:border-[#d58b84]/35 hover:bg-white/[0.045]"
+                className="group rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5 text-left transition-colors hover:border-[#70AAA2]/35 hover:bg-white/[0.045]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -86,9 +86,9 @@ export const ContextualRetrievalPanel: React.FC<ContextualRetrievalPanelProps> =
                       <span className="font-mono text-[9px] uppercase tracking-wider text-[#9baab2]">{result.node.type}</span>
                       <span className="font-mono text-[9px]" style={{ color: grade?.color }}>{result.node.evidence_grade}</span>
                     </div>
-                    <h3 className="mt-1.5 text-sm font-medium text-[#f5f5f3] group-hover:text-[#d58b84]">{result.node.title}</h3>
+                    <h3 className="mt-1.5 text-sm font-medium text-[#f5f5f3] group-hover:text-[#70AAA2]">{result.node.title}</h3>
                   </div>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#7f8794] group-hover:text-[#d58b84]" />
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#7f8794] group-hover:text-[#70AAA2]" />
                 </div>
                 <p className="mt-2 text-[11px] leading-relaxed text-[#9ba3b0]">{result.reason}</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
