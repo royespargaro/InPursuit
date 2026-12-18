@@ -301,7 +301,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
           <div className="min-w-0">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d4ff3a]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#70AAA2]">
               {profile.mode === 'custom' ? 'Personal Workspace' : 'Workspace Studio'}
             </p>
             <h2 className="mt-0.5 font-display text-lg font-semibold tracking-tight truncate">
@@ -335,7 +335,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                 onClick={() => setTab(t.id)}
                 className={`min-h-[34px] rounded-full border px-3.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   tab === t.id
-                    ? 'border-[#d4ff3a]/55 bg-[#d4ff3a]/12 text-[#d4ff3a]'
+                    ? 'border-[#70AAA2]/55 bg-[#70AAA2]/12 text-[#70AAA2]'
                     : 'border-white/[0.09] text-[#9ba3b0] hover:text-[#f5f5f3]'
                 }`}
               >
@@ -348,14 +348,14 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
           {feedback && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#d4ff3a]/40 bg-[#d4ff3a]/10 px-3.5 py-2.5 text-xs text-[#d4ff3a]">
+            <div className="flex items-center gap-2 rounded-xl border border-[#70AAA2]/40 bg-[#70AAA2]/10 px-3.5 py-2.5 text-xs text-[#70AAA2]">
               <Check className="h-3.5 w-3.5 shrink-0" />
               <span>{feedback}</span>
             </div>
           )}
 
           {profile.mode === 'sample' && tab !== 'setup' && (
-            <div className="rounded-xl border border-[#ff8b3d]/35 bg-[#ff8b3d]/10 p-3.5 text-xs space-y-2">
+            <div className="rounded-xl border border-[#70AAA2]/35 bg-[#70AAA2]/10 p-3.5 text-xs space-y-2">
               <p className="font-medium text-[#f5f5f3]">
                 You are currently viewing the read-only Reference Archive.
               </p>
@@ -365,7 +365,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   onClick={() => setSampleStrategy('blank')}
                   className={`rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
                     sampleStrategy === 'blank'
-                      ? 'border-[#d4ff3a] bg-[#d4ff3a]/15 text-[#d4ff3a]'
+                      ? 'border-[#70AAA2] bg-[#70AAA2]/15 text-[#70AAA2]'
                       : 'border-white/15 text-[#9ba3b0]'
                   }`}
                 >
@@ -376,7 +376,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   onClick={() => setSampleStrategy('clone')}
                   className={`rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
                     sampleStrategy === 'clone'
-                      ? 'border-[#d4ff3a] bg-[#d4ff3a]/15 text-[#d4ff3a]'
+                      ? 'border-[#70AAA2] bg-[#70AAA2]/15 text-[#70AAA2]'
                       : 'border-white/15 text-[#9ba3b0]'
                   }`}
                 >
@@ -400,7 +400,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     value={titleInput}
                     onChange={(e) => setTitleInput(e.target.value)}
                     maxLength={120}
-                    className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                     placeholder="My Mind Architecture"
                   />
                 </div>
@@ -411,13 +411,13 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     value={subtitleInput}
                     onChange={(e) => setSubtitleInput(e.target.value)}
                     maxLength={320}
-                    className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                     placeholder="Personal intellectual graph linking domains, inquiries, and active goals."
                   />
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#d4ff3a] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#e2ff6e] transition-colors"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#70AAA2] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#b85b52] transition-colors"
                 >
                   <Check className="h-3.5 w-3.5" />
                   <span>Save Identity</span>
@@ -436,9 +436,9 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                         onSeedFromGoals();
                         showNotice('Built personal mind from your InPursuit goals & life areas.');
                       }}
-                      className="flex items-start gap-3 rounded-xl border border-[#d4ff3a]/35 bg-[#d4ff3a]/8 p-3.5 text-left hover:bg-[#d4ff3a]/14 transition-colors"
+                      className="flex items-start gap-3 rounded-xl border border-[#70AAA2]/35 bg-[#70AAA2]/8 p-3.5 text-left hover:bg-[#70AAA2]/14 transition-colors"
                     >
-                      <Sparkles className="h-4 w-4 text-[#d4ff3a] shrink-0 mt-0.5" />
+                      <Sparkles className="h-4 w-4 text-[#70AAA2] shrink-0 mt-0.5" />
                       <div>
                         <p className="text-xs font-semibold text-[#f5f5f3]">
                           Seed from My InPursuit Goals
@@ -458,7 +458,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     }}
                     className="flex items-start gap-3 rounded-xl border border-white/[0.1] bg-white/[0.03] p-3.5 text-left hover:border-white/25 transition-colors"
                   >
-                    <Plus className="h-4 w-4 text-[#d4ff3a] shrink-0 mt-0.5" />
+                    <Plus className="h-4 w-4 text-[#70AAA2] shrink-0 mt-0.5" />
                     <div>
                       <p className="text-xs font-semibold text-[#f5f5f3]">Start Fresh Blank Mind</p>
                       <p className="mt-0.5 text-[11px] text-[#9ba3b0]">
@@ -475,7 +475,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     }}
                     className="flex items-start gap-3 rounded-xl border border-white/[0.1] bg-white/[0.03] p-3.5 text-left hover:border-white/25 transition-colors"
                   >
-                    <Copy className="h-4 w-4 text-[#89a8ff] shrink-0 mt-0.5" />
+                    <Copy className="h-4 w-4 text-[#9baab2] shrink-0 mt-0.5" />
                     <div>
                       <p className="text-xs font-semibold text-[#f5f5f3]">
                         Clone Sample Archive
@@ -495,7 +495,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                       }}
                       className="flex items-start gap-3 rounded-xl border border-white/[0.1] bg-white/[0.03] p-3.5 text-left hover:border-white/25 transition-colors"
                     >
-                      <RotateCcw className="h-4 w-4 text-[#ff8b3d] shrink-0 mt-0.5" />
+                      <RotateCcw className="h-4 w-4 text-[#70AAA2] shrink-0 mt-0.5" />
                       <div>
                         <p className="text-xs font-semibold text-[#f5f5f3]">
                           View Reference Archive
@@ -520,17 +520,17 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                 <button
                   type="button"
                   onClick={handleExportJson}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.14] px-3.5 py-1.5 text-xs text-[#f5f5f3] hover:border-[#d4ff3a]/50 transition-colors"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.14] px-3.5 py-1.5 text-xs text-[#f5f5f3] hover:border-[#70AAA2]/50 transition-colors"
                 >
-                  <Download className="h-3.5 w-3.5 text-[#d4ff3a]" />
+                  <Download className="h-3.5 w-3.5 text-[#70AAA2]" />
                   <span>Export Mind JSON</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => jsonFileRef.current?.click()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.14] px-3.5 py-1.5 text-xs text-[#f5f5f3] hover:border-[#d4ff3a]/50 transition-colors"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.14] px-3.5 py-1.5 text-xs text-[#f5f5f3] hover:border-[#70AAA2]/50 transition-colors"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#89a8ff]" />
+                  <Upload className="h-3.5 w-3.5 text-[#9baab2]" />
                   <span>Import Mind JSON</span>
                 </button>
               </div>
@@ -549,7 +549,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   onChange={(e) => setNodeTitle(e.target.value)}
                   maxLength={140}
                   placeholder="e.g., First-principles thinking, Systems Design, or Marathon block"
-                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                 />
               </div>
 
@@ -559,7 +559,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   <select
                     value={nodeType}
                     onChange={(e) => setNodeType(e.target.value)}
-                    className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2.5 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2.5 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                   >
                     {NODE_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -574,7 +574,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   <select
                     value={nodeGrade}
                     onChange={(e) => setNodeGrade(e.target.value as EvidenceGrade)}
-                    className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2.5 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2.5 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                   >
                     {EVIDENCE_GRADES.map((g) => (
                       <option key={g} value={g}>
@@ -592,7 +592,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     <select
                       value={nodeDomain}
                       onChange={(e) => setNodeDomain(e.target.value)}
-                      className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2.5 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                      className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2.5 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                     >
                       {existingDomains.length === 0 ? (
                         <option value="Personal Synthesis">Personal Synthesis</option>
@@ -615,7 +615,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                       onChange={(e) => setNewDomainName(e.target.value)}
                       maxLength={100}
                       placeholder="Optional new domain…"
-                      className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                      className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -629,7 +629,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   onChange={(e) => setNodeDescription(e.target.value)}
                   maxLength={1200}
                   placeholder="What is this concept, why does it matter, and where does it show up?"
-                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                 />
               </div>
 
@@ -644,7 +644,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     onChange={(e) => setNodeSourceTitle(e.target.value)}
                     maxLength={240}
                     placeholder="e.g., Journal entry 2026-11, Thinking in Systems ch. 2"
-                    className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                   />
                 </div>
               )}
@@ -657,7 +657,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                       onDeleteNode(editingNode.id);
                       onClose();
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#ff8b3d]/40 px-3.5 py-1.5 text-xs text-[#ff8b3d] hover:bg-[#ff8b3d]/10 transition-colors"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#70AAA2]/40 px-3.5 py-1.5 text-xs text-[#70AAA2] hover:bg-[#70AAA2]/10 transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Delete Node</span>
@@ -668,7 +668,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
 
                 <button
                   type="submit"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#d4ff3a] px-5 py-2 text-xs font-semibold text-black hover:bg-[#e2ff6e] transition-colors"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#70AAA2] px-5 py-2 text-xs font-semibold text-black hover:bg-[#b85b52] transition-colors"
                 >
                   <Check className="h-3.5 w-3.5" />
                   <span>{editingNode ? 'Save Changes' : 'Add to Mind Map'}</span>
@@ -682,7 +682,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
             <div className="space-y-6">
               <form onSubmit={handleSubmitEdge} className="space-y-3.5">
                 <h3 className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#7f8794]">
-                  <GitMerge className="h-3.5 w-3.5 text-[#d4ff3a]" />
+                  <GitMerge className="h-3.5 w-3.5 text-[#70AAA2]" />
                   <span>Connect Two Nodes</span>
                 </h3>
                 {selectableNodes.length < 2 ? (
@@ -697,7 +697,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                         <select
                           value={edgeSource}
                           onChange={(e) => setEdgeSource(e.target.value)}
-                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                         >
                           {selectableNodes.map((n) => (
                             <option key={n.id} value={n.id}>
@@ -711,7 +711,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                         <select
                           value={edgeTarget}
                           onChange={(e) => setEdgeTarget(e.target.value)}
-                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                         >
                           {selectableNodes.map((n) => (
                             <option key={n.id} value={n.id}>
@@ -728,7 +728,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                         <select
                           value={edgeRelation}
                           onChange={(e) => setEdgeRelation(e.target.value)}
-                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                         >
                           {RELATIONSHIPS.map((rel) => (
                             <option key={rel} value={rel}>
@@ -742,7 +742,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                         <select
                           value={edgeBasis}
                           onChange={(e) => setEdgeBasis(e.target.value as ConnectionBasis)}
-                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                          className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                         >
                           <option value="explicit">Explicit (Verified link)</option>
                           <option value="user_suggested">User-Suggested chain</option>
@@ -759,13 +759,13 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                         onChange={(e) => setEdgeExplanation(e.target.value)}
                         maxLength={400}
                         placeholder="Why do these two concepts connect?"
-                        className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                        className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                       />
                     </div>
 
                     <button
                       type="submit"
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#d4ff3a] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#e2ff6e] transition-colors"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#70AAA2] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#b85b52] transition-colors"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Create Connection</span>
@@ -779,7 +779,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                 className="border-t border-white/[0.08] pt-5 space-y-3"
               >
                 <h3 className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#7f8794]">
-                  <FileText className="h-3.5 w-3.5 text-[#89a8ff]" />
+                  <FileText className="h-3.5 w-3.5 text-[#9baab2]" />
                   <span>Log Provenance Source</span>
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -791,13 +791,13 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                       onChange={(e) => setSourceTitle(e.target.value)}
                       maxLength={240}
                       placeholder="Book, essay, conversation, or reflection title…"
-                      className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                      className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                     />
                   </div>
                   <select
                     value={sourceType}
                     onChange={(e) => setSourceType(e.target.value)}
-                    className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.12] bg-[#121319] px-3 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                   >
                     <option value="journal_note">Journal note</option>
                     <option value="book_highlight">Book highlight</option>
@@ -811,13 +811,13 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   onChange={(e) => setSourceExcerpt(e.target.value)}
                   maxLength={600}
                   placeholder="Optional key quote or excerpt…"
-                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.16] bg-white/[0.05] px-4 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/50 transition-colors"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.16] bg-white/[0.05] px-4 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#70AAA2]/50 transition-colors"
                 >
-                  <Plus className="h-3.5 w-3.5 text-[#89a8ff]" />
+                  <Plus className="h-3.5 w-3.5 text-[#9baab2]" />
                   <span>Add Source</span>
                 </button>
               </form>
@@ -834,7 +834,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   value={notesLabel}
                   onChange={(e) => setNotesLabel(e.target.value)}
                   maxLength={120}
-                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                 />
               </div>
 
@@ -847,7 +847,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   value={notesText}
                   onChange={(e) => setNotesText(e.target.value)}
                   placeholder={`# Philosophy\n- Stoic Control: Separate effort from external outcomes\n- Deep Work -> Creative Output: Uninterrupted blocks compound insight\n- How do I balance curiosity with shipping?`}
-                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 font-mono text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 font-mono text-xs text-[#f5f5f3] focus:border-[#70AAA2] focus:outline-none"
                 />
               </div>
 
@@ -857,7 +857,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     type="button"
                     disabled={isExtracting}
                     onClick={() => void handleParseNotes(true)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#d4ff3a] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#e2ff6e] transition-colors disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#70AAA2] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#b85b52] transition-colors disabled:opacity-50"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>{isExtracting ? 'Extracting…' : 'Extract with AI'}</span>
@@ -867,22 +867,22 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   type="button"
                   disabled={isExtracting}
                   onClick={() => void handleParseNotes(false)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.16] bg-white/[0.05] px-4 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/50 transition-colors"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.16] bg-white/[0.05] px-4 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#70AAA2]/50 transition-colors"
                 >
                   <span>Instant Local Parse</span>
                 </button>
               </div>
 
               {previewBatch && (
-                <div className="rounded-xl border border-[#d4ff3a]/35 bg-white/[0.03] p-4 space-y-3">
+                <div className="rounded-xl border border-[#70AAA2]/35 bg-white/[0.03] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#d4ff3a]">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#70AAA2]">
                       Ready to merge: {previewBatch.nodes.length} nodes · {previewBatch.edges.length} links
                     </p>
                     <button
                       type="button"
                       onClick={handleCommitBatch}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#d4ff3a] px-3.5 py-1 text-xs font-semibold text-black hover:bg-[#e2ff6e]"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#70AAA2] px-3.5 py-1 text-xs font-semibold text-black hover:bg-[#b85b52]"
                     >
                       <Check className="h-3.5 w-3.5" />
                       <span>Add to My Mind</span>

@@ -1,11 +1,11 @@
 {
   "name": "InPursuit",
   "short_name": "InPursuit",
-  "description": "A local-first workspace for goals, projects, habits, and daily reviews.",
+  "description": "A system for thinking and execution.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#090909",
+  "theme_color": "#82241f",
   "icons": [
     {
       "src": "/inpursuit-mark.svg",

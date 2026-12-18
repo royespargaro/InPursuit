@@ -40,7 +40,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <button
             type="button"
             onClick={() => onSelectView('overview')}
-            className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3] whitespace-nowrap shrink-0 hover:text-[#d4ff3a] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
+            className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3] whitespace-nowrap shrink-0 hover:text-[#70AAA2] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#70AAA2]"
           >
             The Architecture of My Mind
           </button>
@@ -57,7 +57,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectView(item.id)}
-                className={`mind-view-tab relative min-h-[36px] py-1.5 text-[13px] sm:text-xs tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a] ${
+                className={`mind-view-tab relative min-h-[36px] py-1.5 text-[13px] sm:text-xs tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#70AAA2] ${
                   isActive
                     ? 'text-[#f5f5f3] font-semibold'
                     : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
@@ -68,7 +68,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[9px] h-[2px] bg-[#d4ff3a]"
+                    className="absolute inset-x-0 -bottom-[9px] h-[2px] bg-[#70AAA2]"
                   />
                 )}
               </button>
@@ -81,7 +81,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             <button
               type="button"
               onClick={onOpenCustomize}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#70AAA2]/55 hover:text-[#70AAA2] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#70AAA2]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-[#9ba3b0]" />
               <span className="hidden sm:inline">Customize</span>
@@ -90,9 +90,9 @@ export const TopNav: React.FC<TopNavProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#70AAA2]/55 hover:text-[#70AAA2] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#70AAA2]"
           >
-            <Search className="h-3.5 w-3.5 text-[#d4ff3a]" />
+            <Search className="h-3.5 w-3.5 text-[#70AAA2]" />
             <span>Search</span>
             <kbd className="hidden sm:inline-block font-mono text-[10px] text-[#9ba3b0] pl-0.5">
               ⌘K

@@ -25,8 +25,8 @@ const BIG_FIVE = [
 ];
 
 const DISC_DIMENSIONS = [
-  { key: 'D', label: 'Dominance', color: '#d4ff3a' },
-  { key: 'I', label: 'Influence', color: '#89a8ff' },
+  { key: 'D', label: 'Dominance', color: '#70AAA2' },
+  { key: 'I', label: 'Influence', color: '#9baab2' },
   { key: 'C', label: 'Conscientiousness', color: '#72e3a8' },
   { key: 'S', label: 'Steadiness', color: '#9ba3b0' },
 ];
@@ -127,8 +127,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
-        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
+      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(40,124,120,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(83,97,106,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#70AAA2]">
           Cognitive Architecture & Self-Models
         </p>
         <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">
@@ -143,7 +143,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
       <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
         <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#ff8b3d]">
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#70AAA2]">
               <AlertCircle className="h-3.5 w-3.5" />
               <span>Unvalidated Hypotheses · {structuralEdgeCount} Structural Edges</span>
             </div>
@@ -165,7 +165,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               <div>
                 <div className="flex items-center justify-between font-mono text-[11px] text-[#7c8494]">
                   <span>0{idx + 1}. Hypothesis</span>
-                  <span className="text-[#ff8b3d]">
+                  <span className="text-[#70AAA2]">
                     confidence: {node.confidence} · {node.evidence_grade}
                   </span>
                 </div>
@@ -180,7 +180,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onFocusNodeInGraph(node.id)}
-                  className="inline-flex items-center gap-1 min-h-[32px] text-[#d4ff3a] hover:underline"
+                  className="inline-flex items-center gap-1 min-h-[32px] text-[#70AAA2] hover:underline"
                 >
                   <span>Locate</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -196,7 +196,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
         <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#d4ff3a]">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#70AAA2]">
                 Personal direction · archive index
               </p>
               <h2 className="mt-1 font-display text-base sm:text-lg font-semibold tracking-tight text-[#f5f5f3]">
@@ -206,7 +206,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
             <button
               type="button"
               onClick={() => onFocusNodeInGraph(strategicNodes[0]?.id ?? 'mandalart')}
-              className="inline-flex items-center gap-1.5 min-h-[34px] rounded-full border border-[#d4ff3a]/35 bg-[#d4ff3a]/10 px-3 py-1 text-xs text-[#d4ff3a] hover:bg-[#d4ff3a]/20"
+              className="inline-flex items-center gap-1.5 min-h-[34px] rounded-full border border-[#70AAA2]/35 bg-[#70AAA2]/10 px-3 py-1 text-xs text-[#70AAA2] hover:bg-[#70AAA2]/20"
             >
               <Compass className="h-3.5 w-3.5" />
               <span>Graph</span>
@@ -227,7 +227,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                   onClick={() => onFocusNodeInGraph(cell.id)}
                   className={`min-h-[88px] sm:min-h-[96px] rounded-xl p-2.5 sm:p-3 text-left flex flex-col justify-between border transition-colors ${
                     isCenter
-                      ? 'border-[#d4ff3a]/60 bg-[#d4ff3a]/12 hover:bg-[#d4ff3a]/20'
+                      ? 'border-[#70AAA2]/60 bg-[#70AAA2]/12 hover:bg-[#70AAA2]/20'
                       : 'border-white/[0.08] bg-white/[0.025] hover:border-white/25'
                   }`}
                 >
@@ -275,7 +275,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onFocusNodeInGraph(nid)}
-                          className="inline-flex items-center gap-1.5 min-h-[32px] rounded-full border border-white/[0.08] bg-black/50 px-3 py-1 text-xs text-[#f5f5f3] hover:border-[#d4ff3a]/50 transition-colors"
+                          className="inline-flex items-center gap-1.5 min-h-[32px] rounded-full border border-white/[0.08] bg-black/50 px-3 py-1 text-xs text-[#f5f5f3] hover:border-[#70AAA2]/50 transition-colors"
                         >
                           <span
                             className="h-1.5 w-1.5 rounded-full"
@@ -284,7 +284,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                           <span>{node?.title ?? nid}</span>
                         </button>
                         {nIdx < chain.nodeIds.length - 1 && (
-                          <ArrowRight className="h-3 w-3 text-[#d4ff3a]/70 shrink-0" />
+                          <ArrowRight className="h-3 w-3 text-[#70AAA2]/70 shrink-0" />
                         )}
                       </React.Fragment>
                     );
@@ -313,7 +313,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onFocusNodeInGraph('big_five')}
-                className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#d4ff3a]"
+                className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#70AAA2]"
               >
                 Big Five Profile
               </button>
@@ -352,13 +352,13 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               ))}
               {radarPoints.length === BIG_FIVE.length && <polygon
                 points={radarPoints.map((p) => `${p.x},${p.y}`).join(' ')}
-                fill="rgba(212, 255, 58, 0.16)"
-                stroke="#d4ff3a"
+                fill="rgba(40, 124, 120, 0.16)"
+                stroke="#70AAA2"
                 strokeWidth="1.8"
               />}
               {radarPoints.map((p) => (
                 <g key={p.key}>
-                  <circle cx={p.x} cy={p.y} r="3.5" fill="#d4ff3a" />
+                  <circle cx={p.x} cy={p.y} r="3.5" fill="#70AAA2" />
                   <text
                     x={p.lx}
                     y={p.ly}
@@ -381,7 +381,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onFocusNodeInGraph('disc')}
-                  className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#d4ff3a]"
+                  className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#70AAA2]"
                 >
                   DISC Breakdown
                 </button>
@@ -417,11 +417,11 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onFocusNodeInGraph(mbtiNode.id)}
-                      className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#d4ff3a]"
+                      className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#70AAA2]"
                     >
                       {mbtiNode.title}
                     </button>
-                    <span className="font-mono text-[11px] text-[#d4ff3a]">
+                    <span className="font-mono text-[11px] text-[#70AAA2]">
                       {mbtiNode.evidence_grade}
                     </span>
                   </div>
@@ -437,7 +437,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onFocusNodeInGraph(enneagramNode.id)}
-                      className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#d4ff3a]"
+                      className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#70AAA2]"
                     >
                       {enneagramNode.title}
                     </button>
@@ -457,11 +457,11 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onFocusNodeInGraph(humanDesignNode.id)}
-                      className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#d4ff3a]"
+                      className="font-display text-sm font-semibold tracking-tight text-[#f5f5f3] hover:text-[#70AAA2]"
                     >
                       {humanDesignNode.title}
                     </button>
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#ff8b3d]">
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#70AAA2]">
                       <ShieldAlert className="h-3 w-3" />
                       <span>Sensitive Review</span>
                     </span>

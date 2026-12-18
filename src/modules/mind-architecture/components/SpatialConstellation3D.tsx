@@ -95,8 +95,8 @@ const _scaleVec = new THREE.Vector3();
 const _euler = new THREE.Euler();
 const _colorTmp = new THREE.Color();
 const _dimColor = new THREE.Color('#1c202b');
-const _highlightColor = new THREE.Color('#d4ff3a');
-const _coreAccent = new THREE.Color('#ff8b3d');
+const _highlightColor = new THREE.Color('#70AAA2');
+const _coreAccent = new THREE.Color('#70AAA2');
 
 function probeSoftwareWebGL(): { supported: boolean; isSoftwareGl: boolean } {
   if (typeof document === 'undefined') {
@@ -523,9 +523,9 @@ export const SpatialConstellation3D = forwardRef<
       return (seed - 1) / 2147483646;
     };
     const starPalette = [
-      new THREE.Color('#d4ff3a'),
-      new THREE.Color('#ff8b3d'),
-      new THREE.Color('#89a8ff'),
+      new THREE.Color('#70AAA2'),
+      new THREE.Color('#70AAA2'),
+      new THREE.Color('#9baab2'),
       new THREE.Color('#f5f5f3'),
       new THREE.Color('#9ba3b0'),
     ];
@@ -544,7 +544,7 @@ export const SpatialConstellation3D = forwardRef<
     const starGeom = new THREE.BufferGeometry();
     starGeom.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     starGeom.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-    const glowTex = createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(255,139,61,0.34)');
+    const glowTex = createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(40,124,120,0.34)');
     const starMat = new THREE.PointsMaterial({
       size: 1.0,
       map: glowTex,
@@ -950,7 +950,7 @@ export const SpatialConstellation3D = forwardRef<
           decision === 'confirmed'
             ? '#72e3a8'
             : edge.basis === 'explicit'
-              ? '#d4ff3a'
+              ? '#70AAA2'
               : BASIS_META[edge.basis].color;
         const edgeColor = new THREE.Color(edgeHex);
 
@@ -1009,7 +1009,7 @@ export const SpatialConstellation3D = forwardRef<
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className =
-              'pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-white/[0.12] bg-[#0a0b0f]/92 px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#f5f5f3] shadow-lg transition-colors hover:border-[#d4ff3a]/70 hover:text-[#d4ff3a]';
+              'pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-white/[0.12] bg-[#0a0b0f]/92 px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#f5f5f3] shadow-lg transition-colors hover:border-[#70AAA2]/70 hover:text-[#70AAA2]';
             btn.style.willChange = 'transform';
             btn.innerHTML = `<span class="font-mono text-[9px] mr-1" style="color:${cInfo.anchor.theme.color}">${cInfo.anchor.theme.roman}</span>${cInfo.anchor.theme.shortName}`;
             btn.addEventListener('click', (ev) => {
@@ -1221,7 +1221,7 @@ export const SpatialConstellation3D = forwardRef<
         item.el.style.opacity = dimmed ? '0.28' : '1';
         item.el.style.borderColor =
           propsRef.current.focusedDomain === item.domain
-            ? 'rgba(212, 255, 58, 0.65)'
+            ? 'rgba(40, 124, 120, 0.65)'
             : 'rgba(255, 255, 255, 0.14)';
       }
 
@@ -1659,17 +1659,17 @@ export const SpatialConstellation3D = forwardRef<
         ref={reticleRef}
         aria-hidden="true"
         style={{ display: 'none', willChange: 'transform' }}
-        className="pointer-events-none absolute left-0 top-0 z-10 h-14 w-14 rounded-full border border-[#d4ff3a]/80 shadow-[0_0_24px_rgba(212,255,58,0.28)] will-change-transform"
+        className="pointer-events-none absolute left-0 top-0 z-10 h-14 w-14 rounded-full border border-[#70AAA2]/80 shadow-[0_0_24px_rgba(40,124,120,0.28)] will-change-transform"
       >
-        <span className="absolute inset-x-1/2 -top-1.5 h-2.5 w-[1px] bg-[#d4ff3a]" />
-        <span className="absolute inset-x-1/2 -bottom-1.5 h-2.5 w-[1px] bg-[#d4ff3a]" />
-        <span className="absolute inset-y-1/2 -left-1.5 h-[1px] w-2.5 bg-[#d4ff3a]" />
-        <span className="absolute inset-y-1/2 -right-1.5 h-[1px] w-2.5 bg-[#d4ff3a]" />
+        <span className="absolute inset-x-1/2 -top-1.5 h-2.5 w-[1px] bg-[#70AAA2]" />
+        <span className="absolute inset-x-1/2 -bottom-1.5 h-2.5 w-[1px] bg-[#70AAA2]" />
+        <span className="absolute inset-y-1/2 -left-1.5 h-[1px] w-2.5 bg-[#70AAA2]" />
+        <span className="absolute inset-y-1/2 -right-1.5 h-[1px] w-2.5 bg-[#70AAA2]" />
       </div>
 
       {contextLost && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#030407]/95 p-6 text-center">
-          <p className="font-mono text-xs text-[#d4ff3a]">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#090909]/95 p-6 text-center">
+          <p className="font-mono text-xs text-[#70AAA2]">
             Restoring 3D spatial context…
           </p>
         </div>

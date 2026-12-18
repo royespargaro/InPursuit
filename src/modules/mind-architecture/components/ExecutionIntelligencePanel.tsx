@@ -27,7 +27,7 @@ export function ExecutionIntelligencePanel({
   if (!intelligence) {
     return (
       <section className="rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6">
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d4ff3a]">Execution intelligence</p>
+        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#70AAA2]">Execution intelligence</p>
         <p className="mt-2 text-sm text-[#9ba3b0]">Connect the execution workspace to see goals, projects, habits and capability relationships here.</p>
       </section>
     );
@@ -37,7 +37,7 @@ export function ExecutionIntelligencePanel({
     <section aria-label="Execution intelligence" className="rounded-2xl border border-white/[0.09] bg-[#0a0b0f] p-5 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d4ff3a]">Execution intelligence · live workspace</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#70AAA2]">Execution intelligence · live workspace</p>
           <h2 className="mt-1 font-display text-lg font-semibold tracking-tight text-[#f5f5f3]">From intention to capability</h2>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#9ba3b0]">
             A read-only bridge between your goals, projects, tasks, habits and knowledge graph. Relationships are counted only when they are explicitly linked or confirmed.
@@ -65,7 +65,7 @@ export function ExecutionIntelligencePanel({
         <div className={statClass}>
           <div className="flex items-center gap-2 text-[#9ba3b0]"><CircleDashed className="h-3.5 w-3.5" /><span className="font-mono text-[10px] uppercase">Open tasks</span></div>
           <p className="mt-2 font-display text-2xl tabular-nums text-[#f5f5f3]">{intelligence.openTasks}</p>
-          {intelligence.overdueTasks > 0 && <p className="mt-1 text-[10px] text-[#ff8b3d]">{intelligence.overdueTasks} overdue</p>}
+          {intelligence.overdueTasks > 0 && <p className="mt-1 text-[10px] text-[#70AAA2]">{intelligence.overdueTasks} overdue</p>}
         </div>
       </div>
 
@@ -93,7 +93,7 @@ export function ExecutionIntelligencePanel({
                   {item.requiredSkills.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {item.requiredSkills.map((skill) => (
-                        <button key={skill.id} type="button" onClick={() => onFocusNode(skill.id)} className="inline-flex items-center gap-1 rounded-full border border-[#89a8ff]/25 bg-[#89a8ff]/[0.07] px-2.5 py-1 text-[10px] text-[#b9c8ff] hover:border-[#89a8ff]/60">
+                        <button key={skill.id} type="button" onClick={() => onFocusNode(skill.id)} className="inline-flex items-center gap-1 rounded-full border border-[#9baab2]/25 bg-[#9baab2]/[0.07] px-2.5 py-1 text-[10px] text-[#b9c8ff] hover:border-[#9baab2]/60">
                           <BrainCircuit className="h-3 w-3" />{skill.title}
                         </button>
                       ))}
@@ -104,7 +104,7 @@ export function ExecutionIntelligencePanel({
                   {item.tasks.length > 0 && (
                     <p className="mt-2 font-mono text-[10px] text-[#7f8794]">
                       Task activity: {item.completedTasks}/{item.tasks.length} completed
-                      {item.overdueTasks > 0 ? <span className="text-[#ff8b3d]"> · {item.overdueTasks} overdue</span> : null}
+                      {item.overdueTasks > 0 ? <span className="text-[#70AAA2]"> · {item.overdueTasks} overdue</span> : null}
                     </p>
                   )}
                 </div>
@@ -125,7 +125,7 @@ export function ExecutionIntelligencePanel({
               {intelligence.recommendations.map((recommendation) => (
                 <div key={recommendation.id} className="py-3">
                   <div className="flex items-start gap-2">
-                    <span className={`mt-0.5 rounded-full p-1 ${recommendation.priority === 'high' ? 'bg-[#ff8b3d]/10 text-[#ffb36b]' : 'bg-[#d4ff3a]/10 text-[#d4ff3a]'}`}>
+                    <span className={`mt-0.5 rounded-full p-1 ${recommendation.priority === 'high' ? 'bg-[#70AAA2]/10 text-[#ffb36b]' : 'bg-[#70AAA2]/10 text-[#70AAA2]'}`}>
                       {recommendation.kind === 'capability' ? <BrainCircuit className="h-3.5 w-3.5" /> : recommendation.kind === 'planning' ? <Flag className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
                     </span>
                     <div>
