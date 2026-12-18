@@ -10,7 +10,7 @@ import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
 import { getGoalProgress } from '../utils/intelligence';
 import { MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
-import { buildTodaySchedule } from '../utils/todayScheduler';
+import { buildTodaySchedule, includePriorityTasks } from '../utils/todayScheduler';
 import { buildDailyBriefing } from '../utils/dailyBriefing';
 
 const DAY_LABELS_ID: Record<string, string> = {
@@ -141,12 +141,12 @@ export function TodayView({
   const upcomingTasks = useMemo(
     () =>
       data.tasks
-        .filter(t => t.dueDate > today && t.status !== 'skipped')
+        .filter(t => t.dueDate > today && t.status === 'todo')
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
     [data.tasks, today],
   );
   const undatedTasks = useMemo(
-    () => data.tasks.filter(t => t.dueDate === '' && t.status !== 'skipped'),
+    () => data.tasks.filter(t => t.dueDate === '' && t.status === 'todo'),
     [data.tasks],
   );
   const allOpenTasks = useMemo(
@@ -177,11 +177,16 @@ export function TodayView({
   );
 
   // Auto-generated Today execution queue combining overdue, due today, active-phase (undated + this week), and scheduled habits
+  const queueTasks = useMemo(
+    () => includePriorityTasks(schedule.scheduledTasks, priorityTasks),
+    [schedule.scheduledTasks, priorityTasks],
+  );
+
   const queueItems = useMemo<QueueItem[]>(() => {
     const items: QueueItem[] = [];
     const priorityRank = new Map(priorityIds.map((id, idx) => [id, idx]));
 
-    for (const task of schedule.scheduledTasks) {
+    for (const task of queueTasks) {
       const done = task.status === 'done';
       const pIdx = priorityRank.get(task.id);
       const isOverdue = task.dueDate !== '' && task.dueDate < today;
@@ -228,7 +233,7 @@ export function TodayView({
     activeHabits,
     completedHabitIds,
     priorityIds,
-    schedule.scheduledTasks,
+    queueTasks,
     schedule.weekEnd,
     schedule.weekStart,
     skippedHabitIds,
@@ -286,7 +291,11 @@ export function TodayView({
       t.status !== 'skipped' &&
       t.status !== 'done' &&
       !priorityIds.includes(t.id) &&
-      (!taskSearch || t.title.toLowerCase().includes(taskSearch.toLowerCase())),
+      (!taskSearch || [
+        t.title,
+        projectName(t.projectId),
+        data.goals.find(goal => goal.id === data.projects.find(project => project.id === t.projectId)?.goalId)?.title ?? '',
+      ].some(value => value.toLowerCase().includes(taskSearch.trim().toLowerCase()))),
   );
 
   const hour = new Date().getHours();
