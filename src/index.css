@@ -9,13 +9,10 @@
 
 :root {
   --ink: #090909;
-  --accent: #82241f;
-  --accent-strong: #d58b84;
-  --cool-accent: #82949e;
   --line: #24252b;
   --muted: #9ba3b0;
-  --accent-strong: #d58b84;
   --accent: #82241f;
+  --accent-strong: #d58b84;
   --cool-accent: #53616a;
   --amber: #f59e0b;
   font-family: var(--font-sans);
