@@ -119,7 +119,7 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
       >
         {/* Search Input Row */}
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 sm:px-5 py-3.5 sm:py-4">
-          <Search className="h-4 w-4 text-[#d4ff3a] shrink-0" />
+          <Search className="h-4 w-4 text-[#d58b84] shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -148,7 +148,7 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
                 onClick={() => setGradeFilter(g)}
                 className={`rounded-full px-3 py-1 text-xs sm:text-[11px] font-mono transition-colors ${
                   gradeFilter === g
-                    ? 'bg-[#d4ff3a]/16 text-[#d4ff3a] border border-[#d4ff3a]/40'
+                    ? 'bg-[#d58b84]/16 text-[#d58b84] border border-[#d58b84]/40'
                     : 'text-[#9ba3b0] hover:text-[#f5f5f3] border border-transparent'
                 }`}
               >
@@ -204,7 +204,7 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
                       </span>
                       {isSensitive && (
                         <ShieldAlert
-                          className="h-3.5 w-3.5 text-[#ff8b3d] shrink-0"
+                          className="h-3.5 w-3.5 text-[#d58b84] shrink-0"
                           aria-label="Sensitive review item"
                         />
                       )}
@@ -223,7 +223,7 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs sm:text-[11px] text-[#d4ff3a] shrink-0 pt-0.5">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-[11px] text-[#d58b84] shrink-0 pt-0.5">
                     <Compass className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Focus</span>
                     <ArrowRight className="h-3 w-3" />
