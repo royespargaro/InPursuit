@@ -85,7 +85,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
       className="flex h-full flex-col border-l border-white/[0.1] bg-[#0a0b0f] text-[#f5f5f3]"
     >
       {/* Dossier Header */}
-      <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[radial-gradient(110%_90%_at_0%_0%,rgba(255,106,0,0.12),transparent_68%),radial-gradient(90%_80%_at_100%_0%,rgba(35,77,204,0.12),transparent_70%)] px-5 sm:px-6 py-4 sm:py-5">
+      <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[radial-gradient(110%_90%_at_0%_0%,rgba(130,36,31,0.12),transparent_68%),radial-gradient(90%_80%_at_100%_0%,rgba(83,97,106,0.12),transparent_70%)] px-5 sm:px-6 py-4 sm:py-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider text-[#9ba3b0]">
             <span
@@ -113,7 +113,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
               onClick={() => onEditNode(node)}
               aria-label="Edit node"
               title="Edit node"
-              className="p-2 text-[#9ba3b0] hover:text-[#d4ff3a] rounded-full border border-white/[0.1] hover:border-[#d4ff3a]/40 transition-colors"
+              className="p-2 text-[#9ba3b0] hover:text-[#d58b84] rounded-full border border-white/[0.1] hover:border-[#d58b84]/40 transition-colors"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -132,8 +132,8 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
         {isSensitive && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-[#ff8b3d]/35 bg-[#ff8b3d]/10 p-3.5 text-xs text-[#ffd6ba]">
-            <ShieldAlert className="h-4 w-4 text-[#ff8b3d] shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-[#d58b84]/35 bg-[#d58b84]/10 p-3.5 text-xs text-[#ffd6ba]">
+            <ShieldAlert className="h-4 w-4 text-[#d58b84] shrink-0 mt-0.5" />
             <div>
               <p className="font-medium text-[#f5f5f3]">Sensitive Review Item</p>
               <p className="mt-0.5 text-[#e6b697]">
@@ -164,7 +164,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
           const cognitiveMeta = cognitiveLayer ? COGNITIVE_LAYER_META[cognitiveLayer] : null;
           return (
             <section className="border-t border-white/[0.08] pt-5">
-              <h3 className="text-[11px] font-mono uppercase tracking-widest text-[#89a8ff]">
+              <h3 className="text-[11px] font-mono uppercase tracking-widest text-[#9baab2]">
                 Cognitive Classification
               </h3>
               <div className="mt-2 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
@@ -184,7 +184,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
 
         {/* Epistemic Metadata Grid */}
         <section className="border-t border-white/[0.08] pt-5">
-          <h3 className="text-[11px] font-mono uppercase tracking-widest text-[#d4ff3a]">
+          <h3 className="text-[11px] font-mono uppercase tracking-widest text-[#d58b84]">
             Epistemic Classification
           </h3>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
@@ -275,7 +275,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('evidence')}
-                className="inline-flex items-center gap-1 text-[11px] text-[#d4ff3a] hover:underline"
+                className="inline-flex items-center gap-1 text-[11px] text-[#d58b84] hover:underline"
               >
                 <span>Open Ledger</span>
                 <ExternalLink className="h-3 w-3" />
@@ -291,7 +291,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
                   className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-medium text-[#d4ff3a]">{sid}</span>
+                    <span className="font-mono font-medium text-[#d58b84]">{sid}</span>
                     <span className="font-mono text-[10px] text-[#9ba3b0]">
                       {src?.evidence_class ?? 'unknown'}
                     </span>
@@ -353,7 +353,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onSelectNode(otherId)}
-                                className="inline-flex items-center gap-1.5 text-left font-medium text-[#f5f5f3] hover:text-[#d4ff3a] transition-colors min-w-0"
+                                className="inline-flex items-center gap-1.5 text-left font-medium text-[#f5f5f3] hover:text-[#d58b84] transition-colors min-w-0"
                               >
                                 <span className="font-mono text-[10px] text-[#7f8794]">
                                   {isOutgoing ? '→' : '←'}
@@ -379,7 +379,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
 
                             {basis === 'inferred' && onUpdateHypothesis && (
                               <div className="mt-2 flex items-center gap-2 border-t border-white/[0.06] pt-2">
-                                <span className="text-[10px] font-mono text-[#ff8b3d]">
+                                <span className="text-[10px] font-mono text-[#d58b84]">
                                   Session review: {decision}
                                 </span>
                                 <div className="ml-auto flex items-center gap-1.5">
@@ -409,7 +409,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
                                     }
                                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-mono border transition-colors ${
                                       decision === 'rejected'
-                                        ? 'border-[#ff8b3d] bg-[#ff8b3d]/20 text-[#ff8b3d]'
+                                        ? 'border-[#d58b84] bg-[#d58b84]/20 text-[#d58b84]'
                                         : 'border-white/15 text-[#9ba3b0] hover:text-[#f5f5f3]'
                                     }`}
                                   >
@@ -443,7 +443,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
                   key={rq.id}
                   className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs"
                 >
-                  <div className="flex items-center gap-2 text-[#d4ff3a] font-mono text-[11px]">
+                  <div className="flex items-center gap-2 text-[#d58b84] font-mono text-[11px]">
                     <GitFork className="h-3.5 w-3.5" />
                     <span>Resolution Queue · {rq.id}</span>
                   </div>
@@ -452,7 +452,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectNode(partnerId)}
-                      className="underline decoration-[#d4ff3a]/50 hover:text-[#d4ff3a]"
+                      className="underline decoration-[#d58b84]/50 hover:text-[#d58b84]"
                     >
                       {partner?.title ?? partnerId}
                     </button>
@@ -465,9 +465,9 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
             {relatedConflicts.map((c) => (
               <div
                 key={c.topic}
-                className="rounded-xl border border-[#ff8b3d]/35 bg-[#ff8b3d]/10 p-3 text-xs"
+                className="rounded-xl border border-[#d58b84]/35 bg-[#d58b84]/10 p-3 text-xs"
               >
-                <div className="flex items-center gap-2 font-mono text-[11px] text-[#ff8b3d]">
+                <div className="flex items-center gap-2 font-mono text-[11px] text-[#d58b84]">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   <span>Recorded Conflict · {c.topic}</span>
                 </div>
@@ -490,9 +490,9 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
           <button
             type="button"
             onClick={() => onNavigateView('atlas')}
-            className="inline-flex items-center gap-1.5 text-[#9ba3b0] hover:text-[#d4ff3a] transition-colors"
+            className="inline-flex items-center gap-1.5 text-[#9ba3b0] hover:text-[#d58b84] transition-colors"
           >
-            <Compass className="h-3.5 w-3.5 text-[#d4ff3a]" />
+            <Compass className="h-3.5 w-3.5 text-[#d58b84]" />
             <span>View in Domain Atlas</span>
           </button>
           <span className="font-mono text-[10px] text-[#7f8794]">
