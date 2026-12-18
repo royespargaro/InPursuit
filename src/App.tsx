@@ -759,8 +759,8 @@ export default function App() {
           <div className="focus-card">
             <div className="focus-icon"><Icon name="zap" size={15} /></div>
             <div>
-              <strong>{l('Make it happen.', 'Wujudkan nyata.')}</strong>
-              <p>{l('Small actions. Real evidence.', 'Langkah kecil. Bukti nyata.')}</p>
+              <strong>{l('Think clearly. Execute deliberately.', 'Berpikir jernih. Bertindak terarah.')}</strong>
+              <p>{l('A system for thinking and execution.', 'Sistem untuk berpikir dan mengeksekusi.')}</p>
             </div>
           </div>
           <div className="sidebar-actions">
