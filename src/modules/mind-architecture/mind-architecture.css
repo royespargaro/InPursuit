@@ -7,7 +7,7 @@
   --mind-dim: #818b9b;
   color: #f5f5f3;
   background:
-    radial-gradient(70% 38% at 50% 0%, rgba(35,77,204,.09), transparent 70%),
+    radial-gradient(70% 38% at 50% 0%, rgba(83,97,106,.09), transparent 70%),
     transparent;
 }
 .mind-architecture-shell :where(h1,h2,h3) {
@@ -20,7 +20,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .mind-architecture-shell :where(button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible) {
-  outline: 2px solid #d4ff3a !important;
+  outline: 2px solid #d58b84 !important;
   outline-offset: 3px !important;
 }
 .mind-architecture-shell .mind-top-nav {
@@ -58,8 +58,8 @@
 }
 .mind-architecture-shell .mind-view-tab[aria-current="page"] {
   color: #eaff9a;
-  border-color: rgba(212,255,58,.2);
-  background: linear-gradient(135deg, rgba(212,255,58,.13), rgba(212,255,58,.045));
+  border-color: rgba(130,36,31,.2);
+  background: linear-gradient(135deg, rgba(130,36,31,.13), rgba(130,36,31,.045));
   box-shadow: inset 0 1px rgba(255,255,255,.06);
 }
 .mind-architecture-shell .mind-view-tab[aria-current="page"]::after { display:none; }
@@ -133,4 +133,63 @@
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
   }
+}
+
+
+/* Swiss Constellation system */
+.mind-architecture-shell {
+  --mind-surface: #111314;
+  --mind-surface-raised: #17191a;
+  --mind-line: rgba(216,224,223,.14);
+  --mind-muted: #aeb6b5;
+  --mind-dim: #78817f;
+  color: #f3f4f1;
+  background: #090909;
+}
+.mind-architecture-shell :where(button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible) {
+  outline-color: #d58b84 !important;
+}
+.mind-architecture-shell .mind-top-nav {
+  background: rgba(9,9,9,.97);
+  border-color: rgba(216,224,223,.14);
+}
+.mind-architecture-shell .mind-view-nav {
+  border-radius: 5px;
+  background: #111314;
+  border-color: rgba(216,224,223,.14);
+}
+.mind-architecture-shell .mind-view-tab {
+  border-radius: 3px;
+  color: #aeb6b5;
+}
+.mind-architecture-shell .mind-view-tab[aria-current="page"] {
+  color: #f0c4bf;
+  background: rgba(130,36,31,.2);
+  border-color: rgba(130,36,31,.45);
+  box-shadow: none;
+}
+.mind-architecture-shell :where([aria-label="Cognitive architecture"],[aria-label="Contextual retrieval"],[aria-label="Execution intelligence"],[aria-label="Inferred connections review panel"],[aria-label="Key insight"],[aria-label="Recent exploration"]) {
+  background: #111314;
+  border: 1px solid var(--mind-line);
+  border-radius: 7px;
+  box-shadow: none;
+}
+.mind-architecture-shell :where(.mind-page-masthead) {
+  border-radius: 7px;
+  border: 1px solid var(--mind-line);
+  border-left: 3px solid #82241f;
+  background: linear-gradient(110deg, rgba(130,36,31,.12), transparent 54%), #111314;
+  box-shadow: none;
+}
+.mind-architecture-shell :where(.mind-graph-stage) {
+  min-height: min(68vh, 740px);
+  border: 1px solid rgba(216,224,223,.16);
+  border-radius: 7px;
+  background: #090909;
+}
+.mind-architecture-shell :where(.mind-filter-chip) { border-radius: 4px; }
+@media (max-width:760px) {
+  .mind-architecture-shell .mind-view-nav { border-radius: 5px; }
+  .mind-architecture-shell :where(.mind-page-masthead) { border-radius: 7px; }
+  .mind-architecture-shell :where(.mind-graph-stage) { min-height: 56vh; border-radius: 6px; }
 }
