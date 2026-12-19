@@ -635,7 +635,10 @@ export function TodayView({
           >
             {queueExpanded
               ? l(`Collapse to top ${TODAY_QUEUE_CAP}`, `Ringkas ke ${TODAY_QUEUE_CAP} teratas`)
-              : l(`Show ${hiddenQueueCount} more today items`, `Tampilkan ${hiddenQueueCount} item lagi`)}
+              : l(
+                  `Show ${hiddenQueueCount} more today ${hiddenQueueCount === 1 ? 'item' : 'items'}`,
+                  `Tampilkan ${hiddenQueueCount} item lagi`,
+                )}
           </button>
         )}
       </section>
