@@ -297,7 +297,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
       aria-modal="true"
       aria-label="Customize Mind Architecture"
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-white/[0.14] bg-[#0b0c10] text-[#f5f5f3] shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-white/[0.14] border-b-0 sm:border-b bg-[#0b0c10] text-[#f5f5f3] shadow-2xl pb-[env(safe-area-inset-bottom)] sm:pb-0 will-change-transform">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
           <div className="min-w-0">
@@ -312,7 +312,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close customize modal"
-            className="p-2 rounded-full border border-white/[0.12] text-[#9ba3b0] hover:text-[#f5f5f3] transition-colors shrink-0"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] text-[#9ba3b0] hover:text-[#f5f5f3] transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -333,7 +333,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`min-h-[34px] rounded-full border px-3.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[40px] sm:min-h-[34px] rounded-full border px-3.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   tab === t.id
                     ? 'border-[#d4ff3a]/55 bg-[#d4ff3a]/12 text-[#d4ff3a]'
                     : 'border-white/[0.09] text-[#9ba3b0] hover:text-[#f5f5f3]'

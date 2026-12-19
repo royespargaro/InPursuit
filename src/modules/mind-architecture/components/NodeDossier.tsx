@@ -113,7 +113,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
               onClick={() => onEditNode(node)}
               aria-label="Edit node"
               title="Edit node"
-              className="p-2 text-[#9ba3b0] hover:text-[#d4ff3a] rounded-full border border-white/[0.1] hover:border-[#d4ff3a]/40 transition-colors"
+              className="flex h-10 w-10 items-center justify-center text-[#9ba3b0] hover:text-[#d4ff3a] rounded-full border border-white/[0.1] hover:border-[#d4ff3a]/40 transition-colors"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -122,7 +122,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close dossier"
-            className="p-2 text-[#9ba3b0] hover:text-[#f5f5f3] rounded-full border border-white/[0.1] hover:border-white/25 transition-colors"
+            className="flex h-10 w-10 items-center justify-center text-[#9ba3b0] hover:text-[#f5f5f3] rounded-full border border-white/[0.1] hover:border-white/25 transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
@@ -130,7 +130,7 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
+      <div className="flex-1 overflow-y-auto px-5 sm:px-6 pt-5 pb-[calc(28px+env(safe-area-inset-bottom))] lg:pb-6 space-y-6">
         {isSensitive && (
           <div className="flex items-start gap-2.5 rounded-xl border border-[#ff8b3d]/35 bg-[#ff8b3d]/10 p-3.5 text-xs text-[#ffd6ba]">
             <ShieldAlert className="h-4 w-4 text-[#ff8b3d] shrink-0 mt-0.5" />

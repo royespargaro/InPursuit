@@ -23,6 +23,8 @@ import {
   type PositionedNode,
 } from '../utils/dataset';
 
+export type ConstellationLens = 'domains' | 'evidence' | 'execution';
+
 export interface SpatialConstellationHandle {
   zoomBy: (factor: number) => void;
   fitUniverse: () => void;
@@ -44,6 +46,7 @@ export interface SpatialConstellation3DProps {
   hideSensitive: boolean;
   hypothesisDecisions: Record<string, HypothesisDecision>;
   compactPreview?: boolean;
+  lens?: ConstellationLens;
   onSelectNode: (nodeId: string | null) => void;
   onHoverNode: (nodeId: string | null) => void;
   onFocusDomain?: (domain: string | null) => void;
@@ -53,12 +56,19 @@ export interface SpatialConstellation3DProps {
 
 interface Node3DRecord {
   pos: PositionedNode;
-  vec: THREE.Vector3;
+  domainPos: THREE.Vector3;
+  evidencePos: THREE.Vector3;
+  executionPos: THREE.Vector3;
+  vec: THREE.Vector3; // live morphed position
   baseScale: number;
   isDiamond: boolean;
+  isExecution: boolean;
   instanceIdx: number;
-  color: THREE.Color;
+  domainColor: THREE.Color;
+  evidenceColor: THREE.Color;
+  executionColor: THREE.Color;
   matchesEra: boolean;
+  isPrimaryHub: boolean;
 }
 
 interface ActiveCurveRecord {
@@ -74,29 +84,65 @@ interface CachedEdgeRecord {
   source: string;
   target: string;
   basis: ConnectionBasis;
-  p0: THREE.Vector3;
-  p1: THREE.Vector3;
-  p2: THREE.Vector3;
+  srcRec: Node3DRecord;
+  tgtRec: Node3DRecord;
   srcDom: string;
   tgtDom: string;
   color: THREE.Color;
 }
 
-const WORLD_SCALE = 0.052;
-const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 52, 92);
+const WORLD_SCALE = 0.048;
 const DEFAULT_TARGET = new THREE.Vector3(0, 0, 0);
-const COMPACT_CAMERA_POS = new THREE.Vector3(0, 44, 84);
+const CAMERA_BY_LENS: Record<ConstellationLens, { full: THREE.Vector3; compact: THREE.Vector3 }> = {
+  domains: {
+    full: new THREE.Vector3(0, 56, 78),
+    compact: new THREE.Vector3(0, 50, 72),
+  },
+  evidence: {
+    full: new THREE.Vector3(16, 22, 90),
+    compact: new THREE.Vector3(14, 20, 84),
+  },
+  execution: {
+    full: new THREE.Vector3(-12, 34, 82),
+    compact: new THREE.Vector3(-10, 30, 76),
+  },
+};
 
 // Reusable scratch math objects (zero GC in render loop)
 const _mat4 = new THREE.Matrix4();
 const _vec3 = new THREE.Vector3();
+const _mid = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _scaleVec = new THREE.Vector3();
 const _euler = new THREE.Euler();
 const _colorTmp = new THREE.Color();
-const _dimColor = new THREE.Color('#1c202b');
+const _dimColor = new THREE.Color('#191e29');
 const _highlightColor = new THREE.Color('#d4ff3a');
-const _coreAccent = new THREE.Color('#ff8b3d');
+const _amberColor = new THREE.Color('#ff8b3d');
+const _cobaltColor = new THREE.Color('#89a8ff');
+const _sageColor = new THREE.Color('#72e3a8');
+const _slateColor = new THREE.Color('#6b7385');
+const _hubLineColor = new THREE.Color('#3b465e');
+
+const EVIDENCE_BANDS: ReadonlyArray<{
+  grade: EvidenceGrade;
+  y: number;
+  label: string;
+  colorHex: number;
+  opacity: number;
+}> = [
+  { grade: 'Q4', y: 15, label: 'Q4 · Practiced Core', colorHex: 0xd4ff3a, opacity: 0.42 },
+  { grade: 'Q3', y: 5, label: 'Q3 · Grounded', colorHex: 0x72e3a8, opacity: 0.34 },
+  { grade: 'Q2', y: -5, label: 'Q2 · Developing', colorHex: 0x89a8ff, opacity: 0.28 },
+  { grade: 'Q1', y: -15, label: 'Q1 · Emerging', colorHex: 0xff8b3d, opacity: 0.26 },
+];
+
+const EVIDENCE_Y: Record<EvidenceGrade, number> = {
+  Q4: 15,
+  Q3: 5,
+  Q2: -5,
+  Q1: -15,
+};
 
 function probeSoftwareWebGL(): { supported: boolean; isSoftwareGl: boolean } {
   if (typeof document === 'undefined') {
@@ -122,15 +168,15 @@ function probeSoftwareWebGL(): { supported: boolean; isSoftwareGl: boolean } {
 }
 
 function createRadialGlowTexture(innerHex: string, midHex: string): THREE.CanvasTexture {
-  const size = 128;
+  const size = 96;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
     grad.addColorStop(0, innerHex);
-    grad.addColorStop(0.35, midHex);
+    grad.addColorStop(0.32, midHex);
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -157,7 +203,24 @@ function extractNodeYear(
   return null;
 }
 
-function compute3DCoords(
+function getEvidenceColor(grade: EvidenceGrade): THREE.Color {
+  if (grade === 'Q4') return _highlightColor.clone();
+  if (grade === 'Q3') return _sageColor.clone();
+  if (grade === 'Q2') return _cobaltColor.clone();
+  return _amberColor.clone();
+}
+
+function getExecutionColor(node: PositionedNode['node']): THREE.Color {
+  if (node.type === 'Goal') return _highlightColor.clone();
+  if (node.type === 'Project') return _amberColor.clone();
+  if (node.type === 'Habit') return _sageColor.clone();
+  if (node.type === 'Task') return _cobaltColor.clone();
+  if (node.type === 'Discipline') return new THREE.Color('#e8ecf4');
+  if (node.type === 'Hypothesis') return _amberColor.clone();
+  return _slateColor.clone();
+}
+
+function computeAtlasCoords(
   layout: CelestialLayout,
   dataset: IndexedDataset,
   gradeFilter: EvidenceGrade | 'ALL',
@@ -167,23 +230,32 @@ function compute3DCoords(
   nodeRecords: Map<string, Node3DRecord>;
   sphereList: Node3DRecord[];
   diamondList: Node3DRecord[];
-  clusterPosMap: Map<string, { anchor: ClusterAnchor; vec: THREE.Vector3 }>;
+  clusterPosMap: Map<string, { anchor: ClusterAnchor; vec: THREE.Vector3; labelRank: number }>;
+  maxRadius: number;
 } {
-  const clusterPosMap = new Map<string, { anchor: ClusterAnchor; vec: THREE.Vector3 }>();
-  const clusterOrder = Array.from(layout.clusters.values());
+  const clusterPosMap = new Map<
+    string,
+    { anchor: ClusterAnchor; vec: THREE.Vector3; labelRank: number }
+  >();
+  const clusterOrder = Array.from(layout.clusters.values()).sort(
+    (a, b) => b.nodeCount - a.nodeCount
+  );
 
+  let maxRadius = 28;
   clusterOrder.forEach((c, idx) => {
     const dx = (c.x - layout.centerX) * WORLD_SCALE;
     const dz = (c.y - layout.centerY) * WORLD_SCALE;
-    const wave =
-      c.domain === '(no domain)'
-        ? -6.5
-        : Math.sin(idx * 0.95) * 6.2 + (idx % 2 === 0 ? 2.4 : -2.2);
+    const dist = Math.hypot(dx, dz) + c.orbitRadius * WORLD_SCALE;
+    if (dist > maxRadius) maxRadius = dist;
+    // Calm, flat equatorial ring height so depth is readable from every angle
+    const gentleY = c.domain === '(no domain)' ? -3.0 : 0.4;
     clusterPosMap.set(c.domain, {
       anchor: c,
-      vec: new THREE.Vector3(dx, wave, dz),
+      vec: new THREE.Vector3(dx, gentleY, dz),
+      labelRank: idx,
     });
   });
+  maxRadius = THREE.MathUtils.clamp(maxRadius, 32, 62);
 
   const nodeRecords = new Map<string, Node3DRecord>();
   const sphereList: Node3DRecord[] = [];
@@ -191,62 +263,98 @@ function compute3DCoords(
 
   for (const pos of layout.nodes.values()) {
     if (hideSensitive && dataset.sensitiveNodeIds.has(pos.node.id)) continue;
-    const cInfo = clusterPosMap.get(pos.primaryDomain);
-    const clusterY = cInfo ? cInfo.vec.y : 0;
-
-    // 3D stratification by evidence grade & hierarchy level + radial tilt around cluster
-    const gradeLift =
-      pos.node.evidence_grade === 'Q4'
-        ? 5.2
-        : pos.node.evidence_grade === 'Q3'
-          ? 2.8
-          : pos.node.evidence_grade === 'Q2'
-            ? 0.4
-            : -2.4;
-
-    const localDx = cInfo ? (pos.x - cInfo.anchor.x) * WORLD_SCALE : (pos.x - layout.centerX) * WORLD_SCALE;
-    const localDz = cInfo ? (pos.y - cInfo.anchor.y) * WORLD_SCALE : (pos.y - layout.centerY) * WORLD_SCALE;
-    const tiltY = localDx * 0.22 - localDz * 0.16;
-
     const x = (pos.x - layout.centerX) * WORLD_SCALE;
     const z = (pos.y - layout.centerY) * WORLD_SCALE;
-    const y =
-      pos.node.type === 'Discipline'
-        ? clusterY + 1.2
-        : clusterY + gradeLift + tiltY * 0.55;
 
+    const isDiscipline = pos.node.type === 'Discipline';
+    const isSubdiscipline = pos.node.type === 'Subdiscipline';
+    const isExecution =
+      pos.node.type === 'Goal' ||
+      pos.node.type === 'Project' ||
+      pos.node.type === 'Task' ||
+      pos.node.type === 'Habit';
     const isDiamond =
       pos.node.type === 'Hypothesis' ||
       pos.node.type === 'Goal' ||
       pos.node.type === 'Project';
 
-    const baseScale =
-      pos.node.type === 'Discipline'
-        ? 1.55
-        : pos.node.type === 'Subdiscipline'
-          ? 0.92
+    // 1. Domains lens: clean shallow orbital plane with subtle elevation by hierarchy
+    const domainY = isDiscipline
+      ? 2.2
+      : isSubdiscipline
+        ? 0.9
+        : pos.node.type === 'Goal'
+          ? 2.8
           : pos.node.evidence_grade === 'Q4'
-            ? 0.78
+            ? 1.4
             : pos.node.evidence_grade === 'Q3'
-              ? 0.66
-              : pos.node.evidence_grade === 'Q2'
-                ? 0.5
-                : 0.4;
+              ? 0.6
+              : -0.6;
+
+    // 2. Evidence lens: 4 razor-sharp horizontal epistemic floors (Q4 top → Q1 base)
+    const baseEvY = EVIDENCE_Y[pos.node.evidence_grade] ?? -5;
+    const evidenceY = baseEvY + (isDiscipline ? 1.4 : isSubdiscipline ? 0.6 : 0);
+
+    // 3. Execution lens: Goals float highest, Projects/Habits mid-high, Knowledge foundation below
+    const executionY =
+      pos.node.type === 'Goal'
+        ? 16
+        : pos.node.type === 'Project'
+          ? 9
+          : pos.node.type === 'Habit'
+            ? 4
+            : pos.node.type === 'Task'
+              ? 1
+              : isDiscipline
+                ? -5
+                : -9;
+
+    const baseScale = isDiscipline
+      ? 1.45
+      : pos.node.type === 'Goal'
+        ? 1.28
+        : isSubdiscipline
+          ? 0.9
+          : pos.node.type === 'Project'
+            ? 0.88
+            : pos.node.evidence_grade === 'Q4'
+              ? 0.72
+              : pos.node.evidence_grade === 'Q3'
+                ? 0.6
+                : pos.node.evidence_grade === 'Q2'
+                  ? 0.46
+                  : 0.36;
 
     const nodeYear = yearFilter ? extractNodeYear(pos.node, dataset) : null;
     const matchesGrade = gradeFilter === 'ALL' || pos.node.evidence_grade === gradeFilter;
     const matchesYear = !yearFilter || nodeYear === yearFilter;
 
+    const domainPos = new THREE.Vector3(x, domainY, z);
     const rec: Node3DRecord = {
       pos,
-      vec: new THREE.Vector3(x, y, z),
+      domainPos,
+      evidencePos: new THREE.Vector3(x * 0.9, evidenceY, z * 0.9),
+      executionPos: new THREE.Vector3(
+        isExecution ? x * 0.78 : x * 0.96,
+        executionY,
+        isExecution ? z * 0.78 : z * 0.96
+      ),
+      vec: domainPos.clone(),
       baseScale,
       isDiamond,
+      isExecution,
       instanceIdx: isDiamond ? diamondList.length : sphereList.length,
-      color: new THREE.Color(
-        pos.node.type === 'Hypothesis' ? '#ff9b4a' : pos.color
+      domainColor: new THREE.Color(
+        pos.node.type === 'Goal'
+          ? '#d4ff3a'
+          : pos.node.type === 'Hypothesis'
+            ? '#ff8b3d'
+            : pos.color
       ),
+      evidenceColor: getEvidenceColor(pos.node.evidence_grade),
+      executionColor: getExecutionColor(pos.node),
       matchesEra: matchesGrade && matchesYear,
+      isPrimaryHub: isDiscipline || pos.node.type === 'Goal',
     };
 
     nodeRecords.set(pos.node.id, rec);
@@ -254,7 +362,61 @@ function compute3DCoords(
     else sphereList.push(rec);
   }
 
-  return { nodeRecords, sphereList, diamondList, clusterPosMap };
+  return { nodeRecords, sphereList, diamondList, clusterPosMap, maxRadius };
+}
+
+function getTargetPos(rec: Node3DRecord, lens: ConstellationLens): THREE.Vector3 {
+  if (lens === 'evidence') return rec.evidencePos;
+  if (lens === 'execution') return rec.executionPos;
+  return rec.domainPos;
+}
+
+function getLensColor(rec: Node3DRecord, lens: ConstellationLens): THREE.Color {
+  if (lens === 'evidence') return rec.evidenceColor;
+  if (lens === 'execution') return rec.executionColor;
+  return rec.domainColor;
+}
+
+function createCompassTicksGeometry(radius: number): THREE.BufferGeometry {
+  const pts: number[] = [];
+  const totalTicks = 72;
+  for (let i = 0; i < totalTicks; i++) {
+    const a = (i / totalTicks) * Math.PI * 2;
+    const isMajor = i % 6 === 0;
+    const inner = radius - (isMajor ? 1.8 : 0.75);
+    pts.push(
+      Math.cos(a) * inner,
+      0,
+      Math.sin(a) * inner,
+      Math.cos(a) * radius,
+      0,
+      Math.sin(a) * radius
+    );
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return g;
+}
+
+function createRingLineGeometry(radius: number, segments = 128): THREE.BufferGeometry {
+  const pts: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    pts.push(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return g;
+}
+
+function createCrosshairGeometry(radius: number): THREE.BufferGeometry {
+  const pts = [
+    -radius, 0, 0, radius, 0, 0,
+    0, 0, -radius, 0, 0, radius,
+  ];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return g;
 }
 
 export const SpatialConstellation3D = forwardRef<
@@ -275,6 +437,7 @@ export const SpatialConstellation3D = forwardRef<
     hideSensitive,
     hypothesisDecisions,
     compactPreview = false,
+    lens = 'domains',
     onSelectNode,
     onHoverNode,
     onFocusDomain,
@@ -290,7 +453,7 @@ export const SpatialConstellation3D = forwardRef<
 
   const spatialData = useMemo(
     () =>
-      compute3DCoords(
+      computeAtlasCoords(
         layout,
         dataset,
         activeGradeFilter,
@@ -314,6 +477,7 @@ export const SpatialConstellation3D = forwardRef<
     hideSensitive,
     hypothesisDecisions,
     compactPreview,
+    lens,
     onSelectNode,
     onHoverNode,
     onFocusDomain,
@@ -333,6 +497,7 @@ export const SpatialConstellation3D = forwardRef<
     hideSensitive,
     hypothesisDecisions,
     compactPreview,
+    lens,
     onSelectNode,
     onHoverNode,
     onFocusDomain,
@@ -340,7 +505,6 @@ export const SpatialConstellation3D = forwardRef<
     onWebGLUnavailable,
   };
 
-  // Three.js imperative state refs
   const threeStateRef = useRef<{
     camera: THREE.PerspectiveCamera;
     controls: OrbitControls;
@@ -350,6 +514,7 @@ export const SpatialConstellation3D = forwardRef<
     wakeMotion: (ms?: number) => void;
     rebuildGraphMeshes: () => void;
     updateVisualStates: () => void;
+    triggerLensTransition: (nextLens: ConstellationLens) => void;
   } | null>(null);
 
   useImperativeHandle(
@@ -360,43 +525,50 @@ export const SpatialConstellation3D = forwardRef<
         if (!st) return;
         const target = st.camGoalTarget ?? st.controls.target;
         const offset = (st.camGoalPos ?? st.camera.position).clone().sub(target);
-        const dist = THREE.MathUtils.clamp(offset.length() / factor, 14, 195);
+        const dist = THREE.MathUtils.clamp(offset.length() / factor, 16, 175);
         offset.setLength(dist);
         st.camGoalTarget = target.clone();
         st.camGoalPos = target.clone().add(offset);
-        st.wakeMotion(1100);
+        st.wakeMotion(1000);
       },
       fitUniverse: () => {
         const st = threeStateRef.current;
         if (!st) return;
+        const activeLens = propsRef.current.lens;
         st.camGoalTarget = DEFAULT_TARGET.clone();
         st.camGoalPos = (
-          propsRef.current.compactPreview ? COMPACT_CAMERA_POS : DEFAULT_CAMERA_POS
+          propsRef.current.compactPreview
+            ? CAMERA_BY_LENS[activeLens].compact
+            : CAMERA_BY_LENS[activeLens].full
         ).clone();
-        st.wakeMotion(1400);
+        st.wakeMotion(1200);
       },
       focusDomain: (domain: string | null) => {
         const st = threeStateRef.current;
         if (!st) return;
+        const activeLens = propsRef.current.lens;
         if (!domain) {
           st.camGoalTarget = DEFAULT_TARGET.clone();
           st.camGoalPos = (
-            propsRef.current.compactPreview ? COMPACT_CAMERA_POS : DEFAULT_CAMERA_POS
+            propsRef.current.compactPreview
+              ? CAMERA_BY_LENS[activeLens].compact
+              : CAMERA_BY_LENS[activeLens].full
           ).clone();
-          st.wakeMotion(1400);
+          st.wakeMotion(1200);
           return;
         }
         const cInfo = propsRef.current.spatialData.clusterPosMap.get(domain);
         if (!cInfo) return;
-        const radial = new THREE.Vector3(cInfo.vec.x, 0, cInfo.vec.z);
+        const focusCenter = new THREE.Vector3(cInfo.vec.x, 0, cInfo.vec.z);
+        const radial = new THREE.Vector3(focusCenter.x, 0, focusCenter.z);
         if (radial.lengthSq() < 0.01) radial.set(0, 0, 1);
         radial.normalize();
-        st.camGoalTarget = cInfo.vec.clone();
-        st.camGoalPos = cInfo.vec
+        st.camGoalTarget = focusCenter.clone();
+        st.camGoalPos = focusCenter
           .clone()
           .addScaledVector(radial, 24)
-          .add(new THREE.Vector3(0, 14, 18));
-        st.wakeMotion(1400);
+          .add(new THREE.Vector3(0, activeLens === 'evidence' ? 12 : 22, 16));
+        st.wakeMotion(1200);
       },
       focusNode: (nodeId: string, zoomIn = true) => {
         const st = threeStateRef.current;
@@ -405,17 +577,17 @@ export const SpatialConstellation3D = forwardRef<
         if (!rec) return;
         st.camGoalTarget = rec.vec.clone();
         const dir = st.camera.position.clone().sub(st.controls.target);
-        if (dir.lengthSq() < 0.01) dir.set(0, 0.45, 0.9);
+        if (dir.lengthSq() < 0.01) dir.set(0, 0.48, 0.88);
         dir.normalize();
-        const desiredDist = zoomIn ? 18 : Math.min(st.camera.position.distanceTo(st.controls.target), 32);
+        const desiredDist = zoomIn ? 19 : Math.min(st.camera.position.distanceTo(st.controls.target), 34);
         st.camGoalPos = rec.vec.clone().addScaledVector(dir, desiredDist);
-        st.wakeMotion(1400);
+        st.wakeMotion(1200);
       },
     }),
     []
   );
 
-  // Initialize WebGL Scene once
+  // Initialize calm Solar Atlas WebGL Scene once
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -426,14 +598,16 @@ export const SpatialConstellation3D = forwardRef<
       return;
     }
 
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const isCoarsePointer =
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches) || window.innerWidth < 820;
+    const reducedMotion = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: !isSoftwareGl && !isCoarsePointer,
         powerPreference: 'high-performance',
         alpha: false,
       });
@@ -444,13 +618,11 @@ export const SpatialConstellation3D = forwardRef<
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.16;
+    renderer.toneMappingExposure = 1.12;
     renderer.setPixelRatio(
-      isSoftwareGl
-        ? 1
-        : Math.min(window.devicePixelRatio || 1, propsRef.current.compactPreview ? 1.75 : 2)
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.35 : 1.75)
     );
-    renderer.setClearColor(0x020305, 1);
+    renderer.setClearColor(0x05070b, 1);
 
     const rect = container.getBoundingClientRect();
     let viewW = Math.max(240, Math.round(rect.width || 800));
@@ -467,9 +639,10 @@ export const SpatialConstellation3D = forwardRef<
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x020305);
-    scene.fog = new THREE.FogExp2(0x020305, 0.004);
+    scene.background = new THREE.Color(0x05070b);
+    scene.fog = new THREE.FogExp2(0x05070b, 0.0046);
 
+    // Procedural studio environment map for crisp metallic & satin node readability
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
@@ -477,228 +650,189 @@ export const SpatialConstellation3D = forwardRef<
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(46, viewW / viewH, 0.5, 450);
+    const initLens = propsRef.current.lens;
+    const camera = new THREE.PerspectiveCamera(42, viewW / viewH, 0.5, 420);
     const startCamPos = propsRef.current.compactPreview
-      ? COMPACT_CAMERA_POS
-      : DEFAULT_CAMERA_POS;
+      ? CAMERA_BY_LENS[initLens].compact
+      : CAMERA_BY_LENS[initLens].full;
     camera.position.copy(startCamPos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.075;
-    controls.rotateSpeed = 0.72;
+    controls.dampingFactor = 0.08;
+    controls.rotateSpeed = 0.68;
     controls.zoomSpeed = 0.85;
-    controls.panSpeed = 0.75;
-    controls.minDistance = 14;
-    controls.maxDistance = 195;
-    controls.maxPolarAngle = Math.PI * 0.88;
-    const allowIntroSpin = Boolean(propsRef.current.compactPreview && !isSoftwareGl && !reducedMotion);
+    controls.panSpeed = 0.7;
+    controls.minDistance = 16;
+    controls.maxDistance = 175;
+    controls.maxPolarAngle = Math.PI * 0.82;
+    const allowIntroSpin = Boolean(
+      propsRef.current.compactPreview && !isSoftwareGl && !reducedMotion
+    );
     controls.autoRotate = allowIntroSpin;
-    controls.autoRotateSpeed = 0.28;
+    controls.autoRotateSpeed = 0.22;
     controls.target.copy(DEFAULT_TARGET);
 
-    // Three-point lighting matching InPursuit obsidian / ember-orange / cobalt contrast
-    const hemiLight = new THREE.HemisphereLight(0x89a8ff, 0x05060a, 0.95);
+    // Balanced, calm obsidian studio lighting (cool cobalt fill + warm key + subtle rim)
+    const hemiLight = new THREE.HemisphereLight(0xa3baff, 0x090b10, 1.0);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffb87a, 2.0);
-    keyLight.position.set(42, 68, 48);
+    const keyLight = new THREE.DirectionalLight(0xffe7c9, 1.85);
+    keyLight.position.set(38, 66, 44);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x4d73ff, 1.45);
-    rimLight.position.set(-55, -24, -48);
+    const rimLight = new THREE.DirectionalLight(0x6e8fff, 1.15);
+    rimLight.position.set(-48, 22, -46);
     scene.add(rimLight);
 
-    const coreLight = new THREE.PointLight(0xff8b3d, 26, 95, 1.4);
-    coreLight.position.set(0, 2, 0);
-    scene.add(coreLight);
-
-    // Procedural starfield + orbital reference grid
-    const starCount = 360;
+    // Whisper-quiet far horizon dust (low opacity so foreground stays razor-clean)
+    const starCount = 160;
     const starPositions = new Float32Array(starCount * 3);
-    const starColors = new Float32Array(starCount * 3);
     let seed = 48271;
     const nextRand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    const starPalette = [
-      new THREE.Color('#d4ff3a'),
-      new THREE.Color('#ff8b3d'),
-      new THREE.Color('#89a8ff'),
-      new THREE.Color('#f5f5f3'),
-      new THREE.Color('#9ba3b0'),
-    ];
     for (let i = 0; i < starCount; i++) {
-      const r = 75 + nextRand() * 145;
+      const r = 115 + nextRand() * 110;
       const theta = nextRand() * Math.PI * 2;
       const phi = Math.acos(2 * nextRand() - 1);
       starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      starPositions[i * 3 + 1] = (nextRand() - 0.5) * 90;
+      starPositions[i * 3 + 1] = (nextRand() - 0.5) * 85;
       starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-      const col = starPalette[i % starPalette.length];
-      starColors[i * 3] = col.r;
-      starColors[i * 3 + 1] = col.g;
-      starColors[i * 3 + 2] = col.b;
     }
     const starGeom = new THREE.BufferGeometry();
     starGeom.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-    starGeom.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-    const glowTex = createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(255,139,61,0.34)');
+    const glowTex = createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(137,168,255,0.28)');
     const starMat = new THREE.PointsMaterial({
-      size: 1.0,
+      size: 0.9,
       map: glowTex,
-      vertexColors: true,
+      color: 0x89a8ff,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.28,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const stars = new THREE.Points(starGeom, starMat);
-    scene.add(stars);
+    scene.add(new THREE.Points(starGeom, starMat));
 
-    // Subtle spatial astrolabe rings beneath the constellation
-    const referenceGroup = new THREE.Group();
-    referenceGroup.position.y = -11;
-    const refRingGeoms: THREE.BufferGeometry[] = [];
-    const refRingMats: THREE.Material[] = [];
-    [16, 30, 44, 58].forEach((radius, idx) => {
-      const rg = new THREE.RingGeometry(radius - 0.08, radius + 0.08, 96);
-      rg.rotateX(-Math.PI / 2);
-      const rm = new THREE.MeshBasicMaterial({
-        color: idx === 2 ? 0xff6a00 : 0x234dcc,
+    // ---- 1. Equatorial Compass Atlas Stage (replaces noisy red wireframe cube) ----
+    const atlasGroup = new THREE.Group();
+    atlasGroup.position.y = -2.2;
+    const staticGeoms: THREE.BufferGeometry[] = [];
+    const staticMats: THREE.Material[] = [];
+
+    const maxR = Math.max(36, propsRef.current.spatialData.maxRadius + 4);
+    [0.34, 0.66, 1.0].forEach((ratio, idx) => {
+      const r = maxR * ratio;
+      const g = createRingLineGeometry(r, 128);
+      const m = new THREE.LineBasicMaterial({
+        color: idx === 1 ? 0x89a8ff : 0x3b4459,
         transparent: true,
-        opacity: idx === 2 ? 0.16 : 0.1,
-        side: THREE.DoubleSide,
+        opacity: idx === 1 ? 0.28 : idx === 2 ? 0.22 : 0.16,
         depthWrite: false,
       });
-      refRingGeoms.push(rg);
-      refRingMats.push(rm);
-      referenceGroup.add(new THREE.Mesh(rg, rm));
+      staticGeoms.push(g);
+      staticMats.push(m);
+      atlasGroup.add(new THREE.Line(g, m));
     });
-    scene.add(referenceGroup);
 
-    // Layered topographic mind field — evidence strata inside a quiet wireframe volume.
-    const coreGroup = new THREE.Group();
-    const strataGeometries: THREE.BufferGeometry[] = [];
-    const strataMaterials: THREE.Material[] = [];
-    const gradeOrder = ['Q4', 'Q3', 'Q2', 'Q1'] as const;
-    const gradeCounts = gradeOrder.map((grade) =>
-      dataset.raw.nodes.filter((node) => node.evidence_grade === grade).length
-    );
-    const totalEvidence = Math.max(1, gradeCounts.reduce((sum, count) => sum + count, 0));
-    const gridSegments = 42;
-    const layerColors = [0xd8d8cf, 0xb8b4a7, 0xc76b55, 0xe45b42, 0x9d3d35];
-
-    for (let layer = 0; layer < 5; layer++) {
-      const positions: number[] = [];
-      const indices: number[] = [];
-      const gradeShare = gradeCounts[layer % 4] / totalEvidence;
-      const radiusX = 17.5 + (layer % 2) * 1.6 + gradeShare * 3.5;
-      const radiusZ = 15.5 + ((layer + 1) % 3) * 1.1 + gradeShare * 2.5;
-      const verticalOffset = 17 - layer * 8.4;
-
-      for (let row = 0; row <= gridSegments; row++) {
-        for (let col = 0; col <= gridSegments; col++) {
-          const u = col / gridSegments * 2 - 1;
-          const v = row / gridSegments * 2 - 1;
-          const edgeFade = Math.max(0, 1 - Math.pow(Math.max(Math.abs(u), Math.abs(v)), 5));
-          const ridge = Math.sin(u * 8.4 + layer * 0.62) * 1.35
-            + Math.cos(v * 7.2 - layer * 0.48) * 1.05
-            + Math.sin((u + v) * 10.5 + layer) * 0.7;
-          const basin = Math.cos(Math.hypot(u * 1.8, v * 1.65) * 4.2 + layer * 0.5) * 1.25;
-          const y = verticalOffset + edgeFade * (ridge + basin) * (0.62 + gradeShare * 0.55);
-          positions.push(u * radiusX, y, v * radiusZ);
-        }
-      }
-
-      for (let row = 0; row < gridSegments; row++) {
-        for (let col = 0; col < gridSegments; col++) {
-          const a = row * (gridSegments + 1) + col;
-          const b = a + gridSegments + 1;
-          indices.push(a, b, a + 1, b, b + 1, a + 1);
-        }
-      }
-
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setIndex(indices);
-      geometry.computeVertexNormals();
-      strataGeometries.push(geometry);
-
-      const color = layerColors[layer];
-      const surfaceMaterial = new THREE.MeshStandardMaterial({
-        color,
-        metalness: 0.32,
-        roughness: 0.48,
-        transparent: true,
-        opacity: layer === 0 ? 0.13 : 0.095,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        emissive: layer >= 2 ? 0x2a0805 : 0x090b0d,
-        emissiveIntensity: layer >= 2 ? 0.24 : 0.08,
-      });
-      strataMaterials.push(surfaceMaterial);
-      const surface = new THREE.Mesh(geometry, surfaceMaterial);
-      surface.renderOrder = 3 + layer;
-      coreGroup.add(surface);
-
-      const wireMaterial = new THREE.MeshBasicMaterial({
-        color: layer >= 2 ? 0xff735b : 0xd9ddd4,
-        wireframe: true,
-        transparent: true,
-        opacity: layer >= 2 ? 0.38 : 0.2,
-        depthWrite: false,
-      });
-      strataMaterials.push(wireMaterial);
-      const wire = new THREE.Mesh(geometry, wireMaterial);
-      wire.renderOrder = 8 + layer;
-      coreGroup.add(wire);
-
-      const rimPoints: THREE.Vector3[] = [];
-      for (let i = 0; i <= 64; i++) {
-        const a = (i / 64) * Math.PI * 2;
-        rimPoints.push(new THREE.Vector3(Math.cos(a) * radiusX, verticalOffset, Math.sin(a) * radiusZ));
-      }
-      const rimGeometry = new THREE.BufferGeometry().setFromPoints(rimPoints);
-      strataGeometries.push(rimGeometry);
-      const rimMaterial = new THREE.LineBasicMaterial({
-        color: layer >= 2 ? 0xff6b50 : 0xb8bdb6,
-        transparent: true,
-        opacity: layer >= 2 ? 0.55 : 0.25,
-      });
-      strataMaterials.push(rimMaterial);
-      coreGroup.add(new THREE.Line(rimGeometry, rimMaterial));
-    }
-
-    // Transparent cubic frame gives the layers a measurable spatial context.
-    const volumeGeometry = new THREE.BoxGeometry(50, 64, 46);
-    const volumeEdges = new THREE.EdgesGeometry(volumeGeometry);
-    const volumeMaterial = new THREE.LineBasicMaterial({
-      color: 0x8f9698,
+    // Precision outer compass azimuth ticks
+    const ticksGeom = createCompassTicksGeometry(maxR + 1.4);
+    const ticksMat = new THREE.LineBasicMaterial({
+      color: 0x67758f,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.24,
       depthWrite: false,
     });
-    strataGeometries.push(volumeGeometry, volumeEdges);
-    strataMaterials.push(volumeMaterial);
-    const volumeFrame = new THREE.LineSegments(volumeEdges, volumeMaterial);
-    volumeFrame.position.y = -3;
-    coreGroup.add(volumeFrame);
+    staticGeoms.push(ticksGeom);
+    staticMats.push(ticksMat);
+    atlasGroup.add(new THREE.LineSegments(ticksGeom, ticksMat));
 
-    const baseGrid = new THREE.GridHelper(46, 12, 0x69717a, 0x343a42);
-    baseGrid.position.y = -35;
-    strataGeometries.push(baseGrid.geometry);
-    const gridMaterial = baseGrid.material as THREE.Material;
-    gridMaterial.transparent = true;
-    gridMaterial.opacity = 0.12;
-    strataMaterials.push(gridMaterial);
-    coreGroup.add(baseGrid);
+    // Subtle hairline cardinal crosshairs
+    const crossGeom = createCrosshairGeometry(maxR * 0.98);
+    const crossMat = new THREE.LineBasicMaterial({
+      color: 0x394154,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+    });
+    staticGeoms.push(crossGeom);
+    staticMats.push(crossMat);
+    atlasGroup.add(new THREE.LineSegments(crossGeom, crossMat));
 
-    scene.add(coreGroup);
+    // Quiet center anchor ring (signals the origin cleanly)
+    const centerRingGeom = new THREE.RingGeometry(1.15, 1.38, 48);
+    centerRingGeom.rotateX(-Math.PI / 2);
+    const centerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xd4ff3a,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    staticGeoms.push(centerRingGeom);
+    staticMats.push(centerRingMat);
+    const centerRingMesh = new THREE.Mesh(centerRingGeom, centerRingMat);
+    atlasGroup.add(centerRingMesh);
+    scene.add(atlasGroup);
 
-    // Targeting Reticle Ring in 3D space
-    const reticleGeom = new THREE.RingGeometry(1.5, 1.72, 48);
+    // ---- 2. Evidence Lens: 4 Clean Glass Horizon Rings (Q4 top → Q1 base) ----
+    const evidencePlanesGroup = new THREE.Group();
+    const evRingRadius = maxR * 0.88;
+    EVIDENCE_BANDS.forEach((band) => {
+      const rg = createRingLineGeometry(evRingRadius, 96);
+      rg.translate(0, band.y, 0);
+      const rm = new THREE.LineBasicMaterial({
+        color: band.colorHex,
+        transparent: true,
+        opacity: band.opacity,
+        depthWrite: false,
+      });
+      staticGeoms.push(rg);
+      staticMats.push(rm);
+      evidencePlanesGroup.add(new THREE.Line(rg, rm));
+
+      const dg = new THREE.CircleGeometry(evRingRadius, 64);
+      dg.rotateX(-Math.PI / 2);
+      dg.translate(0, band.y, 0);
+      const dm = new THREE.MeshBasicMaterial({
+        color: band.colorHex,
+        transparent: true,
+        opacity: 0.022,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      staticGeoms.push(dg);
+      staticMats.push(dm);
+      evidencePlanesGroup.add(new THREE.Mesh(dg, dm));
+    });
+    evidencePlanesGroup.visible = initLens === 'evidence';
+    scene.add(evidencePlanesGroup);
+
+    // ---- 3. Execution Lens: 3 Tier Rings (Goals → Active Work → Knowledge) ----
+    const executionPlanesGroup = new THREE.Group();
+    [
+      { y: 16, r: maxR * 0.56, color: 0xd4ff3a, opacity: 0.34 },
+      { y: 5, r: maxR * 0.72, color: 0xff8b3d, opacity: 0.25 },
+      { y: -8, r: maxR * 0.9, color: 0x89a8ff, opacity: 0.2 },
+    ].forEach((tier) => {
+      const rg = createRingLineGeometry(tier.r, 96);
+      rg.translate(0, tier.y, 0);
+      const rm = new THREE.LineBasicMaterial({
+        color: tier.color,
+        transparent: true,
+        opacity: tier.opacity,
+        depthWrite: false,
+      });
+      staticGeoms.push(rg);
+      staticMats.push(rm);
+      executionPlanesGroup.add(new THREE.Line(rg, rm));
+    });
+    executionPlanesGroup.visible = initLens === 'execution';
+    scene.add(executionPlanesGroup);
+
+    // ---- 4. Subtle vertical targeting ring (billboarded to active node) ----
+    const reticleGeom = new THREE.RingGeometry(1.42, 1.62, 48);
     const reticleMat = new THREE.MeshBasicMaterial({
       color: 0xd4ff3a,
       transparent: true,
@@ -714,47 +848,74 @@ export const SpatialConstellation3D = forwardRef<
     const graphGroup = new THREE.Group();
     scene.add(graphGroup);
 
-    const sphereGeom = new THREE.SphereGeometry(1, 18, 14);
+    const sphereGeom = new THREE.SphereGeometry(1, isCoarsePointer ? 10 : 14, isCoarsePointer ? 8 : 10);
     const sphereMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.26,
-      metalness: 0.22,
+      roughness: 0.34,
+      metalness: 0.18,
     });
 
     const diamondGeom = new THREE.OctahedronGeometry(1.12, 0);
     const diamondMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.22,
-      metalness: 0.48,
+      roughness: 0.24,
+      metalness: 0.44,
     });
 
-    const ringOrbitGeom = new THREE.TorusGeometry(1.55, 0.055, 8, 36);
+    const ringOrbitGeom = new THREE.TorusGeometry(1.65, 0.055, 8, 36);
     const ringOrbitMat = new THREE.MeshStandardMaterial({
-      color: 0x89a8ff,
-      metalness: 0.85,
-      roughness: 0.24,
+      color: 0xffffff,
+      metalness: 0.65,
+      roughness: 0.28,
+      transparent: true,
+      opacity: 0.85,
     });
 
     let sphereMesh: THREE.InstancedMesh | null = null;
     let diamondMesh: THREE.InstancedMesh | null = null;
     let clusterRingMesh: THREE.InstancedMesh | null = null;
-    let coreRaysMesh: THREE.LineSegments | null = null;
+    let hubStemsMesh: THREE.LineSegments | null = null;
     let mutedEdgesMesh: THREE.LineSegments | null = null;
     let activeEdgesMesh: THREE.LineSegments | null = null;
     let pulsePoints: THREE.Points | null = null;
     let cachedEdges: CachedEdgeRecord[] = [];
-    let disciplineNodesCache: Node3DRecord[] = [];
+    let hubNodesCache: Node3DRecord[] = [];
     let activeCurves: ActiveCurveRecord[] = [];
     let lastActiveSignature = '__dirty__';
     let lastCameraSig = '';
-    let clusterDomLabels: Array<{ domain: string; vec: THREE.Vector3; el: HTMLButtonElement }> = [];
+    let morphProgress = 1;
+    let morphingNodes = false;
+    let clusterDomLabels: Array<{
+      domain: string;
+      pos: THREE.Vector3;
+      rank: number;
+      el: HTMLButtonElement;
+    }> = [];
+    let evidenceDomLabels: Array<{ y: number; el: HTMLDivElement }> = [];
+
+    // Build quiet Evidence band side labels (shown only in evidence lens)
+    const labelLayerInit = labelLayerRef.current;
+    if (labelLayerInit) {
+      evidenceDomLabels = EVIDENCE_BANDS.map((band) => {
+        const el = document.createElement('div');
+        el.className =
+          'pointer-events-none absolute left-0 top-0 whitespace-nowrap font-mono text-[10px] tracking-[0.04em]';
+        el.style.color = `#${band.colorHex.toString(16).padStart(6, '0')}`;
+        el.style.opacity = '0.8';
+        el.style.display = 'none';
+        el.style.willChange = 'transform';
+        el.textContent = band.label;
+        labelLayerInit.appendChild(el);
+        return { y: band.y, el };
+      });
+    }
 
     const pulseMat = new THREE.PointsMaterial({
-      size: 1.45,
+      size: 1.9,
       map: glowTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.95,
+      opacity: 1,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -790,11 +951,11 @@ export const SpatialConstellation3D = forwardRef<
         clusterRingMesh.dispose();
         clusterRingMesh = null;
       }
-      if (coreRaysMesh) {
-        graphGroup.remove(coreRaysMesh);
-        coreRaysMesh.geometry.dispose();
-        (coreRaysMesh.material as THREE.Material).dispose();
-        coreRaysMesh = null;
+      if (hubStemsMesh) {
+        graphGroup.remove(hubStemsMesh);
+        hubStemsMesh.geometry.dispose();
+        (hubStemsMesh.material as THREE.Material).dispose();
+        hubStemsMesh = null;
       }
       if (mutedEdgesMesh) {
         graphGroup.remove(mutedEdgesMesh);
@@ -804,8 +965,19 @@ export const SpatialConstellation3D = forwardRef<
       }
       disposeActiveEdges();
       cachedEdges = [];
-      disciplineNodesCache = [];
+      hubNodesCache = [];
       lastActiveSignature = '__dirty__';
+    };
+
+    const computeArcMid = (p0: THREE.Vector3, p2: THREE.Vector3, srcDom: string, tgtDom: string, out: THREE.Vector3) => {
+      out.copy(p0).lerp(p2, 0.5);
+      const dist = p0.distanceTo(p2);
+      const isCross = srcDom !== tgtDom;
+      out.y += isCross ? Math.min(11, dist * 0.2) : Math.min(3.5, dist * 0.12);
+      if (isCross) {
+        out.x *= 0.9;
+        out.z *= 0.9;
+      }
     };
 
     const appendQuadraticArc = (
@@ -815,173 +987,68 @@ export const SpatialConstellation3D = forwardRef<
       p1: THREE.Vector3,
       p2: THREE.Vector3,
       col: THREE.Color,
-      segments = 12
+      segments = 10
     ) => {
       for (let s = 0; s < segments; s++) {
         const t0 = s / segments;
         const t1 = (s + 1) / segments;
         const inv0 = 1 - t0;
         const inv1 = 1 - t1;
-        const x0 = inv0 * inv0 * p0.x + 2 * inv0 * t0 * p1.x + t0 * t0 * p2.x;
-        const y0 = inv0 * inv0 * p0.y + 2 * inv0 * t0 * p1.y + t0 * t0 * p2.y;
-        const z0 = inv0 * inv0 * p0.z + 2 * inv0 * t0 * p1.z + t0 * t0 * p2.z;
-
-        const x1 = inv1 * inv1 * p0.x + 2 * inv1 * t1 * p1.x + t1 * t1 * p2.x;
-        const y1 = inv1 * inv1 * p0.y + 2 * inv1 * t1 * p1.y + t1 * t1 * p2.y;
-        const z1 = inv1 * inv1 * p0.z + 2 * inv1 * t1 * p1.z + t1 * t1 * p2.z;
-
-        positions.push(x0, y0, z0, x1, y1, z1);
+        positions.push(
+          inv0 * inv0 * p0.x + 2 * inv0 * t0 * p1.x + t0 * t0 * p2.x,
+          inv0 * inv0 * p0.y + 2 * inv0 * t0 * p1.y + t0 * t0 * p2.y,
+          inv0 * inv0 * p0.z + 2 * inv0 * t0 * p1.z + t0 * t0 * p2.z,
+          inv1 * inv1 * p0.x + 2 * inv1 * t1 * p1.x + t1 * t1 * p2.x,
+          inv1 * inv1 * p0.y + 2 * inv1 * t1 * p1.y + t1 * t1 * p2.y,
+          inv1 * inv1 * p0.z + 2 * inv1 * t1 * p1.z + t1 * t1 * p2.z
+        );
         colors.push(col.r, col.g, col.b, col.r, col.g, col.b);
       }
     };
 
-    const rebuildGraphMeshes = () => {
-      disposeDynamicChildren();
-      const {
-        spatialData: sd,
-        dataset: ds,
-        hypothesisDecisions: decisions,
-        activeBasisFilter: basisVis,
-        explorationMode: expMode,
-        hideSensitive: hideSens,
-      } = propsRef.current;
-
-      // 1. Spheres & Diamonds InstancedMeshes (built only when data/filters change)
-      if (sd.sphereList.length > 0) {
-        sphereMesh = new THREE.InstancedMesh(sphereGeom, sphereMat, sd.sphereList.length);
-        sphereMesh.layers.enable(1);
-        sd.sphereList.forEach((rec, i) => {
-          _quat.identity();
-          _scaleVec.setScalar(rec.baseScale);
-          _mat4.compose(rec.vec, _quat, _scaleVec);
-          sphereMesh!.setMatrixAt(i, _mat4);
-          sphereMesh!.setColorAt(i, rec.color);
-        });
-        sphereMesh.instanceMatrix.needsUpdate = true;
-        if (sphereMesh.instanceColor) sphereMesh.instanceColor.needsUpdate = true;
-        sphereMesh.computeBoundingSphere();
-        graphGroup.add(sphereMesh);
+    const rebuildHubStems = () => {
+      if (hubStemsMesh) {
+        graphGroup.remove(hubStemsMesh);
+        hubStemsMesh.geometry.dispose();
+        (hubStemsMesh.material as THREE.Material).dispose();
+        hubStemsMesh = null;
       }
-
-      if (sd.diamondList.length > 0) {
-        diamondMesh = new THREE.InstancedMesh(diamondGeom, diamondMat, sd.diamondList.length);
-        diamondMesh.layers.enable(1);
-        sd.diamondList.forEach((rec, i) => {
-          _euler.set(0.3, i * 0.4, 0.15);
-          _quat.setFromEuler(_euler);
-          _scaleVec.setScalar(rec.baseScale);
-          _mat4.compose(rec.vec, _quat, _scaleVec);
-          diamondMesh!.setMatrixAt(i, _mat4);
-          diamondMesh!.setColorAt(i, rec.color);
-        });
-        diamondMesh.instanceMatrix.needsUpdate = true;
-        if (diamondMesh.instanceColor) diamondMesh.instanceColor.needsUpdate = true;
-        diamondMesh.computeBoundingSphere();
-        graphGroup.add(diamondMesh);
+      if (hubNodesCache.length === 0) return;
+      const stemPos: number[] = [];
+      const floorY = propsRef.current.lens === 'evidence' ? -15 : -2.2;
+      for (let i = 0; i < hubNodesCache.length; i++) {
+        const r = hubNodesCache[i];
+        stemPos.push(r.vec.x, r.vec.y, r.vec.z, r.vec.x, floorY, r.vec.z);
       }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(stemPos, 3));
+      hubStemsMesh = new THREE.LineSegments(
+        g,
+        new THREE.LineBasicMaterial({
+          color: _hubLineColor,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        })
+      );
+      graphGroup.add(hubStemsMesh);
+    };
 
-      // 2. Orbital rings around Discipline Hubs
-      const disciplineNodes = sd.sphereList.filter((r) => r.pos.node.type === 'Discipline');
-      disciplineNodesCache = disciplineNodes;
-      if (disciplineNodes.length > 0) {
-        clusterRingMesh = new THREE.InstancedMesh(ringOrbitGeom, ringOrbitMat, disciplineNodes.length);
-        disciplineNodes.forEach((rec, i) => {
-          _euler.set(Math.PI / 2 - 0.35 + (i % 3) * 0.22, i * 0.4, 0.25);
-          _quat.setFromEuler(_euler);
-          _scaleVec.setScalar(rec.baseScale);
-          _mat4.compose(rec.vec, _quat, _scaleVec);
-          clusterRingMesh!.setMatrixAt(i, _mat4);
-        });
-        clusterRingMesh.instanceMatrix.needsUpdate = true;
-        clusterRingMesh.computeBoundingSphere();
-        graphGroup.add(clusterRingMesh);
+    const rebuildMutedEdges = () => {
+      if (mutedEdgesMesh) {
+        graphGroup.remove(mutedEdgesMesh);
+        mutedEdgesMesh.geometry.dispose();
+        (mutedEdgesMesh.material as THREE.Material).dispose();
+        mutedEdgesMesh = null;
       }
-
-      // 3. Ember Radial Fiber-Optic Rays from Core (0,0,0) to each Discipline Hub
-      const rayPos: number[] = [];
-      const rayCol: number[] = [];
-      const origin = new THREE.Vector3(0, 0, 0);
-
-      for (const rec of disciplineNodes) {
-        const mid = origin.clone().lerp(rec.vec, 0.5);
-        mid.y += 4.8;
-        appendQuadraticArc(rayPos, rayCol, origin, mid, rec.vec, _coreAccent, 12);
-      }
-
-      if (rayPos.length > 0) {
-        const rg = new THREE.BufferGeometry();
-        rg.setAttribute('position', new THREE.Float32BufferAttribute(rayPos, 3));
-        rg.setAttribute('color', new THREE.Float32BufferAttribute(rayCol, 3));
-        coreRaysMesh = new THREE.LineSegments(
-          rg,
-          new THREE.LineBasicMaterial({
-            vertexColors: true,
-            transparent: true,
-            opacity: 0.42,
-          })
-        );
-        graphGroup.add(coreRaysMesh);
-      }
-
-      // 4. Precompute structural/semantic edges once & build ambient muted edge layer
-      const nextCached: CachedEdgeRecord[] = [];
       const mutedPos: number[] = [];
       const mutedCol: number[] = [];
-
-      ds.raw.edges.forEach((edge: KnowledgeEdge) => {
-        if (edge.source === edge.target) return;
-        if (!basisVis[edge.basis]) return;
-        if (hideSens && (ds.sensitiveNodeIds.has(edge.source) || ds.sensitiveNodeIds.has(edge.target))) return;
-        if (expMode === 'q3') {
-          const sN = ds.nodeById.get(edge.source);
-          const tN = ds.nodeById.get(edge.target);
-          if (sN?.evidence_grade !== 'Q3' && tN?.evidence_grade !== 'Q3') {
-            return;
-          }
-        }
-        const s = sd.nodeRecords.get(edge.source);
-        const t = sd.nodeRecords.get(edge.target);
-        if (!s || !t) return;
-
-        const decision = decisions[edge.id];
-        if (decision === 'rejected') return;
-
-        const edgeHex =
-          decision === 'confirmed'
-            ? '#72e3a8'
-            : edge.basis === 'explicit'
-              ? '#d4ff3a'
-              : BASIS_META[edge.basis].color;
-        const edgeColor = new THREE.Color(edgeHex);
-
-        const mid = s.vec.clone().lerp(t.vec, 0.5);
-        const dist = s.vec.distanceTo(t.vec);
-        const isCrossCluster = s.pos.primaryDomain !== t.pos.primaryDomain;
-        mid.y += isCrossCluster ? Math.min(13, dist * 0.22) : Math.min(4, dist * 0.14);
-        if (isCrossCluster) {
-          mid.multiplyScalar(0.86);
-        }
-
-        nextCached.push({
-          id: edge.id,
-          source: edge.source,
-          target: edge.target,
-          basis: edge.basis,
-          p0: s.vec.clone(),
-          p1: mid,
-          p2: t.vec.clone(),
-          srcDom: s.pos.primaryDomain,
-          tgtDom: t.pos.primaryDomain,
-          color: edgeColor,
-        });
-
-        if (edge.basis !== 'structural') {
-          appendQuadraticArc(mutedPos, mutedCol, s.vec, mid, t.vec, edgeColor, 8);
-        }
-      });
-
-      cachedEdges = nextCached;
-
+      for (let i = 0; i < cachedEdges.length; i++) {
+        const edge = cachedEdges[i];
+        if (edge.basis === 'structural') continue;
+        computeArcMid(edge.srcRec.vec, edge.tgtRec.vec, edge.srcDom, edge.tgtDom, _mid);
+        appendQuadraticArc(mutedPos, mutedCol, edge.srcRec.vec, _mid, edge.tgtRec.vec, edge.color, 6);
+      }
       if (mutedPos.length > 0) {
         const mg = new THREE.BufferGeometry();
         mg.setAttribute('position', new THREE.Float32BufferAttribute(mutedPos, 3));
@@ -991,144 +1058,25 @@ export const SpatialConstellation3D = forwardRef<
           new THREE.LineBasicMaterial({
             vertexColors: true,
             transparent: true,
-            opacity: 0.24,
+            opacity: 0.14,
+            depthWrite: false,
           })
         );
         graphGroup.add(mutedEdgesMesh);
       }
-
-      // 5. Rebuild projected DOM labels for Discipline clusters once per dataset/filter update
-      const labelLayer = labelLayerRef.current;
-      if (labelLayer) {
-        labelLayer.innerHTML = '';
-        clusterDomLabels = [];
-        lastCameraSig = '';
-        if (!propsRef.current.compactPreview) {
-          for (const [domain, cInfo] of sd.clusterPosMap.entries()) {
-            if (domain === '(no domain)' && cInfo.anchor.nodeCount === 0) continue;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className =
-              'pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-white/[0.12] bg-[#0a0b0f]/92 px-2 py-0.5 text-[10px] font-medium tracking-tight text-[#f5f5f3] shadow-lg transition-colors hover:border-[#d4ff3a]/70 hover:text-[#d4ff3a]';
-            btn.style.willChange = 'transform';
-            btn.innerHTML = `<span class="font-mono text-[9px] mr-1" style="color:${cInfo.anchor.theme.color}">${cInfo.anchor.theme.roman}</span>${cInfo.anchor.theme.shortName}`;
-            btn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              const nextDom =
-                propsRef.current.focusedDomain === domain ? null : domain;
-              propsRef.current.onFocusDomain?.(nextDom);
-            });
-            labelLayer.appendChild(btn);
-            clusterDomLabels.push({
-              domain,
-              vec: cInfo.vec.clone().add(new THREE.Vector3(0, 2.8, 0)),
-              el: btn,
-            });
-          }
-        }
-      }
     };
 
-    const updateActiveEdges = (actId: string | null, focDom: string | null, hovBasis: ConnectionBasis | null) => {
-      const sig = `${actId ?? ''}|${focDom ?? ''}|${hovBasis ?? ''}`;
-      if (sig === lastActiveSignature) return;
-      lastActiveSignature = sig;
-
-      disposeActiveEdges();
-
-      const activePos: number[] = [];
-      const activeCol: number[] = [];
-      const activeCurvesNext: ActiveCurveRecord[] = [];
-      const origin = new THREE.Vector3(0, 0, 0);
-
-      for (let i = 0; i < disciplineNodesCache.length; i++) {
-        const rec = disciplineNodesCache[i];
-        if (!focDom || rec.pos.primaryDomain === focDom) {
-          const mid = origin.clone().lerp(rec.vec, 0.5);
-          mid.y += 4.8;
-          activeCurvesNext.push({
-            p0: origin.clone(),
-            p1: mid,
-            p2: rec.vec.clone(),
-            color: focDom ? _highlightColor.clone() : _coreAccent.clone(),
-            seed: (rec.instanceIdx * 0.19) % 1,
-          });
-        }
-      }
-
-      if (actId || focDom || hovBasis) {
-        for (let i = 0; i < cachedEdges.length; i++) {
-          const edge = cachedEdges[i];
-          const isNodeTouch = actId !== null && (edge.source === actId || edge.target === actId);
-          const isBasisMatch = hovBasis !== null && edge.basis === hovBasis;
-          const isDomainMatch =
-            focDom !== null &&
-            (edge.srcDom === focDom || edge.tgtDom === focDom) &&
-            edge.basis !== 'structural';
-
-          if (isNodeTouch || isBasisMatch || isDomainMatch) {
-            appendQuadraticArc(activePos, activeCol, edge.p0, edge.p1, edge.p2, edge.color, 12);
-            if (activeCurvesNext.length < 72) {
-              activeCurvesNext.push({
-                p0: edge.p0,
-                p1: edge.p1,
-                p2: edge.p2,
-                color: edge.color,
-                seed: (i * 0.137) % 1,
-              });
-            }
-          }
-        }
-      }
-
-      if (activePos.length > 0) {
-        const ag = new THREE.BufferGeometry();
-        ag.setAttribute('position', new THREE.Float32BufferAttribute(activePos, 3));
-        ag.setAttribute('color', new THREE.Float32BufferAttribute(activeCol, 3));
-        activeEdgesMesh = new THREE.LineSegments(
-          ag,
-          new THREE.LineBasicMaterial({
-            vertexColors: true,
-            transparent: true,
-            opacity: 0.92,
-          })
-        );
-        graphGroup.add(activeEdgesMesh);
-      }
-
-      activeCurves = activeCurvesNext;
-      if (activeCurves.length > 0 && !reducedMotion) {
-        const pCount = activeCurves.length;
-        const pPositions = new Float32Array(pCount * 3);
-        const pColors = new Float32Array(pCount * 3);
-        for (let i = 0; i < pCount; i++) {
-          const c = activeCurves[i];
-          pPositions[i * 3] = c.p0.x;
-          pPositions[i * 3 + 1] = c.p0.y;
-          pPositions[i * 3 + 2] = c.p0.z;
-          pColors[i * 3] = c.color.r;
-          pColors[i * 3 + 1] = c.color.g;
-          pColors[i * 3 + 2] = c.color.b;
-        }
-        const pg = new THREE.BufferGeometry();
-        pg.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
-        pg.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
-        pulsePoints = new THREE.Points(pg, pulseMat);
-        graphGroup.add(pulsePoints);
-      }
-    };
-
-    const updateVisualStates = () => {
+    const syncNodeInstances = () => {
       const {
         spatialData: sd,
         dataset: ds,
         selectedNodeId: selId,
         hoveredNodeId: hovId,
         focusedDomain: focDom,
-        hoveredBasis: hovBasis,
         explorationMode: expMode,
         activeBasisFilter: basisVis,
         hideSensitive: hideSens,
+        lens: activeLens,
       } = propsRef.current;
 
       const actId = hovId ?? selId;
@@ -1159,6 +1107,8 @@ export const SpatialConstellation3D = forwardRef<
           let active = rec.matchesEra && inDomain;
           if (actId) {
             active = isNeighbor && rec.matchesEra;
+          } else if (activeLens === 'execution') {
+            active = active && (rec.isExecution || rec.pos.node.type === 'Discipline');
           } else if (expMode === 'q3') {
             active =
               active &&
@@ -1169,13 +1119,15 @@ export const SpatialConstellation3D = forwardRef<
 
           const scaleMult =
             isSelected || isHovered
-              ? 1.55
+              ? 1.62
               : active
-                ? 1.0
-                : 0.48;
+                ? activeLens === 'execution' && rec.isExecution
+                  ? 1.24
+                  : 1.0
+                : 0.44;
 
           if (rec.isDiamond) {
-            _euler.set(0.3, i * 0.4, 0.15);
+            _euler.set(0.32, i * 0.38, 0.14);
             _quat.setFromEuler(_euler);
           } else {
             _quat.identity();
@@ -1184,12 +1136,13 @@ export const SpatialConstellation3D = forwardRef<
           _mat4.compose(rec.vec, _quat, _scaleVec);
           mesh.setMatrixAt(i, _mat4);
 
+          const baseCol = getLensColor(rec, activeLens);
           if (isSelected || isHovered) {
             mesh.setColorAt(i, _highlightColor);
           } else if (active) {
-            mesh.setColorAt(i, rec.color);
+            mesh.setColorAt(i, baseCol);
           } else {
-            _colorTmp.copy(rec.color).lerp(_dimColor, 0.78);
+            _colorTmp.copy(baseCol).lerp(_dimColor, 0.84);
             mesh.setColorAt(i, _colorTmp);
           }
         }
@@ -1200,43 +1153,315 @@ export const SpatialConstellation3D = forwardRef<
       updateList(sphereMesh, sd.sphereList);
       updateList(diamondMesh, sd.diamondList);
 
+      // Keep discipline/goal orbital halo rings locked to live morphed positions
+      if (clusterRingMesh && hubNodesCache.length > 0) {
+        for (let i = 0; i < hubNodesCache.length; i++) {
+          const rec = hubNodesCache[i];
+          const inDomain =
+            !focDom ||
+            rec.pos.primaryDomain === focDom ||
+            rec.pos.node.domains.includes(focDom);
+          const highlighted = rec.pos.node.id === actId || (inDomain && !actId);
+          _euler.set(Math.PI / 2, 0, 0);
+          _quat.setFromEuler(_euler);
+          _scaleVec.setScalar(rec.baseScale * (highlighted ? 1.0 : 0.72));
+          _mat4.compose(rec.vec, _quat, _scaleVec);
+          clusterRingMesh.setMatrixAt(i, _mat4);
+          _colorTmp.copy(getLensColor(rec, activeLens));
+          if (!highlighted) _colorTmp.lerp(_dimColor, 0.72);
+          clusterRingMesh.setColorAt(i, _colorTmp);
+        }
+        clusterRingMesh.instanceMatrix.needsUpdate = true;
+        if (clusterRingMesh.instanceColor) clusterRingMesh.instanceColor.needsUpdate = true;
+      }
+    };
+
+    const rebuildGraphMeshes = () => {
+      disposeDynamicChildren();
+      const {
+        spatialData: sd,
+        dataset: ds,
+        hypothesisDecisions: decisions,
+        activeBasisFilter: basisVis,
+        explorationMode: expMode,
+        hideSensitive: hideSens,
+        lens: activeLens,
+      } = propsRef.current;
+
+      // Place nodes immediately at current lens target on rebuild
+      for (const rec of sd.nodeRecords.values()) {
+        rec.vec.copy(getTargetPos(rec, activeLens));
+      }
+
+      if (sd.sphereList.length > 0) {
+        sphereMesh = new THREE.InstancedMesh(sphereGeom, sphereMat, sd.sphereList.length);
+        sphereMesh.layers.enable(1);
+        graphGroup.add(sphereMesh);
+      }
+
+      if (sd.diamondList.length > 0) {
+        diamondMesh = new THREE.InstancedMesh(diamondGeom, diamondMat, sd.diamondList.length);
+        diamondMesh.layers.enable(1);
+        graphGroup.add(diamondMesh);
+      }
+
+      hubNodesCache = Array.from(sd.nodeRecords.values()).filter((r) => r.isPrimaryHub);
+      if (hubNodesCache.length > 0) {
+        clusterRingMesh = new THREE.InstancedMesh(ringOrbitGeom, ringOrbitMat, hubNodesCache.length);
+        graphGroup.add(clusterRingMesh);
+      }
+
+      // Precompute semantic/structural edge cache (reuses live node.vec references)
+      const nextCached: CachedEdgeRecord[] = [];
+      ds.raw.edges.forEach((edge: KnowledgeEdge) => {
+        if (edge.source === edge.target) return;
+        if (!basisVis[edge.basis]) return;
+        if (hideSens && (ds.sensitiveNodeIds.has(edge.source) || ds.sensitiveNodeIds.has(edge.target))) return;
+        if (expMode === 'q3') {
+          const sN = ds.nodeById.get(edge.source);
+          const tN = ds.nodeById.get(edge.target);
+          if (sN?.evidence_grade !== 'Q3' && tN?.evidence_grade !== 'Q3') return;
+        }
+        const s = sd.nodeRecords.get(edge.source);
+        const t = sd.nodeRecords.get(edge.target);
+        if (!s || !t) return;
+        const decision = decisions[edge.id];
+        if (decision === 'rejected') return;
+
+        const edgeHex =
+          decision === 'confirmed'
+            ? '#72e3a8'
+            : edge.basis === 'explicit'
+              ? '#d4ff3a'
+              : edge.basis === 'inferred'
+                ? '#ff8b3d'
+                : BASIS_META[edge.basis].color;
+
+        nextCached.push({
+          id: edge.id,
+          source: edge.source,
+          target: edge.target,
+          basis: edge.basis,
+          srcRec: s,
+          tgtRec: t,
+          srcDom: s.pos.primaryDomain,
+          tgtDom: t.pos.primaryDomain,
+          color: new THREE.Color(edgeHex),
+        });
+      });
+      cachedEdges = nextCached;
+
+      syncNodeInstances();
+      sphereMesh?.computeBoundingSphere();
+      diamondMesh?.computeBoundingSphere();
+      clusterRingMesh?.computeBoundingSphere();
+      rebuildHubStems();
+      rebuildMutedEdges();
+
+      // Rebuild projected hub labels (clean, minimal, shown even in Overview!)
+      const labelLayer = labelLayerRef.current;
+      if (labelLayer) {
+        for (const old of clusterDomLabels) old.el.remove();
+        clusterDomLabels = [];
+        lastCameraSig = '';
+        const maxLabels = propsRef.current.compactPreview ? 7 : 12;
+        for (const [domain, cInfo] of sd.clusterPosMap.entries()) {
+          if (domain === '(no domain)') continue;
+          if (cInfo.labelRank >= maxLabels) continue;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className =
+            'pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-white/[0.12] bg-[#07090e]/92 px-2 py-0.5 text-[10px] font-medium tracking-[-0.01em] text-[#e9ecf2] transition-colors hover:border-[#d4ff3a]/70 hover:text-[#d4ff3a]';
+          btn.style.willChange = 'transform';
+          const shortLabel = cInfo.anchor.theme.shortName;
+          const dot = document.createElement('span');
+          dot.className = 'mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle';
+          dot.style.backgroundColor = cInfo.anchor.theme.color;
+          btn.appendChild(dot);
+          btn.appendChild(document.createTextNode(shortLabel));
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const nextDom = propsRef.current.focusedDomain === domain ? null : domain;
+            propsRef.current.onFocusDomain?.(nextDom);
+          });
+          labelLayer.appendChild(btn);
+          clusterDomLabels.push({
+            domain,
+            pos: new THREE.Vector3(cInfo.vec.x, 4.4, cInfo.vec.z),
+            rank: cInfo.labelRank,
+            el: btn,
+          });
+        }
+      }
+    };
+
+    const updateActiveEdges = (
+      actId: string | null,
+      focDom: string | null,
+      hovBasis: ConnectionBasis | null,
+      activeLens: ConstellationLens
+    ) => {
+      const sig = `${actId ?? ''}|${focDom ?? ''}|${hovBasis ?? ''}|${activeLens}|${morphProgress.toFixed(2)}`;
+      if (sig === lastActiveSignature) return;
+      lastActiveSignature = sig;
+
+      disposeActiveEdges();
+
+      const activePos: number[] = [];
+      const activeCol: number[] = [];
+      const activeCurvesNext: ActiveCurveRecord[] = [];
+
+      const showFocusedSet = actId !== null || focDom !== null || hovBasis !== null;
+      const showGoalThreads = !showFocusedSet && activeLens === 'execution';
+
+      if (showFocusedSet || showGoalThreads) {
+        for (let i = 0; i < cachedEdges.length; i++) {
+          const edge = cachedEdges[i];
+          const isNodeTouch =
+            actId !== null && (edge.source === actId || edge.target === actId);
+          const isBasisMatch = hovBasis !== null && edge.basis === hovBasis;
+          const isDomainMatch =
+            focDom !== null &&
+            (edge.srcDom === focDom || edge.tgtDom === focDom) &&
+            edge.basis !== 'structural';
+          const isGoalBridge =
+            showGoalThreads &&
+            (edge.srcRec.pos.node.type === 'Goal' ||
+              edge.tgtRec.pos.node.type === 'Goal' ||
+              (edge.srcRec.isExecution && edge.tgtRec.isExecution));
+
+          if (isNodeTouch || isBasisMatch || isDomainMatch || isGoalBridge) {
+            const p0 = edge.srcRec.vec.clone();
+            const p2 = edge.tgtRec.vec.clone();
+            const p1 = new THREE.Vector3();
+            computeArcMid(p0, p2, edge.srcDom, edge.tgtDom, p1);
+            const col = actId ? edge.color : isGoalBridge ? _highlightColor : edge.color;
+            appendQuadraticArc(activePos, activeCol, p0, p1, p2, col, 12);
+            // Keep directional pulse beads restrained (max 14) so motion reads like a signal, not noise
+            if (activeCurvesNext.length < 14) {
+              activeCurvesNext.push({
+                p0,
+                p1,
+                p2,
+                color: col.clone(),
+                seed: (activeCurvesNext.length * 0.21) % 1,
+              });
+            }
+          }
+        }
+      }
+
+      if (activePos.length > 0) {
+        const ag = new THREE.BufferGeometry();
+        ag.setAttribute('position', new THREE.Float32BufferAttribute(activePos, 3));
+        ag.setAttribute('color', new THREE.Float32BufferAttribute(activeCol, 3));
+        activeEdgesMesh = new THREE.LineSegments(
+          ag,
+          new THREE.LineBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            opacity: actId ? 0.95 : 0.65,
+            depthWrite: false,
+          })
+        );
+        graphGroup.add(activeEdgesMesh);
+      }
+
+      activeCurves = activeCurvesNext;
+      if (activeCurves.length > 0 && !reducedMotion) {
+        const pCount = activeCurves.length;
+        const pPositions = new Float32Array(pCount * 3);
+        const pColors = new Float32Array(pCount * 3);
+        for (let i = 0; i < pCount; i++) {
+          const c = activeCurves[i];
+          pPositions[i * 3] = c.p0.x;
+          pPositions[i * 3 + 1] = c.p0.y;
+          pPositions[i * 3 + 2] = c.p0.z;
+          pColors[i * 3] = c.color.r;
+          pColors[i * 3 + 1] = c.color.g;
+          pColors[i * 3 + 2] = c.color.b;
+        }
+        const pg = new THREE.BufferGeometry();
+        pg.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+        pg.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+        pulsePoints = new THREE.Points(pg, pulseMat);
+        graphGroup.add(pulsePoints);
+      }
+    };
+
+    const updateVisualStates = () => {
+      const {
+        spatialData: sd,
+        selectedNodeId: selId,
+        hoveredNodeId: hovId,
+        focusedDomain: focDom,
+        hoveredBasis: hovBasis,
+        lens: activeLens,
+      } = propsRef.current;
+
+      atlasGroup.visible = activeLens === 'domains';
+      evidencePlanesGroup.visible = activeLens === 'evidence';
+      executionPlanesGroup.visible = activeLens === 'execution';
+
+      syncNodeInstances();
+
+      const actId = hovId ?? selId;
       if (mutedEdgesMesh) {
         (mutedEdgesMesh.material as THREE.LineBasicMaterial).opacity = actId
-          ? 0.08
+          ? 0.04
           : focDom
-            ? 0.14
-            : 0.24;
-      }
-      if (coreRaysMesh) {
-        (coreRaysMesh.material as THREE.LineBasicMaterial).opacity = focDom ? 0.34 : 0.42;
+            ? 0.08
+            : activeLens === 'execution'
+              ? 0.06
+              : 0.14;
       }
 
-      updateActiveEdges(actId, focDom, hovBasis);
+      updateActiveEdges(actId, focDom, hovBasis, activeLens);
 
-      // Update cluster label opacity
+      // Update cluster label styling
       for (const item of clusterDomLabels) {
-        const dimmed =
-          propsRef.current.focusedDomain !== null &&
-          propsRef.current.focusedDomain !== item.domain;
-        item.el.style.opacity = dimmed ? '0.28' : '1';
-        item.el.style.borderColor =
-          propsRef.current.focusedDomain === item.domain
-            ? 'rgba(212, 255, 58, 0.65)'
-            : 'rgba(255, 255, 255, 0.14)';
+        const isActive = focDom === item.domain;
+        const dimmed = focDom !== null && !isActive;
+        item.el.style.opacity = activeLens === 'evidence' ? '0' : dimmed ? '0.26' : '0.96';
+        item.el.style.borderColor = isActive
+          ? 'rgba(212, 255, 58, 0.7)'
+          : 'rgba(255, 255, 255, 0.12)';
       }
 
-      // Position 3D targeting ring on hovered or selected node
+      // Position targeting ring on hovered or selected node
       const targetId = hovId ?? selId;
       const targetRec = targetId ? sd.nodeRecords.get(targetId) : undefined;
       if (targetRec) {
         reticleMesh.visible = true;
         reticleMesh.position.copy(targetRec.vec);
-        const s = Math.max(1.2, targetRec.baseScale * 1.4);
-        reticleMesh.scale.setScalar(s);
+        reticleMesh.scale.setScalar(Math.max(1.25, targetRec.baseScale * 1.45));
       } else {
         reticleMesh.visible = false;
       }
       lastCameraSig = '';
+    };
+
+    const triggerLensTransition = (nextLens: ConstellationLens) => {
+      morphingNodes = !reducedMotion;
+      morphProgress = reducedMotion ? 1 : 0;
+      if (reducedMotion) {
+        for (const rec of propsRef.current.spatialData.nodeRecords.values()) {
+          rec.vec.copy(getTargetPos(rec, nextLens));
+        }
+        rebuildHubStems();
+        rebuildMutedEdges();
+      }
+      updateVisualStates();
+      const st = threeStateRef.current;
+      if (st && !propsRef.current.focusedDomain && !propsRef.current.selectedNodeId) {
+        st.camGoalTarget = DEFAULT_TARGET.clone();
+        st.camGoalPos = (
+          propsRef.current.compactPreview
+            ? CAMERA_BY_LENS[nextLens].compact
+            : CAMERA_BY_LENS[nextLens].full
+        ).clone();
+      }
+      wakeMotion(1800);
     };
 
     // Frame pacing & bounded kinetic render scheduler (0% idle GPU when resting)
@@ -1246,8 +1471,8 @@ export const SpatialConstellation3D = forwardRef<
     let renderDirty = false;
     let lastTime = performance.now();
     let lastZoomReported = -1;
-    let autoRotateUntil = allowIntroSpin ? performance.now() + 3400 : 0;
-    let kineticUntil = allowIntroSpin ? performance.now() + 3400 : 0;
+    let autoRotateUntil = allowIntroSpin ? performance.now() + 4200 : 0;
+    let kineticUntil = allowIntroSpin ? performance.now() + 4200 : 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1271,27 +1496,63 @@ export const SpatialConstellation3D = forwardRef<
 
     const projectDomOverlays = (w: number, h: number) => {
       const focusId = propsRef.current.hoveredNodeId ?? propsRef.current.selectedNodeId ?? '';
-      const camSig = `${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)},${controls.target.x.toFixed(2)},${controls.target.y.toFixed(2)},${controls.target.z.toFixed(2)},${w}x${h},${focusId}`;
+      const activeLens = propsRef.current.lens;
+      const camSig = `${camera.position.x.toFixed(1)},${camera.position.y.toFixed(1)},${camera.position.z.toFixed(1)},${controls.target.x.toFixed(1)},${controls.target.y.toFixed(1)},${controls.target.z.toFixed(1)},${w}x${h},${focusId},${activeLens}`;
       if (camSig === lastCameraSig) return;
       lastCameraSig = camSig;
 
+      // Project cluster hub labels with simple bounding-box collision culling so text never piles up
+      const placedBoxes: Array<{ l: number; r: number; t: number; b: number }> = [];
       for (let i = 0; i < clusterDomLabels.length; i++) {
         const item = clusterDomLabels[i];
-        _vec3.copy(item.vec).project(camera);
+        if (activeLens === 'evidence') {
+          item.el.style.display = 'none';
+          continue;
+        }
+        _vec3.copy(item.pos).project(camera);
         if (_vec3.z > 1 || _vec3.z < -1) {
           item.el.style.display = 'none';
           continue;
         }
         const sx = (_vec3.x * 0.5 + 0.5) * w;
         const sy = (-_vec3.y * 0.5 + 0.5) * h;
-        if (sx < -80 || sx > w + 80 || sy < -40 || sy > h + 40) {
+        if (sx < 40 || sx > w - 40 || sy < 28 || sy > h - 42) {
           item.el.style.display = 'none';
           continue;
         }
+        const halfW = 54;
+        const box = { l: sx - halfW, r: sx + halfW, t: sy - 24, b: sy + 2 };
+        const overlaps = placedBoxes.some(
+          (p) => !(box.r < p.l || box.l > p.r || box.b < p.t || box.t > p.b)
+        );
+        if (overlaps && propsRef.current.focusedDomain !== item.domain) {
+          item.el.style.display = 'none';
+          continue;
+        }
+        placedBoxes.push(box);
         item.el.style.display = 'block';
         item.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
 
+      // Project 4 clean floor labels when in Evidence lens
+      for (let i = 0; i < evidenceDomLabels.length; i++) {
+        const item = evidenceDomLabels[i];
+        if (activeLens !== 'evidence') {
+          item.el.style.display = 'none';
+          continue;
+        }
+        _vec3.set(-evRingRadius * 0.92, item.y + 0.6, 0).project(camera);
+        if (_vec3.z > 1 || _vec3.z < -1) {
+          item.el.style.display = 'none';
+          continue;
+        }
+        const sx = Math.max(12, Math.min(w - 140, (_vec3.x * 0.5 + 0.5) * w));
+        const sy = (-_vec3.y * 0.5 + 0.5) * h;
+        item.el.style.display = 'block';
+        item.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(0, -50%)`;
+      }
+
+      // Focus targeting DOM ring
       const retEl = reticleRef.current;
       if (retEl) {
         const focusRec = focusId
@@ -1323,6 +1584,52 @@ export const SpatialConstellation3D = forwardRef<
       }
 
       let keepAnimating = false;
+
+      // Smooth damped node morph between Domains ↔ Evidence ↔ Execution lenses
+      if (morphingNodes) {
+        const activeLens = propsRef.current.lens;
+        let maxDelta = 0;
+        for (const rec of propsRef.current.spatialData.nodeRecords.values()) {
+          const tgt = getTargetPos(rec, activeLens);
+          const nx = THREE.MathUtils.damp(rec.vec.x, tgt.x, 7.5, dt);
+          const ny = THREE.MathUtils.damp(rec.vec.y, tgt.y, 7.5, dt);
+          const nz = THREE.MathUtils.damp(rec.vec.z, tgt.z, 7.5, dt);
+          const d = Math.abs(nx - tgt.x) + Math.abs(ny - tgt.y) + Math.abs(nz - tgt.z);
+          if (d > maxDelta) maxDelta = d;
+          rec.vec.set(nx, ny, nz);
+        }
+        morphProgress = Math.min(1, morphProgress + dt * 2.5);
+        syncNodeInstances();
+        rebuildHubStems();
+        rebuildMutedEdges();
+        lastActiveSignature = '__dirty__';
+        updateActiveEdges(
+          propsRef.current.hoveredNodeId ?? propsRef.current.selectedNodeId,
+          propsRef.current.focusedDomain,
+          propsRef.current.hoveredBasis,
+          activeLens
+        );
+        if (maxDelta < 0.06) {
+          for (const rec of propsRef.current.spatialData.nodeRecords.values()) {
+            rec.vec.copy(getTargetPos(rec, activeLens));
+          }
+          morphingNodes = false;
+          morphProgress = 1;
+          syncNodeInstances();
+          rebuildHubStems();
+          rebuildMutedEdges();
+          lastActiveSignature = '__dirty__';
+          updateActiveEdges(
+            propsRef.current.hoveredNodeId ?? propsRef.current.selectedNodeId,
+            propsRef.current.focusedDomain,
+            propsRef.current.hoveredBasis,
+            activeLens
+          );
+        } else {
+          keepAnimating = true;
+        }
+      }
+
       const st = threeStateRef.current;
       if (st && st.camGoalPos && st.camGoalTarget) {
         if (reducedMotion) {
@@ -1331,16 +1638,16 @@ export const SpatialConstellation3D = forwardRef<
           st.camGoalPos = null;
           st.camGoalTarget = null;
         } else {
-          camera.position.x = THREE.MathUtils.damp(camera.position.x, st.camGoalPos.x, 8, dt);
-          camera.position.y = THREE.MathUtils.damp(camera.position.y, st.camGoalPos.y, 8, dt);
-          camera.position.z = THREE.MathUtils.damp(camera.position.z, st.camGoalPos.z, 8, dt);
-          controls.target.x = THREE.MathUtils.damp(controls.target.x, st.camGoalTarget.x, 8, dt);
-          controls.target.y = THREE.MathUtils.damp(controls.target.y, st.camGoalTarget.y, 8, dt);
-          controls.target.z = THREE.MathUtils.damp(controls.target.z, st.camGoalTarget.z, 8, dt);
-
-          const posDist = camera.position.distanceTo(st.camGoalPos);
-          const tgtDist = controls.target.distanceTo(st.camGoalTarget);
-          if (posDist < 0.08 && tgtDist < 0.08) {
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, st.camGoalPos.x, 7.5, dt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, st.camGoalPos.y, 7.5, dt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, st.camGoalPos.z, 7.5, dt);
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, st.camGoalTarget.x, 7.5, dt);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, st.camGoalTarget.y, 7.5, dt);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, st.camGoalTarget.z, 7.5, dt);
+          if (
+            camera.position.distanceTo(st.camGoalPos) < 0.1 &&
+            controls.target.distanceTo(st.camGoalTarget) < 0.1
+          ) {
             camera.position.copy(st.camGoalPos);
             controls.target.copy(st.camGoalTarget);
             st.camGoalPos = null;
@@ -1356,19 +1663,24 @@ export const SpatialConstellation3D = forwardRef<
         keepAnimating = true;
       }
 
-      const kineticActive = now < kineticUntil && !reducedMotion && !isSoftwareGl && !document.hidden;
+      const kineticActive =
+        now < kineticUntil && !reducedMotion && !isSoftwareGl && !document.hidden;
       if (kineticActive) {
         const elapsed = now * 0.001;
+        // Subtle calm breath on center origin ring
+        const breath = 1 + Math.sin(elapsed * 1.8) * 0.08;
+        centerRingMesh.scale.setScalar(breath);
+
         if (reticleMesh.visible) {
           reticleMesh.lookAt(camera.position);
-          reticleMesh.rotation.z = elapsed * 0.9;
+          reticleMesh.rotation.z = elapsed * 0.65;
         }
         if (pulsePoints && activeCurves.length > 0) {
           const posAttr = pulsePoints.geometry.getAttribute('position') as THREE.BufferAttribute;
           const arr = posAttr.array as Float32Array;
           for (let i = 0; i < activeCurves.length; i++) {
             const c = activeCurves[i];
-            const t = (elapsed * 0.36 + c.seed) % 1;
+            const t = (elapsed * 0.42 + c.seed) % 1;
             const inv = 1 - t;
             arr[i * 3] = inv * inv * c.p0.x + 2 * inv * t * c.p1.x + t * t * c.p2.x;
             arr[i * 3 + 1] = inv * inv * c.p0.y + 2 * inv * t * c.p1.y + t * t * c.p2.y;
@@ -1381,16 +1693,14 @@ export const SpatialConstellation3D = forwardRef<
         reticleMesh.lookAt(camera.position);
       }
 
-      // Report zoom percentage smoothly without spamming React state
       const camDist = camera.position.distanceTo(controls.target);
-      const pct = Math.round(THREE.MathUtils.clamp((105 / Math.max(14, camDist)) * 100, 35, 320));
+      const pct = Math.round(THREE.MathUtils.clamp((96 / Math.max(16, camDist)) * 100, 35, 320));
       if (Math.abs(pct - lastZoomReported) >= 3) {
         lastZoomReported = pct;
         propsRef.current.onZoomPercentChange?.(pct);
       }
 
       projectDomOverlays(viewW, viewH);
-
       renderer.render(scene, camera);
 
       const finishFrame = () => {
@@ -1435,9 +1745,9 @@ export const SpatialConstellation3D = forwardRef<
       wakeMotion,
       rebuildGraphMeshes,
       updateVisualStates,
+      triggerLensTransition,
     };
 
-    // Build initial scene geometry & compile shaders once
     rebuildGraphMeshes();
     updateVisualStates();
     if (!isSoftwareGl) {
@@ -1445,7 +1755,6 @@ export const SpatialConstellation3D = forwardRef<
     }
     requestRender();
 
-    // Controls events
     const onControlStart = () => {
       if (threeStateRef.current) {
         threeStateRef.current.camGoalPos = null;
@@ -1458,7 +1767,6 @@ export const SpatialConstellation3D = forwardRef<
     controls.addEventListener('start', onControlStart);
     controls.addEventListener('change', onControlChange);
 
-    // Raycasting for node hover & click selection
     const raycaster = new THREE.Raycaster();
     raycaster.layers.set(1);
     const pointerNdc = new THREE.Vector2();
@@ -1496,7 +1804,7 @@ export const SpatialConstellation3D = forwardRef<
 
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      if (pointerDownPos) return; // orbiting
+      if (pointerDownPos) return;
       const now = performance.now();
       if (now - lastHoverCheck < 50) return;
       lastHoverCheck = now;
@@ -1530,13 +1838,16 @@ export const SpatialConstellation3D = forwardRef<
         if (rec && threeStateRef.current) {
           threeStateRef.current.camGoalTarget = rec.vec.clone();
           const dir = camera.position.clone().sub(controls.target).normalize();
-          threeStateRef.current.camGoalPos = rec.vec.clone().addScaledVector(dir, 16);
+          threeStateRef.current.camGoalPos = rec.vec.clone().addScaledVector(dir, 18);
           wakeMotion(1400);
         }
       } else if (threeStateRef.current) {
+        const activeLens = propsRef.current.lens;
         threeStateRef.current.camGoalTarget = DEFAULT_TARGET.clone();
         threeStateRef.current.camGoalPos = (
-          propsRef.current.compactPreview ? COMPACT_CAMERA_POS : DEFAULT_CAMERA_POS
+          propsRef.current.compactPreview
+            ? CAMERA_BY_LENS[activeLens].compact
+            : CAMERA_BY_LENS[activeLens].full
         ).clone();
         wakeMotion(1400);
       }
@@ -1571,8 +1882,7 @@ export const SpatialConstellation3D = forwardRef<
       lastCameraSig = '';
       requestRender();
     };
-    const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     ro?.observe(container);
 
     const onVisibility = () => {
@@ -1596,14 +1906,18 @@ export const SpatialConstellation3D = forwardRef<
       canvasEl.removeEventListener('webglcontextlost', onContextLost);
       canvasEl.removeEventListener('webglcontextrestored', onContextRestored);
 
+      if (labelLayerRef.current) {
+        labelLayerRef.current.innerHTML = '';
+      }
+      clusterDomLabels = [];
+      evidenceDomLabels = [];
+
       disposeDynamicChildren();
       starGeom.dispose();
       starMat.dispose();
       glowTex.dispose();
-      refRingGeoms.forEach((g) => g.dispose());
-      refRingMats.forEach((m) => m.dispose());
-      strataGeometries.forEach((geometry) => geometry.dispose());
-      strataMaterials.forEach((material) => material.dispose());
+      staticGeoms.forEach((g) => g.dispose());
+      staticMats.forEach((m) => m.dispose());
       reticleGeom.dispose();
       reticleMat.dispose();
       sphereGeom.dispose();
@@ -1637,20 +1951,27 @@ export const SpatialConstellation3D = forwardRef<
     hypothesisDecisions,
   ]);
 
-  // Update active highlights, edge ribbons, and reticle in-place without rebuilding InstancedMeshes
+  // Smooth damped morph when switching between Domains ↔ Evidence ↔ Execution lenses
+  useEffect(() => {
+    const st = threeStateRef.current;
+    if (!st) return;
+    st.triggerLensTransition(lens);
+  }, [lens]);
+
+  // Update active highlights, spotlight arcs, and reticle in-place
   useEffect(() => {
     const st = threeStateRef.current;
     if (!st) return;
     st.updateVisualStates();
-    st.wakeMotion(hoveredNodeId || selectedNodeId || focusedDomain || hoveredBasis ? 1200 : 0);
-  }, [selectedNodeId, hoveredNodeId, focusedDomain, hoveredBasis, explorationMode]);
+    st.wakeMotion(hoveredNodeId || selectedNodeId || focusedDomain || hoveredBasis || lens === 'execution' ? 1600 : 0);
+  }, [selectedNodeId, hoveredNodeId, focusedDomain, hoveredBasis, explorationMode, lens]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#020305] select-none">
+    <div className="relative h-full w-full overflow-hidden bg-[#05070b] select-none">
       {/* Isolated WebGL mount container */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full will-change-transform" />
 
-      {/* Projected 3D Cluster Anchors & Focus Targeting Reticle */}
+      {/* Projected DOM labels & focus reticle */}
       <div
         ref={labelLayerRef}
         className="pointer-events-none absolute inset-0 overflow-hidden z-10 will-change-transform"
@@ -1659,16 +1980,16 @@ export const SpatialConstellation3D = forwardRef<
         ref={reticleRef}
         aria-hidden="true"
         style={{ display: 'none', willChange: 'transform' }}
-        className="pointer-events-none absolute left-0 top-0 z-10 h-14 w-14 rounded-full border border-[#d4ff3a]/80 shadow-[0_0_24px_rgba(212,255,58,0.28)] will-change-transform"
+        className="pointer-events-none absolute left-0 top-0 z-10 h-12 w-12 rounded-full border border-[#d4ff3a]/85 shadow-[0_0_20px_rgba(212,255,58,0.22)] will-change-transform"
       >
-        <span className="absolute inset-x-1/2 -top-1.5 h-2.5 w-[1px] bg-[#d4ff3a]" />
-        <span className="absolute inset-x-1/2 -bottom-1.5 h-2.5 w-[1px] bg-[#d4ff3a]" />
-        <span className="absolute inset-y-1/2 -left-1.5 h-[1px] w-2.5 bg-[#d4ff3a]" />
-        <span className="absolute inset-y-1/2 -right-1.5 h-[1px] w-2.5 bg-[#d4ff3a]" />
+        <span className="absolute inset-x-1/2 -top-1.5 h-2 w-[1px] bg-[#d4ff3a]" />
+        <span className="absolute inset-x-1/2 -bottom-1.5 h-2 w-[1px] bg-[#d4ff3a]" />
+        <span className="absolute inset-y-1/2 -left-1.5 h-[1px] w-2 bg-[#d4ff3a]" />
+        <span className="absolute inset-y-1/2 -right-1.5 h-[1px] w-2 bg-[#d4ff3a]" />
       </div>
 
       {contextLost && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#030407]/95 p-6 text-center">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#05070b]/95 p-6 text-center">
           <p className="font-mono text-xs text-[#d4ff3a]">
             Restoring 3D spatial context…
           </p>

@@ -110,11 +110,11 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Search intellectual archive"
-      className="fixed inset-0 z-[90] flex items-start justify-center bg-black/82 pt-[8vh] px-3 sm:px-4"
+      className="fixed inset-0 z-[90] flex items-end sm:items-start justify-center bg-black/82 sm:pt-[8vh] p-0 sm:px-4 will-change-transform"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border border-white/[0.12] bg-[#0c0d10] shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl max-h-[86dvh] sm:max-h-[82vh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-white/[0.12] border-b-0 sm:border-b bg-[#0c0d10] shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0 will-change-transform"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Row */}
@@ -163,7 +163,7 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="max-h-[54vh] overflow-y-auto divide-y divide-white/[0.05]">
+        <div className="flex-1 min-h-0 sm:max-h-[54vh] overflow-y-auto divide-y divide-white/[0.05]">
           {results.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <p className="font-display text-base font-semibold tracking-tight text-[#f5f5f3]">No matching archival entries</p>
@@ -235,7 +235,7 @@ export const CommandSearch: React.FC<CommandSearchProps> = ({
         </div>
 
         {/* Footer Hint */}
-        <div className="flex items-center justify-between border-t border-white/[0.06] bg-white/[0.02] px-4 sm:px-5 py-2.5 text-[11px] text-[#7f8794]">
+        <div className="hidden sm:flex items-center justify-between border-t border-white/[0.06] bg-white/[0.02] px-4 sm:px-5 py-2.5 text-[11px] text-[#7f8794]">
           <span>↑↓ Navigate · Enter to focus in graph · Esc to close</span>
           <span className="font-mono tabular-nums">v{dataset.raw.version} immutable IDs</span>
         </div>

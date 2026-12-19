@@ -1694,7 +1694,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           {/* Bottom-Left Telemetry Hover Card & Connection Layer Toggles */}
           <div className="pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 flex flex-col gap-2 max-w-[calc(100%-178px)] sm:max-w-[340px]">
             {hoveredNode && (
-              <div className="pointer-events-auto rounded-2xl border border-[#d4ff3a]/35 bg-[#0a0b0f]/95 px-4 py-3 shadow-2xl">
+              <div className="pointer-events-auto rounded-2xl border border-[#d4ff3a]/35 bg-[#0a0b0f]/95 px-4 py-3 shadow-2xl will-change-transform">
                 <div className="flex items-center gap-2 text-[10px] font-mono text-[#9ba3b0]">
                   <span
                     className="h-2 w-2 rounded-full"
@@ -1794,23 +1794,23 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </div>
 
           {/* Bottom-Right Observatory Navigation Controls */}
-          <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 rounded-full border border-white/[0.12] bg-[#0a0b0f]/94 p-1">
+          <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 rounded-full border border-white/[0.12] bg-[#0a0b0f]/94 p-1 will-change-transform">
             <button
               type="button"
               onClick={() => zoomBy(1.26)}
               aria-label="Zoom in"
-              className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
+              className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
-            <span className="px-1.5 sm:px-2 font-mono text-[11px] text-[#d4ff3a] tabular-nums min-w-[42px] text-center">
+            <span className="px-1.5 sm:px-2 font-mono text-[11px] text-[#d4ff3a] tabular-nums min-w-[40px] text-center">
               {zoomPercent}%
             </span>
             <button
               type="button"
               onClick={() => zoomBy(0.79)}
               aria-label="Zoom out"
-              className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
+              className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -1832,7 +1832,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               }}
               aria-label="Reset universe view"
               title="Fit all constellations (0)"
-              className="inline-flex h-9 sm:h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] text-[#9ba3b0] hover:text-[#d4ff3a] hover:bg-white/[0.06] transition-colors"
+              className="inline-flex h-10 w-10 sm:h-8 sm:w-auto items-center justify-center gap-1.5 rounded-full sm:px-2.5 text-[11px] text-[#9ba3b0] hover:text-[#d4ff3a] hover:bg-white/[0.06] transition-colors"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Fit</span>
@@ -1842,7 +1842,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 type="button"
                 onClick={() => handleFocusDomain(null)}
                 aria-label="Clear domain focus"
-                className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#d4ff3a] hover:bg-white/[0.06]"
+                className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#d4ff3a] hover:bg-white/[0.06]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -1863,9 +1863,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
         </div>
       </div>
 
-      {/* Right-hand Archival Dossier Panel */}
+      {/* Right-hand Archival Dossier Panel (Bottom Sheet on Mobile) */}
       {selectedNodeId && (
-        <div className="absolute inset-y-0 right-0 z-30 w-full max-w-[400px] lg:static lg:h-full lg:w-[400px] lg:shrink-0 will-change-transform">
+        <div className="fixed inset-x-0 bottom-0 z-40 h-[78dvh] overflow-hidden rounded-t-3xl border-t border-white/[0.14] bg-[#0a0b0f] shadow-[0_-24px_60px_rgba(0,0,0,0.8)] lg:static lg:h-full lg:w-[400px] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:shadow-none will-change-transform">
+          <div aria-hidden="true" className="lg:hidden flex justify-center pt-2.5 pb-1 bg-[#0a0b0f]">
+            <span className="h-1 w-10 rounded-full bg-white/20" />
+          </div>
           <NodeDossier
             nodeId={selectedNodeId}
             dataset={dataset}

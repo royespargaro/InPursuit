@@ -29,7 +29,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   const stickyClasses =
     activeView === 'graph'
       ? 'relative z-20 shrink-0'
-      : 'sticky top-[64px] max-md:top-[calc(56px+env(safe-area-inset-top))] z-20 shrink-0 will-change-transform';
+      : 'relative md:sticky md:top-[64px] z-20 shrink-0';
 
   return (
     <header
@@ -68,7 +68,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[9px] h-[2px] bg-[#d4ff3a]"
+                    className="hidden md:block absolute inset-x-0 -bottom-[9px] h-[2px] bg-[#d4ff3a]"
                   />
                 )}
               </button>
@@ -81,7 +81,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             <button
               type="button"
               onClick={onOpenCustomize}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
+              className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 sm:px-3 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-[#9ba3b0]" />
               <span className="hidden sm:inline">Customize</span>
@@ -90,7 +90,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
+            className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
           >
             <Search className="h-3.5 w-3.5 text-[#d4ff3a]" />
             <span>Search</span>

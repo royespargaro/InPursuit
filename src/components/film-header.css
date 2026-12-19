@@ -15,9 +15,9 @@
 .fh-live-pill i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--fh-lime);box-shadow:0 0 10px var(--fh-lime);animation:fh-pulse 2.4s ease-in-out infinite;will-change:transform}
 @keyframes fh-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.84)}}
 .fh-meta-count{color:#9ba3b0;font-variant-numeric:tabular-nums}
-.fh-hover-readout{display:inline-flex;align-items:center;gap:6px;max-width:260px;padding:3px 10px;border-radius:999px;border:1px solid rgba(212,255,58,.36);background:rgba(12,13,16,.84);color:var(--fh-lime);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fh-hover-readout{display:inline-flex;align-items:center;gap:6px;max-width:260px;padding:3px 10px;border-radius:999px;border:1px solid rgba(212,255,58,.36);background:rgba(12,13,16,.84);color:var(--fh-lime);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;will-change:transform}
 
-.fh-mind-link{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(12,13,16,.72);color:#f5f5f3;font:500 11px/1 'JetBrains Mono',ui-monospace,monospace;cursor:pointer;white-space:nowrap;transition:border-color .18s,color .18s,background .18s}
+.fh-mind-link{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(12,13,16,.72);color:#f5f5f3;font:500 11px/1 'JetBrains Mono',ui-monospace,monospace;cursor:pointer;white-space:nowrap;transition:border-color .18s,color .18s,background .18s;will-change:transform}
 .fh-mind-link:hover{border-color:rgba(212,255,58,.6);color:var(--fh-lime);background:rgba(212,255,58,.08)}
 .fh-mind-link:focus-visible{outline:2px solid var(--fh-lime);outline-offset:2px}
 .fh-scene{min-width:0;overflow-wrap:anywhere;color:#9ba3b0}
@@ -49,7 +49,7 @@
 .fh-goal-link:hover{opacity:.82;text-decoration:underline}
 .fh-goal-link:focus-visible,.fh-horizon-cell:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:6px}
 .fh-horizon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 22px;align-items:start}
-.fh-horizon-cell{display:grid;gap:5px;text-align:left;border:0;padding:2px 0;background:transparent;color:inherit;cursor:pointer;transition:opacity .15s}
+.fh-horizon-cell{display:grid;gap:5px;text-align:left;border:0;padding:2px 0;background:transparent;color:inherit;cursor:pointer;transition:opacity .15s;will-change:transform}
 .fh-horizon-cell:hover{opacity:.85}
 .fh-horizon-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .fh-horizon-title{font-size:12.5px;font-weight:500;color:#f1f2ee;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -58,7 +58,7 @@
 .fh-horizon-count{display:none;font:10px/1 'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;color:#8c93a0}
 .fh-goal-pct{font:600 12px/1 'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;color:#f5f5f3}
 .fh-goal-track{height:2px;width:100%;border-radius:999px;background:rgba(255,255,255,.13);overflow:hidden}
-.fh-goal-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ff6a00,var(--fh-lime));transition:width .25s ease}
+.fh-goal-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ff6a00,var(--fh-lime));transition:width .25s ease;will-change:transform}
 .fh-horizon-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font:10px/1 'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;color:#8c93a0}
 .fh-horizon-empty{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font:11px/1.3 'JetBrains Mono',monospace;color:#9ea4b0;min-height:28px}
 
@@ -74,22 +74,22 @@
 }
 
 @container (max-width:519px){
-  .fh-root{border-radius:22px;min-height:auto}
-  .fh-scrim{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,.78) 44%,rgba(0,0,0,.92) 100%)}
-  .fh-hud{padding:14px 18px 6px}
+  .fh-root{border-radius:20px;min-height:auto}
+  .fh-scrim{background:linear-gradient(180deg,rgba(0,0,0,.48) 0%,rgba(0,0,0,.8) 44%,rgba(0,0,0,.94) 100%)}
+  .fh-hud{padding:12px 15px 4px;gap:6px 10px}
   .fh-meta-count,.fh-scene,.fh-hover-readout{display:none}
-  .fh-mind-link{min-height:34px;padding:4px 11px;font-size:10.5px}
-  .fh-lower{padding:36px 18px 16px}
+  .fh-mind-link{min-height:38px;padding:6px 13px;font-size:11px}
+  .fh-lower{padding:24px 15px 15px}
   .fh-copy{max-width:100%}
-  .fh-title{font-size:clamp(28px,8.2cqw,38px);line-height:1.05}
-  .fh-text{margin:10px 0 16px;font-size:14px}
-  .fh-btns{gap:8px 10px}
-  .fh-btn{min-height:42px;padding:0 16px;font-size:13px}
-  .fh-horizon-bar{padding:12px 18px 16px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14) 12%,rgba(255,106,0,.3) 88%,transparent) top/100% 1px no-repeat,linear-gradient(180deg,rgba(0,0,0,.84),rgba(0,0,0,.92))}
+  .fh-title{font-size:clamp(30px,8.8cqw,40px);line-height:1.03}
+  .fh-text{margin:9px 0 15px;font-size:13.5px;line-height:1.5}
+  .fh-btns{gap:8px;width:100%}
+  .fh-btn{min-height:44px;padding:0 16px;font-size:13px;flex:1 1 auto;justify-content:center}
+  .fh-horizon-bar{padding:11px 15px 14px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14) 12%,rgba(255,106,0,.3) 88%,transparent) top/100% 1px no-repeat,linear-gradient(180deg,rgba(0,0,0,.86),rgba(0,0,0,.94))}
   .fh-horizon-rail{margin-bottom:4px}
-  .fh-goal-link{padding:8px 0;margin:-8px 0}
+  .fh-goal-link{padding:10px 0;margin:-10px 0}
   .fh-horizon-grid{grid-template-columns:1fr;gap:0}
-  .fh-horizon-cell{min-height:40px;padding:7px 0;gap:5px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08) 10%,rgba(255,255,255,.08) 90%,transparent) bottom/100% 1px no-repeat}
+  .fh-horizon-cell{min-height:44px;padding:8px 0;gap:5px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08) 10%,rgba(255,255,255,.08) 90%,transparent) bottom/100% 1px no-repeat}
   .fh-horizon-cell:last-child{background:none}
   .fh-horizon-count{display:inline}
   .fh-horizon-meta{display:none}
