@@ -47,6 +47,7 @@ const ConflictModal = lazy(() => import('./components/ConflictModal').then(m => 
 const SettingsModal = lazy(() => import('./components/SettingsModal').then(m => ({ default: m.SettingsModal })));
 const SignInPage = lazy(() => import('./components/SignInPage').then(m => ({ default: m.SignInPage })));
 const PlanImportModal = lazy(() => import('./components/PlanImportModal').then(m => ({ default: m.PlanImportModal })));
+const EnergyFibresBackdrop = lazy(() => import('./components/EnergyFibresBackdrop').then(m => ({ default: m.EnergyFibresBackdrop })));
 
 type View = 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
 type DeleteTarget =
@@ -736,8 +737,24 @@ export default function App() {
     );
   }
 
+  const ambientFormation = view === 'today'
+    ? 'vision'
+    : view === 'goals' || view === 'projects' || view === 'habits'
+      ? 'execution'
+      : 'mind';
+
   return (
     <div className="app-shell">
+      <Suspense fallback={null}>
+        <EnergyFibresBackdrop
+          variant="ambient"
+          theme="dark"
+          exposure={view === 'today' ? 'standard' : 'soft'}
+          formation={ambientFormation}
+          subtlety={view === 'today' ? 'default' : 'quiet'}
+          paused={view === 'mind'}
+        />
+      </Suspense>
       <aside className="sidebar">
         <a className="brand" href="#" aria-label={l('InPursuit home', 'Beranda InPursuit')} onClick={e => { e.preventDefault(); setView('today'); }}>
           <img className="brand-mark" src="/inpursuit-mark.svg" alt="" />

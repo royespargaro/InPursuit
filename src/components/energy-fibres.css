@@ -5,6 +5,23 @@
   pointer-events: none;
   overflow: hidden;
   user-select: none;
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* App-wide ambient mode: fixed behind sidebar & glass panels, whisper-subtle */
+.ip-energy-fibres--ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.3;
+}
+
+.ip-energy-fibres--ambient.is-quiet {
+  opacity: 0.2;
+}
+
+.ip-energy-fibres--ambient.is-paused {
+  opacity: 0;
 }
 
 .ip-energy-fibres-canvas {
@@ -17,6 +34,10 @@
 
 .ip-energy-fibres--light .ip-energy-fibres-canvas {
   opacity: 0.68;
+}
+
+.ip-energy-fibres--ambient .ip-energy-fibres-canvas {
+  opacity: 1;
 }
 
 /* Soft radial fallback if WebGL2 is unavailable or context is lost */
@@ -32,4 +53,14 @@
   background:
     radial-gradient(62% 46% at 92% 48%, rgba(164, 198, 22, 0.12), rgba(255, 106, 0, 0.08) 44%, transparent 74%),
     radial-gradient(48% 42% at 14% 72%, rgba(35, 77, 204, 0.1), transparent 70%);
+}
+
+@media (max-width: 820px) {
+  .ip-energy-fibres--ambient {
+    opacity: 0.22;
+  }
+
+  .ip-energy-fibres--ambient.is-quiet {
+    opacity: 0.15;
+  }
 }

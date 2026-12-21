@@ -18,12 +18,15 @@
 export type FibreTheme = 'dark' | 'light';
 export type FibreExposure = 'standard' | 'soft' | 'vivid';
 export type FibreFormation = 'vision' | 'execution' | 'mind';
+export type FibreVariant = 'hero' | 'ambient';
 
 export interface EnergyFibresConfig {
   theme: FibreTheme;
   exposure: FibreExposure;
   formation: FibreFormation;
   reducedMotion: boolean;
+  variant?: FibreVariant;
+  paused?: boolean;
 }
 
 export interface EnergyFibresHandle {
@@ -594,10 +597,11 @@ export function mountEnergyFibres(
   const useHalfFloat = Boolean(floatExt && linearExt);
 
   const isNarrow = () => window.innerWidth <= 820;
-  const strandCount = isNarrow() ? 140 : 250;
-  const segCount = isNarrow() ? 44 : 72;
-  const particleCount = isNarrow() ? 120 : 230;
-  const bokehCount = isNarrow() ? 12 : 22;
+  const isAmbient = initialConfig.variant === 'ambient';
+  const strandCount = isAmbient ? (isNarrow() ? 64 : 112) : isNarrow() ? 140 : 250;
+  const segCount = isAmbient ? (isNarrow() ? 32 : 42) : isNarrow() ? 44 : 72;
+  const particleCount = isAmbient ? (isNarrow() ? 36 : 70) : isNarrow() ? 120 : 230;
+  const bokehCount = isAmbient ? (isNarrow() ? 5 : 8) : isNarrow() ? 12 : 22;
   const totalSprites = particleCount + bokehCount;
 
   // Build instanced strand ribbon geometry
@@ -780,7 +784,8 @@ export function mountEnergyFibres(
     const rect = canvas.getBoundingClientRect();
     const cssW = Math.max(1, rect.width || window.innerWidth);
     const cssH = Math.max(1, rect.height || window.innerHeight);
-    dpr = Math.min(window.devicePixelRatio || 1, cssW <= 820 ? 1.25 : 1.6);
+    const maxDpr = isAmbient ? 1.25 : cssW <= 820 ? 1.25 : 1.6;
+    dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const nextW = Math.max(1, Math.round(cssW * dpr));
     const nextH = Math.max(1, Math.round(cssH * dpr));
     if (nextW === width && nextH === height && sharpRt) return;
@@ -835,12 +840,12 @@ export function mountEnergyFibres(
       weights[2] /= wSum;
     }
 
-    const expTarget = EXPOSURE_SCALE[config.exposure];
+    const expTarget = EXPOSURE_SCALE[config.exposure] * (isAmbient ? 0.62 : 1.0);
     exposureVal += (expTarget - exposureVal) * follow;
 
     const portrait = width < height ? 1.0 : 0.0;
     const isDark = config.theme === 'dark' ? 1.0 : 0.0;
-    const timeSec = config.reducedMotion ? 1.2 : elapsed;
+    const timeSec = config.reducedMotion ? 1.2 : elapsed * (isAmbient ? 0.62 : 1.0);
 
     // 1. Render sharp additive strands + particle wall + bokeh into sharpRt
     gl.bindFramebuffer(gl.FRAMEBUFFER, sharpRt.fbo);
@@ -853,13 +858,13 @@ export function mountEnergyFibres(
     gl.useProgram(strandProg);
     gl.uniform2f(uStrand.resolution, width, height);
     gl.uniform1f(uStrand.time, timeSec);
-    gl.uniform1f(uStrand.intro, intro);
+    gl.uniform1f(uStrand.intro, isAmbient ? 1.0 : intro);
     gl.uniform1f(uStrand.portrait, portrait);
     gl.uniform2f(uStrand.pointer, pointerX, pointerY);
     gl.uniform3f(uStrand.weights, weights[0], weights[1], weights[2]);
-    gl.uniform1f(uStrand.widthScale, (portrait > 0.5 ? 2.1 : 2.35) * dpr);
+    gl.uniform1f(uStrand.widthScale, (isAmbient ? 1.75 : portrait > 0.5 ? 2.1 : 2.35) * dpr);
     gl.uniform1f(uStrand.focus, 5.8 + pointerY * 0.4);
-    gl.uniform1f(uStrand.dof, 1.35 * dpr);
+    gl.uniform1f(uStrand.dof, (isAmbient ? 1.15 : 1.35) * dpr);
     gl.uniform1f(uStrand.dark, isDark);
     gl.uniform3f(uStrand.highlight, colHighlight[0], colHighlight[1], colHighlight[2]);
     gl.uniform3f(uStrand.bodyA, colLime[0], colLime[1], colLime[2]);
@@ -917,48 +922,66 @@ export function mountEnergyFibres(
     gl.bindVertexArray(null);
   };
 
-  const loop = (now: number) => {
-    if (disposed) return;
-    renderFrame(now);
-    if (!config.reducedMotion) {
-      rafId = window.requestAnimationFrame(loop);
-    } else {
-      rafId = 0;
-    }
-  };
+  const shouldRunLoop = () =>
+    !disposed && !config.reducedMotion && !config.paused && !document.hidden;
 
-  const handleContextLost = (event: Event) => {
-    event.preventDefault();
+  const stopLoop = () => {
     if (rafId) {
       window.cancelAnimationFrame(rafId);
       rafId = 0;
     }
+  };
+
+  const loop = (now: number) => {
+    if (!shouldRunLoop()) {
+      rafId = 0;
+      return;
+    }
+    renderFrame(now);
+    rafId = window.requestAnimationFrame(loop);
+  };
+
+  const startLoopIfAllowed = () => {
+    if (shouldRunLoop() && !rafId) {
+      lastMs = performance.now();
+      rafId = window.requestAnimationFrame(loop);
+    }
+  };
+
+  const handleVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else startLoopIfAllowed();
+  };
+
+  const handleContextLost = (event: Event) => {
+    event.preventDefault();
+    stopLoop();
     onContextLost?.();
   };
   canvas.addEventListener('webglcontextlost', handleContextLost, false);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 
   resize();
   startMs = performance.now();
   lastMs = startMs;
   if (config.reducedMotion) {
-    renderFrame(startMs);
-  } else {
+    if (!config.paused) renderFrame(startMs);
+  } else if (!config.paused && !document.hidden) {
     rafId = window.requestAnimationFrame(loop);
   }
 
   return {
     updateConfig(next) {
-      const prevReduced = config.reducedMotion;
       config = { ...config, ...next };
+      if (config.paused || document.hidden) {
+        stopLoop();
+        return;
+      }
       if (config.reducedMotion) {
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
+        stopLoop();
         renderFrame(performance.now());
-      } else if (prevReduced && !rafId && !disposed) {
-        lastMs = performance.now();
-        rafId = window.requestAnimationFrame(loop);
+      } else {
+        startLoopIfAllowed();
       }
     },
     setPointer(nx, ny) {
@@ -969,11 +992,9 @@ export function mountEnergyFibres(
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
+      stopLoop();
       canvas.removeEventListener('webglcontextlost', handleContextLost);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       disposeTarget(gl!, sharpRt);
       disposeTarget(gl!, blurQ1);
       disposeTarget(gl!, blurQ2);

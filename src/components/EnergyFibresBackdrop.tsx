@@ -5,6 +5,7 @@ import {
   type FibreExposure,
   type FibreFormation,
   type FibreTheme,
+  type FibreVariant,
 } from './energyFibresEngine';
 import './energy-fibres.css';
 
@@ -12,19 +13,26 @@ export interface EnergyFibresBackdropProps {
   theme?: FibreTheme;
   exposure?: FibreExposure;
   formation?: FibreFormation;
+  variant?: FibreVariant;
+  paused?: boolean;
+  subtlety?: 'default' | 'quiet';
   className?: string;
 }
 
 /**
- * Ambient WebGL2 Energy Fibres canvas layered seamlessly behind the existing
- * InPursuit hero. Morphs between fan/wall (vision), beam (execution), and
- * hourglass (mind), reacts subtly to pointer motion, and falls back to a calm
- * CSS radial aura if WebGL2 is unavailable.
+ * Ambient WebGL2 Energy Fibres canvas.
+ * - variant="hero": full interactive backdrop behind SignInPage.
+ * - variant="ambient": whisper-subtle unified signature across the InPursuit
+ *   app shell with lower GPU budget, gentle opacity, and pause support so 3D
+ *   views like Mind Architecture retain full GPU headroom.
  */
 export function EnergyFibresBackdrop({
   theme = 'dark',
   exposure = 'standard',
   formation = 'vision',
+  variant = 'hero',
+  paused = false,
+  subtlety = 'default',
   className = '',
 }: EnergyFibresBackdropProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -44,7 +52,7 @@ export function EnergyFibresBackdrop({
 
     const handle = mountEnergyFibres(
       canvas,
-      { theme, exposure, formation, reducedMotion },
+      { theme, exposure, formation, reducedMotion, variant, paused },
       () => setFallback(true),
     );
 
@@ -75,19 +83,21 @@ export function EnergyFibresBackdrop({
       handle.dispose();
       handleRef.current = null;
     };
-    // Mount once; live prop changes flow through updateConfig without recreating GL context
+    // Mount once per variant; live prop updates sync via updateConfig below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [variant]);
 
   useEffect(() => {
-    handleRef.current?.updateConfig({ theme, exposure, formation });
-  }, [theme, exposure, formation]);
+    handleRef.current?.updateConfig({ theme, exposure, formation, paused });
+  }, [theme, exposure, formation, paused]);
 
   return (
     <div
-      className={`ip-energy-fibres ip-energy-fibres--${theme} ${fallback ? 'is-fallback' : ''} ${className}`}
+      className={`ip-energy-fibres ip-energy-fibres--${theme} ip-energy-fibres--${variant} ${subtlety === 'quiet' ? 'is-quiet' : ''} ${paused ? 'is-paused' : ''} ${fallback ? 'is-fallback' : ''} ${className}`}
       data-fibres-state={fallback ? 'fallback' : 'webgl2'}
+      data-fibres-variant={variant}
       data-fibres-formation={formation}
+      data-fibres-paused={paused ? 'true' : 'false'}
       aria-hidden="true"
     >
       {fallback ? (

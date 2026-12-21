@@ -311,6 +311,8 @@ select:focus-visible {
 }
 
 .main-area {
+  position: relative;
+  z-index: 1;
   margin-left: 246px;
   min-height: 100vh;
 }
