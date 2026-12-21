@@ -1,0 +1,35 @@
+.ip-energy-fibres {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+
+.ip-energy-fibres-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.92;
+  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ip-energy-fibres--light .ip-energy-fibres-canvas {
+  opacity: 0.68;
+}
+
+/* Soft radial fallback if WebGL2 is unavailable or context is lost */
+.ip-energy-fibres-fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(64% 48% at 92% 48%, rgba(212, 255, 58, 0.14), rgba(255, 106, 0, 0.12) 44%, transparent 74%),
+    radial-gradient(50% 44% at 14% 72%, rgba(35, 77, 204, 0.14), transparent 70%);
+}
+
+.ip-energy-fibres--light .ip-energy-fibres-fallback {
+  background:
+    radial-gradient(62% 46% at 92% 48%, rgba(164, 198, 22, 0.12), rgba(255, 106, 0, 0.08) 44%, transparent 74%),
+    radial-gradient(48% 42% at 14% 72%, rgba(35, 77, 204, 0.1), transparent 70%);
+}

@@ -69,7 +69,7 @@
   outline-offset: 3px;
 }
 
-/* Interactive 3D scrub figure anchored to bottom center */
+/* Interactive 3D scrub figure anchored to bottom center above the WebGL2 fibres */
 .ip-hero-figure-slot {
   position: absolute;
   left: 50%;
@@ -77,8 +77,13 @@
   width: min(760px, 66vw);
   height: min(92dvh, 890px);
   transform: translate3d(-50%, 0, 0);
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
+  opacity: 0.9;
+}
+
+.ip-hero-shell[data-hero-theme='dark'] .ip-hero-figure-slot {
+  opacity: 0.84;
 }
 
 .ip-hero-figure {

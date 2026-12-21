@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { getReadableAuthError } from '../utils/authErrors';
 import { LanguageToggle } from './LanguageToggle';
 import { LegalModal } from './LegalModal';
+import { EnergyFibresBackdrop } from './EnergyFibresBackdrop';
 import { ScrubFigure, type ScrubFigureExposure } from './ScrubFigure';
 import './sign-in.css';
 
@@ -259,7 +260,14 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
       className="ip-hero-shell"
       data-hero-theme={heroTheme}
     >
-      {/* Background interactive 3D scrub figure */}
+      {/* Ambient WebGL2 Energy Fibres canvas responding to theme, exposure & active pillar */}
+      <EnergyFibresBackdrop
+        theme={heroTheme}
+        exposure={exposure}
+        formation={activePillar}
+      />
+
+      {/* Interactive 3D scrub figure with authentic InPursuit crown signature */}
       <div className="ip-hero-figure-slot" aria-hidden="true">
         <ScrubFigure
           variant={heroTheme}
