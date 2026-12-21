@@ -381,7 +381,9 @@ export function prepareFirestoreMindPayload(
     updatedAt: (sanitized.updatedAt || new Date().toISOString()).slice(0, 40),
   });
   const encoded = JSON.stringify(payload);
-  if (encoded.length > MAX_FIRESTORE_MIND_BYTES) {
+  const byteLength =
+    typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(encoded).length : encoded.length;
+  if (byteLength > MAX_FIRESTORE_MIND_BYTES) {
     throw new Error(
       `Mind Architecture workspace exceeds ${Math.round(MAX_FIRESTORE_MIND_BYTES / 1024)}KB cloud sync limit. Export a JSON backup or trim older entries.`
     );

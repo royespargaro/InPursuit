@@ -1,4 +1,4 @@
-import { createId } from '../services/appStore';
+import { createId, WORKSPACE_LIMITS } from '../services/appStore';
 import type {
   AppData,
   Extraction,
@@ -18,9 +18,20 @@ import { MAX_ACTIVE_PROJECTS } from './projectLimits';
 const WEEKDAY_SET = new Set<WeekdayKey>(['mon', 'tue', 'wed', 'thu', 'fri']);
 const WEEKEND_SET = new Set<WeekdayKey>(['sat', 'sun']);
 const LAST_IMPORT_KEY_PREFIX = 'inpursuit.last_import.v1.';
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function normKey(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function clampText(value: string | undefined, maxLen: number): string {
+  const trimmed = value?.trim() ?? '';
+  return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+}
+
+function sanitizeIsoDate(value: string | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  return ISO_DATE_RE.test(trimmed) ? trimmed : '';
 }
 
 export function inferLegacyHabitFrequency(habit: Pick<ExtractionHabit, 'cadence' | 'days'>): Habit['frequency'] {
@@ -68,10 +79,11 @@ export function applyImportedPlanToWorkspace(
   }
 
   const resolveOrCreateLifeAreaId = (rawName?: string): string | null => {
-    const trimmed = rawName?.trim() ?? '';
+    const trimmed = clampText(rawName, 160);
     if (!trimmed) return null;
     const existing = lifeAreaByName.get(normKey(trimmed));
     if (existing) return existing.id;
+    if (nextLifeAreas.length >= WORKSPACE_LIMITS.lifeAreas) return null;
     const created: LifeArea = {
       id: createId(),
       name: trimmed,
@@ -118,14 +130,16 @@ export function applyImportedPlanToWorkspace(
     const goal: Goal = {
       id: createId(),
       lifeAreaId: resolveOrCreateLifeAreaId(item.life_area),
-      title: item.title.trim(),
-      outcome: item.description?.trim() ?? '',
+      title: clampText(item.title, 240),
+      outcome: clampText(item.description, 2000),
       targetDate: '',
       status: 'active',
       createdAt: nowIso,
-      ...(typeof item.pillar_weight_pct === 'number' ? { pillarWeightPct: item.pillar_weight_pct } : {}),
+      ...(typeof item.pillar_weight_pct === 'number' && Number.isFinite(item.pillar_weight_pct)
+        ? { pillarWeightPct: Math.max(0, Math.min(100, Math.round(item.pillar_weight_pct))) }
+        : {}),
       importId,
-      sourceQuote: item.source_quote,
+      sourceQuote: clampText(item.source_quote, 500),
     };
     nextGoals.push(goal);
     goalByTitle.set(key, goal);
@@ -151,26 +165,31 @@ export function applyImportedPlanToWorkspace(
       continue;
     }
 
-    const activeEligible = isPhaseCurrent(item.start, item.end, today) && activeProjectCount < MAX_ACTIVE_PROJECTS;
+    const cleanStart = sanitizeIsoDate(item.start);
+    const cleanEnd = sanitizeIsoDate(item.end);
+    const cleanTheme = clampText(item.theme, 240);
+    const cleanExit = clampText(item.exit_condition, 500);
+    const activeEligible = isPhaseCurrent(cleanStart, cleanEnd, today) && activeProjectCount < MAX_ACTIVE_PROJECTS;
     const status: Project['status'] = activeEligible ? 'active' : 'planned';
     if (status === 'active') activeProjectCount += 1;
 
     const project: Project = {
       id: createId(),
       goalId: resolveGoalId(),
-      title: item.title.trim(),
-      description: [item.theme?.trim(), item.exit_condition?.trim() ? `Exit: ${item.exit_condition.trim()}` : '']
-        .filter(Boolean)
-        .join(' · '),
-      dueDate: item.end || '',
+      title: clampText(item.title, 240),
+      description: clampText(
+        [cleanTheme, cleanExit ? `Exit: ${cleanExit}` : ''].filter(Boolean).join(' · '),
+        2000,
+      ),
+      dueDate: cleanEnd,
       status,
       createdAt: nowIso,
-      ...(item.start ? { startDate: item.start } : {}),
-      ...(item.theme?.trim() ? { theme: item.theme.trim() } : {}),
-      ...(item.exit_condition?.trim() ? { exitCondition: item.exit_condition.trim() } : {}),
+      ...(cleanStart ? { startDate: cleanStart } : {}),
+      ...(cleanTheme ? { theme: cleanTheme } : {}),
+      ...(cleanExit ? { exitCondition: cleanExit } : {}),
       isPhase: true,
       importId,
-      sourceQuote: item.source_quote,
+      sourceQuote: clampText(item.source_quote, 500),
     };
     nextProjects.push(project);
     projectByTitle.set(key, project);
@@ -198,20 +217,28 @@ export function applyImportedPlanToWorkspace(
     }
 
     const goalId = item.goal_ref ? resolveGoalId(item.goal_ref) : null;
+    const blockStart = clampText(item.time_block?.start, 10);
+    const blockEnd = clampText(item.time_block?.end, 10);
+    const validTargetCount =
+      item.cadence === 'weekly_count' && typeof item.target_count === 'number' && Number.isFinite(item.target_count) && item.target_count > 0
+        ? Math.max(1, Math.min(21, Math.round(item.target_count)))
+        : undefined;
+    const validDays =
+      item.cadence === 'specific_days' && item.days?.length ? [...new Set(item.days)] : undefined;
     const habit: Habit = {
       id: createId(),
-      name: item.title.trim(),
+      name: clampText(item.title, 160),
       frequency: inferLegacyHabitFrequency(item),
       active: true,
       createdAt: nowIso,
       cadence: item.cadence,
-      ...(typeof item.target_count === 'number' ? { targetCount: item.target_count } : {}),
-      ...(item.days?.length ? { days: [...new Set(item.days)] } : {}),
-      ...(item.time_block ? { timeBlock: { start: item.time_block.start, end: item.time_block.end } } : {}),
-      ...(item.minimum_version?.trim() ? { minimumVersion: item.minimum_version.trim() } : {}),
+      ...(validTargetCount !== undefined ? { targetCount: validTargetCount } : {}),
+      ...(validDays ? { days: validDays } : {}),
+      ...(blockStart && blockEnd ? { timeBlock: { start: blockStart, end: blockEnd } } : {}),
+      ...(clampText(item.minimum_version, 300) ? { minimumVersion: clampText(item.minimum_version, 300) } : {}),
       ...(goalId ? { goalId } : {}),
       importId,
-      sourceQuote: item.source_quote,
+      sourceQuote: clampText(item.source_quote, 500),
     };
     nextHabits.push(habit);
     existingHabitNames.add(key);
@@ -219,10 +246,10 @@ export function applyImportedPlanToWorkspace(
   }
 
   for (const item of draft.tasks) {
-    const title = item.title.trim();
+    const title = clampText(item.title, 240);
     if (!title) continue;
     const projectId = resolveProjectId(item.phase_ref);
-    const dueDate = item.due?.trim() ?? '';
+    const dueDate = sanitizeIsoDate(item.due);
     const dedupeKey = `${normKey(title)}::${dueDate}::${projectId ?? ''}`;
     const looseKey = `${normKey(title)}::${dueDate}::`;
     if (existingTaskKeys.has(dedupeKey) || (!projectId && existingTaskKeys.has(looseKey))) {
@@ -230,6 +257,10 @@ export function applyImportedPlanToWorkspace(
       continue;
     }
 
+    const validQty =
+      typeof item.target_quantity === 'number' && Number.isFinite(item.target_quantity) && item.target_quantity > 0
+        ? Math.max(1, Math.min(1_000_000, Math.round(item.target_quantity)))
+        : undefined;
     const task: Task = {
       id: createId(),
       projectId,
@@ -239,9 +270,9 @@ export function applyImportedPlanToWorkspace(
       status: 'todo',
       createdAt: nowIso,
       completedAt: null,
-      ...(typeof item.target_quantity === 'number' ? { targetQuantity: item.target_quantity } : {}),
+      ...(validQty !== undefined ? { targetQuantity: validQty } : {}),
       importId,
-      sourceQuote: item.source_quote,
+      sourceQuote: clampText(item.source_quote, 500),
     };
     nextTasks.push(task);
     existingTaskKeys.add(dedupeKey);
@@ -267,10 +298,10 @@ export function applyImportedPlanToWorkspace(
 
     const criterion: SuccessCriterion = {
       id: createId(),
-      text,
+      text: clampText(text, 500),
       done: false,
       importId,
-      sourceQuote: item.source_quote,
+      sourceQuote: clampText(item.source_quote, 500),
     };
     targetGoal.successCriteria = [...existing, criterion];
     successCriteriaAdded += 1;
@@ -290,9 +321,9 @@ export function applyImportedPlanToWorkspace(
 
     const principle: PlanPrinciple = {
       id: createId(),
-      text,
+      text: clampText(text, 500),
       importId,
-      sourceQuote: item.source_quote,
+      sourceQuote: clampText(item.source_quote, 500),
     };
     targetGoal.principles = [...existing, principle];
     principlesAdded += 1;

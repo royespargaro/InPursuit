@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useLanguage } from '../context/LanguageContext';
-import type { AppData, DailyReview, Goal, Habit, Priority, Project, Status, Task } from '../types';
-import { createId } from '../services/appStore';
+import type { AppData, DailyReview, Goal, Habit, Priority, Project, Status, Task, WeekdayKey } from '../types';
+import { createId, WORKSPACE_LIMITS } from '../services/appStore';
 import { canActivateProject, MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
 import { Check } from './Icon';
 import { Button, Field, Modal } from './ui';
@@ -22,6 +22,16 @@ interface EditorModalProps {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const WEEKDAYS: WeekdayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const WEEKDAY_LABELS_ID: Record<WeekdayKey, string> = {
+  mon: 'Sen',
+  tue: 'Sel',
+  wed: 'Rab',
+  thu: 'Kam',
+  fri: 'Jum',
+  sat: 'Sab',
+  sun: 'Min',
+};
 
 export function EditorModal({
   kind,
@@ -69,13 +79,21 @@ export function EditorModal({
   const [goalId, setGoalId] = useState(existingProject?.goalId ?? '');
   const [lifeAreaId, setLifeAreaId] = useState(existingGoal?.lifeAreaId ?? '');
   const [newAreaName, setNewAreaName] = useState('');
+  const [newAreaError, setNewAreaError] = useState('');
   const [addingArea, setAddingArea] = useState(false);
   const [status, setStatus] = useState(existingTask?.status ?? 'todo');
   const [goalStatus, setGoalStatus] = useState<Status>(existingGoal?.status ?? 'active');
   const [projectStatus, setProjectStatus] = useState<Project['status']>(existingProject?.status ?? 'active');
   const [formError, setFormError] = useState('');
   const [frequency, setFrequency] = useState<Habit['frequency']>(existingHabit?.frequency ?? 'daily');
-  const [habitCadence, setHabitCadence] = useState<'daily' | 'weekly_count'>(existingHabit?.cadence === 'weekly_count' ? 'weekly_count' : 'daily');
+  const [habitCadence, setHabitCadence] = useState<'daily' | 'weekly_count' | 'specific_days'>(
+    existingHabit?.cadence === 'weekly_count'
+      ? 'weekly_count'
+      : existingHabit?.cadence === 'specific_days'
+        ? 'specific_days'
+        : 'daily',
+  );
+  const [habitDays, setHabitDays] = useState<WeekdayKey[]>(existingHabit?.days ?? ['mon', 'wed', 'fri']);
   const [habitTargetCount, setHabitTargetCount] = useState(String(existingHabit?.targetCount ?? 3));
   const [minimumVersion, setMinimumVersion] = useState(existingHabit?.minimumVersion ?? '');
   const [habitGoalId, setHabitGoalId] = useState(existingHabit?.goalId ?? '');
@@ -174,12 +192,27 @@ export function EditorModal({
       return;
     }
 
+    if ((kind === 'task' || kind === 'goal' || kind === 'project') && dueDate && !DATE_RE.test(dueDate)) {
+      setFormError(l('Please enter a valid date.', 'Masukkan tanggal yang valid.'));
+      return;
+    }
+
+    if (kind === 'project' && existingProject?.startDate && dueDate && dueDate < existingProject.startDate) {
+      setFormError(l('Due date cannot be earlier than the project start date.', 'Tenggat proyek tidak boleh lebih awal dari tanggal mulai.'));
+      return;
+    }
+
     if (kind === 'task') {
-      const parsedQty = Number(targetQuantity);
-      const nextTargetQty =
-        targetQuantity.trim() !== '' && Number.isFinite(parsedQty) && parsedQty > 0
-          ? Math.max(1, Math.round(parsedQty))
-          : undefined;
+      const trimmedQty = targetQuantity.trim();
+      let nextTargetQty: number | undefined;
+      if (trimmedQty !== '') {
+        const parsedQty = Number(trimmedQty);
+        if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > 1_000_000) {
+          setFormError(l('Target quantity must be a whole number of at least 1, or left blank.', 'Target kuantitas harus berupa angka minimal 1, atau dikosongkan.'));
+          return;
+        }
+        nextTargetQty = Math.round(parsedQty);
+      }
       const nextTask: Task = {
         ...existingTask,
         id: existingTask?.id ?? createId(),
@@ -200,6 +233,23 @@ export function EditorModal({
       onSave(kind, nextTask);
     }
     if (kind === 'goal') {
+      const usedCriterionIds = new Set<string>();
+      const nextCriteria = successCriteriaText
+        .split('\n')
+        .map(text => text.trim())
+        .filter(Boolean)
+        .map(text => {
+          const previous = existingGoal?.successCriteria?.find(
+            item => item.text === text && !usedCriterionIds.has(item.id),
+          );
+          if (previous) {
+            usedCriterionIds.add(previous.id);
+            return previous;
+          }
+          const newId = createId();
+          usedCriterionIds.add(newId);
+          return { id: newId, text, done: false };
+        });
       onSave(kind, {
         ...existingGoal,
         id: existingGoal?.id ?? createId(),
@@ -209,14 +259,7 @@ export function EditorModal({
         targetDate: dueDate,
         status: goalStatus,
         createdAt: existingGoal?.createdAt ?? now,
-        successCriteria: successCriteriaText
-          .split('\n')
-          .map(text => text.trim())
-          .filter(Boolean)
-          .map(text => {
-            const previous = existingGoal?.successCriteria?.find(item => item.text === text);
-            return previous ?? { id: createId(), text, done: false };
-          }),
+        successCriteria: nextCriteria,
       });
     }
     if (kind === 'project') {
@@ -232,18 +275,40 @@ export function EditorModal({
       });
     }
     if (kind === 'habit') {
+      if (habitCadence === 'weekly_count') {
+        const parsedCount = Number(habitTargetCount);
+        if (!habitTargetCount.trim() || !Number.isFinite(parsedCount) || parsedCount < 1 || parsedCount > 14) {
+          setFormError(l('Target sessions per week must be between 1 and 14.', 'Target sesi per minggu harus antara 1 sampai 14.'));
+          return;
+        }
+      }
+      if (habitCadence === 'specific_days' && habitDays.length === 0) {
+        setFormError(l('Select at least one day of the week.', 'Pilih minimal satu hari dalam seminggu.'));
+        return;
+      }
       const nextMinimum = minimumVersion.trim();
-      const nextHabit = {
+      const nextHabit: Habit = {
         ...existingHabit,
         id: existingHabit?.id ?? createId(),
         name: title.trim(),
-        frequency: habitCadence === 'weekly_count' ? 'daily' : frequency,
-        cadence: (habitCadence === 'weekly_count' ? 'weekly_count' : existingHabit?.cadence === 'specific_days' ? 'specific_days' : undefined) as Habit['cadence'],
-        ...(habitCadence === 'weekly_count' ? { targetCount: Math.max(1, Math.min(14, Number(habitTargetCount) || 1)) } : { targetCount: undefined }),
+        frequency: habitCadence === 'weekly_count' ? 'daily' : habitCadence === 'specific_days' ? 'daily' : frequency,
         active,
         goalId: habitGoalId || null,
         createdAt: existingHabit?.createdAt ?? now,
       };
+      if (habitCadence === 'weekly_count') {
+        nextHabit.cadence = 'weekly_count';
+        nextHabit.targetCount = Math.max(1, Math.min(14, Math.round(Number(habitTargetCount))));
+        delete nextHabit.days;
+      } else if (habitCadence === 'specific_days') {
+        nextHabit.cadence = 'specific_days';
+        nextHabit.days = [...new Set(habitDays)];
+        delete nextHabit.targetCount;
+      } else {
+        delete nextHabit.cadence;
+        delete nextHabit.targetCount;
+        delete nextHabit.days;
+      }
       const optionalHabitFields = [
         ['minimumVersion', nextMinimum],
         ['cue', habitCue.trim()],
@@ -258,17 +323,42 @@ export function EditorModal({
     }
   };
 
+  const handleCreateInlineArea = () => {
+    const trimmed = newAreaName.trim();
+    if (!trimmed) {
+      setNewAreaError(l('Enter a life area name.', 'Masukkan nama area hidup.'));
+      return;
+    }
+    if (data.lifeAreas.length >= WORKSPACE_LIMITS.lifeAreas) {
+      setNewAreaError(l(`Maximum of ${WORKSPACE_LIMITS.lifeAreas} life areas reached.`, `Batas maksimal ${WORKSPACE_LIMITS.lifeAreas} area hidup telah tercapai.`));
+      return;
+    }
+    if (data.lifeAreas.some(a => a.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase())) {
+      setNewAreaError(l('A life area with this name already exists.', 'Area hidup dengan nama ini sudah ada.'));
+      return;
+    }
+    const createdId = onCreateLifeArea(trimmed.slice(0, 160));
+    if (createdId) {
+      setLifeAreaId(createdId);
+      setNewAreaName('');
+      setNewAreaError('');
+      setAddingArea(false);
+    } else {
+      setNewAreaError(l('Could not add life area.', 'Tidak dapat menambahkan area hidup.'));
+    }
+  };
+
   return (
     <Modal title={heading} onClose={onClose}>
-      <form className="editor-form" onSubmit={submit}>
+      <form className="editor-form" onSubmit={submit} noValidate>
         {kind !== 'review' && (
           <Field label={kind === 'habit' ? l('Habit name', 'Nama kebiasaan') : l('Title', 'Judul')}>
             <input
               autoFocus
               required
-              maxLength={100}
+              maxLength={kind === 'habit' ? 160 : 240}
               value={title}
-              onChange={e => setTitle(e.target.value)}
+              onChange={e => { setTitle(e.target.value); if (formError) setFormError(''); }}
               placeholder={
                 kind === 'task'
                   ? l('What needs to get done?', 'Apa yang perlu diselesaikan?')
@@ -286,6 +376,7 @@ export function EditorModal({
           <Field label={kind === 'goal' ? l('What does success look like?', 'Seperti apa bentuk keberhasilannya?') : l('Description', 'Deskripsi')}>
             <textarea
               rows={3}
+              maxLength={2000}
               value={description}
               onChange={e => setDescription(e.target.value)}
               placeholder={l('Make the outcome concrete...', 'Jadikan hasilnya konkret...')}
@@ -311,34 +402,36 @@ export function EditorModal({
                     <option key={area.id} value={area.id}>{area.name}</option>
                   ))}
                 </select>
-                <button type="button" className="text-action" onClick={() => setAddingArea(v => !v)}>
+                <button type="button" className="text-action" onClick={() => { setAddingArea(v => !v); setNewAreaError(''); }}>
                   {addingArea ? l('Cancel', 'Batal') : l('+ Area', '+ Area')}
                 </button>
               </div>
             </Field>
             {addingArea && (
-              <div className="inline-create-area">
-                <input
-                  type="text"
-                  maxLength={60}
-                  value={newAreaName}
-                  placeholder={l('New life area name', 'Nama area hidup baru')}
-                  onChange={e => setNewAreaName(e.target.value)}
-                />
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    const createdId = onCreateLifeArea(newAreaName);
-                    if (createdId) {
-                      setLifeAreaId(createdId);
-                      setNewAreaName('');
-                      setAddingArea(false);
-                    }
-                  }}
-                >
-                  {l('Add', 'Tambah')}
-                </Button>
-              </div>
+              <>
+                <div className="inline-create-area">
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={newAreaName}
+                    placeholder={l('New life area name', 'Nama area hidup baru')}
+                    onChange={e => { setNewAreaName(e.target.value); if (newAreaError) setNewAreaError(''); }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleCreateInlineArea();
+                      }
+                    }}
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={handleCreateInlineArea}
+                  >
+                    {l('Add', 'Tambah')}
+                  </Button>
+                </div>
+                {newAreaError && <p className="form-error" role="alert">{newAreaError}</p>}
+              </>
             )}
             <Field label={l('Status', 'Status')}>
               <select value={goalStatus} onChange={e => setGoalStatus(e.target.value as Status)}>
@@ -450,17 +543,54 @@ export function EditorModal({
               </select>
             </Field>
             <Field label={l('Schedule type', 'Jenis jadwal')}>
-              <select value={habitCadence} onChange={e => setHabitCadence(e.target.value as 'daily' | 'weekly_count')}>
-                <option value="daily">{l('Every day', 'Setiap hari')}</option>
+              <select
+                value={habitCadence}
+                onChange={e => {
+                  setHabitCadence(e.target.value as 'daily' | 'weekly_count' | 'specific_days');
+                  setFormError('');
+                }}
+              >
+                <option value="daily">{l('Every day / pattern', 'Setiap hari / pola')}</option>
                 <option value="weekly_count">{l('A number of times per week', 'Beberapa kali per minggu')}</option>
+                <option value="specific_days">{l('Specific days of the week', 'Hari tertentu')}</option>
               </select>
             </Field>
             {habitCadence === 'weekly_count' && (
               <Field label={l('Target sessions per week', 'Target sesi per minggu')}>
-                <input type="number" min={1} max={14} step={1} value={habitTargetCount} onChange={e => setHabitTargetCount(e.target.value)} />
+                <input
+                  type="number"
+                  min={1}
+                  max={14}
+                  step={1}
+                  value={habitTargetCount}
+                  onChange={e => { setHabitTargetCount(e.target.value); if (formError) setFormError(''); }}
+                />
               </Field>
             )}
-            {habitCadence !== 'weekly_count' && <Field label={l('Frequency', 'Frekuensi')}>
+            {habitCadence === 'specific_days' && (
+              <Field label={l('Select days', 'Pilih hari')}>
+                <div className="import-days-row" role="group" aria-label={l('Select habit days', 'Pilih hari kebiasaan')}>
+                  {WEEKDAYS.map(day => {
+                    const selected = habitDays.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-pressed={selected}
+                        className={`day-toggle-btn${selected ? ' active' : ''}`}
+                        onClick={() => {
+                          setHabitDays(prev => (prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]));
+                          if (formError) setFormError('');
+                        }}
+                      >
+                        {l(day, WEEKDAY_LABELS_ID[day])}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
+            )}
+            {habitCadence === 'daily' && <Field label={l('Frequency', 'Frekuensi')}>
               <select value={frequency} onChange={e => setFrequency(e.target.value as Habit['frequency'])}>
                 <option value="daily">{l('Every day', 'Setiap hari')}</option>
                 <option value="weekdays">{l('Weekdays', 'Hari kerja')}</option>
@@ -470,20 +600,20 @@ export function EditorModal({
             <Field label={l('Minimum version (for rough days)', 'Versi minimum (untuk hari berat)')}>
               <input
                 type="text"
-                maxLength={100}
+                maxLength={300}
                 value={minimumVersion}
                 onChange={e => setMinimumVersion(e.target.value)}
                 placeholder={l('e.g. 5 minutes stretching', 'mis. Peregangan 5 menit')}
               />
             </Field>
             <Field label={l('Cue · When or after what?', 'Pemicu · Kapan atau setelah apa?')}>
-              <input type="text" maxLength={120} value={habitCue} onChange={e => setHabitCue(e.target.value)} placeholder={l('e.g. After breakfast', 'mis. Setelah sarapan')} />
+              <input type="text" maxLength={300} value={habitCue} onChange={e => setHabitCue(e.target.value)} placeholder={l('e.g. After breakfast', 'mis. Setelah sarapan')} />
             </Field>
             <Field label={l('Likely friction (optional)', 'Hambatan yang mungkin (opsional)')}>
-              <input type="text" maxLength={160} value={habitFriction} onChange={e => setHabitFriction(e.target.value)} placeholder={l('e.g. I tend to delay starting', 'mis. Saya sering menunda mulai')} />
+              <input type="text" maxLength={300} value={habitFriction} onChange={e => setHabitFriction(e.target.value)} placeholder={l('e.g. I tend to delay starting', 'mis. Saya sering menunda mulai')} />
             </Field>
             <Field label={l('Recovery plan (optional)', 'Rencana kembali (opsional)')}>
-              <textarea rows={2} maxLength={240} value={habitRecoveryPlan} onChange={e => setHabitRecoveryPlan(e.target.value)} placeholder={l('If I miss a day, I will...', 'Jika melewatkan satu hari, saya akan...')} />
+              <textarea rows={2} maxLength={400} value={habitRecoveryPlan} onChange={e => setHabitRecoveryPlan(e.target.value)} placeholder={l('If I miss a day, I will...', 'Jika melewatkan satu hari, saya akan...')} />
             </Field>
             <label className="toggle-field">
               <input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} /> {l('Active habit', 'Kebiasaan aktif')}
@@ -507,6 +637,7 @@ export function EditorModal({
             <Field label={l('What went well?', 'Apa yang berjalan baik?')}>
               <textarea
                 rows={3}
+                maxLength={4000}
                 value={wins}
                 onChange={e => setWins(e.target.value)}
                 placeholder={l('What did you actually move forward?', 'Apa yang benar-benar berhasil Anda majukan?')}
@@ -515,6 +646,7 @@ export function EditorModal({
             <Field label={l('What got in the way?', 'Apa yang menjadi hambatan?')}>
               <textarea
                 rows={3}
+                maxLength={4000}
                 value={blockers}
                 onChange={e => setBlockers(e.target.value)}
                 placeholder={l('Where did reality differ from the plan?', 'Di mana kenyataan berbeda dari rencana?')}
@@ -523,6 +655,7 @@ export function EditorModal({
             <Field label={l('What will you adjust tomorrow?', 'Apa yang akan Anda sesuaikan besok?')}>
               <textarea
                 rows={3}
+                maxLength={4000}
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
                 placeholder={l('One concrete adjustment...', 'Satu penyesuaian konkret...')}

@@ -458,15 +458,19 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
       if (next === prev) {
         return;
       }
-      const now = new Date().toISOString();
-      const stamped: MindWorkspaceRecord = {
-        ...next,
-        profile: {
-          ...next.profile,
-          updatedAt: now,
-        },
-        updatedAt: now,
-      };
+      const stamped: MindWorkspaceRecord = pushToCloud
+        ? (() => {
+            const now = new Date().toISOString();
+            return {
+              ...next,
+              profile: {
+                ...next.profile,
+                updatedAt: now,
+              },
+              updatedAt: now,
+            };
+          })()
+        : next;
       recordRef.current = stamped;
       saveLocalMindWorkspace(scopeRef.current, stamped);
       setRecord(stamped);

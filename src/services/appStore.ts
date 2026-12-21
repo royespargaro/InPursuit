@@ -315,6 +315,10 @@ function dedupeById<T extends { id: string }>(items: readonly T[]): T[] {
 }
 
 const clampStr = (value: string, max: number) => (value.length > max ? value.slice(0, max) : value);
+const sanitizeOptionalDate = (value: string) => {
+  const trimmed = clampStr(value.trim(), 20);
+  return DATE_KEY_RE.test(trimmed) ? trimmed : '';
+};
 
 export function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -339,11 +343,21 @@ function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
     items: unknown,
     maxLen: number,
     mapper: (item: Record<string, unknown>) => T,
-  ): T[] =>
-    (Array.isArray(items) ? items : [])
-      .filter((item): item is Record<string, unknown> => isRecord(item) && isString(item.id))
-      .slice(-maxLen)
-      .map(mapper);
+  ): T[] => {
+    const seen = new Set<string>();
+    const out: T[] = [];
+    for (const item of Array.isArray(items) ? items : []) {
+      if (!isRecord(item) || !isString(item.id)) continue;
+      const cleanId = clampStr(item.id, 128);
+      if (!cleanId || seen.has(cleanId)) continue;
+      seen.add(cleanId);
+      out.push(mapper(item));
+      if (out.length >= maxLen) break;
+    }
+    return out;
+  };
+  const finiteOr = (val: unknown, fallback: number) =>
+    typeof val === 'number' && Number.isFinite(val) ? val : fallback;
   const capacity: Record<string, unknown> = isRecord(raw.capacity) ? raw.capacity : {};
   const estimates = isRecord(capacity.taskEstimates) ? capacity.taskEstimates : {};
   const taskEstimates = Object.fromEntries(Object.entries(estimates)
@@ -361,7 +375,7 @@ function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
       id: clampStr(String(item.id), 128), title: clampStr(String(item.title ?? ''), 240),
       context: clampStr(String(item.context ?? ''), 3000), options: clampStr(String(item.options ?? ''), 3000),
       choice: clampStr(String(item.choice ?? ''), 2000), assumptions: clampStr(String(item.assumptions ?? ''), 3000),
-      prediction: clampStr(String(item.prediction ?? ''), 2000), reviewAt: clampStr(String(item.reviewAt ?? ''), 20),
+      prediction: clampStr(String(item.prediction ?? ''), 2000), reviewAt: sanitizeOptionalDate(String(item.reviewAt ?? '')),
       outcome: clampStr(String(item.outcome ?? ''), 3000), createdAt: clampStr(String(item.createdAt ?? ''), 40),
       ...(isString(item.reviewedAt) ? { reviewedAt: clampStr(item.reviewedAt, 40) } : {}),
     })),
@@ -369,21 +383,21 @@ function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
       id: clampStr(String(item.id), 128), claim: clampStr(String(item.claim ?? ''), 2000),
       domain: clampStr(String(item.domain ?? ''), 120), source: clampStr(String(item.source ?? ''), 500),
       evidence: clampStr(String(item.evidence ?? ''), 3000),
-      confidence: Math.max(0, Math.min(100, Math.round(typeof item.confidence === 'number' ? item.confidence : 0))),
+      confidence: Math.max(0, Math.min(100, Math.round(finiteOr(item.confidence, 0)))),
       status: (item.status === 'confirmed' || item.status === 'disputed' || item.status === 'outdated' ? item.status : 'provisional') as PersonalOSData['claims'][number]['status'],
       createdAt: clampStr(String(item.createdAt ?? ''), 40),
       ...(isString(item.verifiedAt) ? { verifiedAt: clampStr(item.verifiedAt, 40) } : {}),
     })),
     reflections: cleanList(raw.reflections, 1000, item => ({
-      id: clampStr(String(item.id), 128), date: clampStr(String(item.date ?? ''), 20),
+      id: clampStr(String(item.id), 128), date: sanitizeOptionalDate(String(item.date ?? '')),
       prompt: clampStr(String(item.prompt ?? ''), 1000), answer: clampStr(String(item.answer ?? ''), 4000),
       interpretation: clampStr(String(item.interpretation ?? ''), 2000),
       interpretationStatus: (item.interpretationStatus === 'user-confirmed' || item.interpretationStatus === 'rejected' ? item.interpretationStatus : 'hypothesis') as PersonalOSData['reflections'][number]['interpretationStatus'],
       createdAt: clampStr(String(item.createdAt ?? ''), 40),
     })),
     capacity: {
-      dailyMinutes: Math.max(30, Math.min(1440, Math.round(typeof capacity.dailyMinutes === 'number' ? capacity.dailyMinutes : 360))),
-      focusMinutes: Math.max(15, Math.min(240, Math.round(typeof capacity.focusMinutes === 'number' ? capacity.focusMinutes : 90))),
+      dailyMinutes: Math.max(30, Math.min(1440, Math.round(finiteOr(capacity.dailyMinutes, 360)))),
+      focusMinutes: Math.max(15, Math.min(240, Math.round(finiteOr(capacity.focusMinutes, 90)))),
       taskEstimates,
     },
   };
@@ -495,7 +509,7 @@ export function sanitizeAppData(data: AppData): AppData {
         lifeAreaId: goal.lifeAreaId && lifeAreaIds.has(goal.lifeAreaId) ? goal.lifeAreaId : null,
         title: clampStr(goal.title, 240),
         outcome: clampStr(goal.outcome, 2000),
-        targetDate: clampStr(goal.targetDate, 20),
+        targetDate: sanitizeOptionalDate(goal.targetDate),
         createdAt: clampStr(goal.createdAt, 40),
       };
       if (typeof goal.pillarWeightPct === 'number' && Number.isFinite(goal.pillarWeightPct)) {
@@ -541,10 +555,14 @@ export function sanitizeAppData(data: AppData): AppData {
         goalId: project.goalId && goalIds.has(project.goalId) ? project.goalId : null,
         title: clampStr(project.title, 240),
         description: clampStr(project.description, 2000),
-        dueDate: clampStr(project.dueDate, 20),
+        dueDate: sanitizeOptionalDate(project.dueDate),
         createdAt: clampStr(project.createdAt, 40),
       };
-      if (isString(project.startDate)) cleanProject.startDate = clampStr(project.startDate, 20);
+      if (isString(project.startDate)) {
+        const cleanStart = sanitizeOptionalDate(project.startDate);
+        if (cleanStart) cleanProject.startDate = cleanStart;
+        else delete cleanProject.startDate;
+      }
       if (isString(project.theme)) cleanProject.theme = clampStr(project.theme, 240);
       if (isString(project.exitCondition)) cleanProject.exitCondition = clampStr(project.exitCondition, 500);
       if (isString(project.importId)) cleanProject.importId = clampStr(project.importId, 128);
@@ -575,7 +593,7 @@ export function sanitizeAppData(data: AppData): AppData {
         id: clampStr(task.id, 128),
         projectId: task.projectId && projectIds.has(task.projectId) ? task.projectId : null,
         title: clampStr(task.title, 240),
-        dueDate: clampStr(task.dueDate, 20),
+        dueDate: sanitizeOptionalDate(task.dueDate),
         createdAt: clampStr(task.createdAt, 40),
         completedAt: task.completedAt ? clampStr(task.completedAt, 40) : null,
         ...(typeof task.estimatedMinutes === 'number' && Number.isFinite(task.estimatedMinutes)
@@ -615,10 +633,13 @@ export function sanitizeAppData(data: AppData): AppData {
         else delete cleanHabit.days;
       }
       if (isRecord(habit.timeBlock) && isString(habit.timeBlock.start) && isString(habit.timeBlock.end)) {
-        cleanHabit.timeBlock = {
-          start: clampStr(habit.timeBlock.start, 10),
-          end: clampStr(habit.timeBlock.end, 10),
-        };
+        const start = clampStr(habit.timeBlock.start.trim(), 10);
+        const end = clampStr(habit.timeBlock.end.trim(), 10);
+        if (start && end) {
+          cleanHabit.timeBlock = { start, end };
+        } else {
+          delete cleanHabit.timeBlock;
+        }
       } else {
         delete cleanHabit.timeBlock;
       }
@@ -692,7 +713,7 @@ export function sanitizeAppData(data: AppData): AppData {
         wins: clampStr(review.wins, 4000),
         blockers: clampStr(review.blockers, 4000),
         notes: clampStr(review.notes, 4000),
-        energy: Math.min(5, Math.max(1, Math.round(review.energy))),
+        energy: Number.isFinite(review.energy) ? Math.min(5, Math.max(1, Math.round(review.energy))) : 3,
       });
     }
   }

@@ -452,11 +452,13 @@ export function PlanImportModal({
   };
 
   const handleCopyExternalPrompt = async () => {
+    const prompt = buildExternalBlueprintPrompt(externalBrief, blueprintTemplate);
     try {
-      await navigator.clipboard.writeText(buildExternalBlueprintPrompt(externalBrief, blueprintTemplate));
+      await navigator.clipboard.writeText(prompt);
       setPromptCopied(true);
       setExternalError('');
     } catch {
+      setGeneratedPrompt(prompt);
       setPromptCopied(false);
       setExternalError(l('Clipboard access was blocked. Select and copy the prompt manually.', 'Akses clipboard diblokir. Salin prompt secara manual.'));
     }
@@ -1098,6 +1100,7 @@ export function PlanImportModal({
                                             cadence: nextCadence,
                                             target_count:
                                               nextCadence === 'weekly_count' ? h.target_count ?? 3 : undefined,
+                                            days: nextCadence === 'specific_days' ? h.days ?? [] : undefined,
                                           }
                                         : h,
                                     ),
@@ -1117,19 +1120,46 @@ export function PlanImportModal({
                             type="number"
                             min={1}
                             max={14}
-                            value={habit.target_count ?? 1}
-                            onChange={e =>
+                            step={1}
+                            value={habit.target_count ?? ''}
+                            onChange={e => {
+                              const raw = e.target.value;
+                              const parsed = Number(raw);
                               setDraft(prev =>
                                 prev
                                   ? {
                                       ...prev,
                                       habits: prev.habits.map((h, i) =>
-                                        i === idx ? { ...h, target_count: Number(e.target.value) || 1 } : h,
+                                        i === idx
+                                          ? {
+                                              ...h,
+                                              target_count:
+                                                raw === ''
+                                                  ? undefined
+                                                  : Number.isFinite(parsed)
+                                                    ? Math.max(1, Math.min(14, Math.round(parsed)))
+                                                    : h.target_count,
+                                            }
+                                          : h,
                                       ),
                                     }
                                   : prev,
-                              )
-                            }
+                              );
+                            }}
+                            onBlur={() => {
+                              if (habit.cadence === 'weekly_count' && !habit.target_count) {
+                                setDraft(prev =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        habits: prev.habits.map((h, i) =>
+                                          i === idx ? { ...h, target_count: 1 } : h,
+                                        ),
+                                      }
+                                    : prev,
+                                );
+                              }
+                            }}
                           />
                         )}
                         <button
@@ -1348,25 +1378,30 @@ export function PlanImportModal({
                             className="import-small-input"
                             type="number"
                             min={1}
+                            max={1000000}
+                            step={1}
                             placeholder={l('Qty', 'Jml')}
                             value={task.target_quantity ?? ''}
-                            onChange={e =>
+                            onChange={e => {
+                              const raw = e.target.value;
+                              const parsed = Number(raw);
+                              const nextQty =
+                                raw === ''
+                                  ? undefined
+                                  : Number.isFinite(parsed) && parsed > 0
+                                    ? Math.min(1_000_000, Math.round(parsed))
+                                    : undefined;
                               setDraft(prev =>
                                 prev
                                   ? {
                                       ...prev,
                                       tasks: prev.tasks.map((t, i) =>
-                                        i === idx
-                                          ? {
-                                              ...t,
-                                              target_quantity: e.target.value ? Number(e.target.value) : undefined,
-                                            }
-                                          : t,
+                                        i === idx ? { ...t, target_quantity: nextQty } : t,
                                       ),
                                     }
                                   : prev,
-                              )
-                            }
+                              );
+                            }}
                           />
                           <button
                             type="button"

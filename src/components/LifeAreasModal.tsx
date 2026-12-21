@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { WORKSPACE_LIMITS } from '../services/appStore';
 import type { Goal, LifeArea } from '../types';
 import { Check, Plus, Trash2 } from './Icon';
 import { Button, Field, Modal } from './ui';
@@ -35,14 +36,25 @@ export function LifeAreasModal({
       setError(l('Life area name cannot be empty.', 'Nama area hidup tidak boleh kosong.'));
       return;
     }
+    if (lifeAreas.length >= WORKSPACE_LIMITS.lifeAreas) {
+      setError(l(`Maximum of ${WORKSPACE_LIMITS.lifeAreas} life areas reached.`, `Batas maksimal ${WORKSPACE_LIMITS.lifeAreas} area hidup telah tercapai.`));
+      return;
+    }
     if (lifeAreas.some(a => a.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase())) {
       setError(l('A life area with this name already exists.', 'Area hidup dengan nama ini sudah ada.'));
       return;
     }
-    onAddArea(trimmed, newDesc.trim());
+    onAddArea(trimmed.slice(0, 160), newDesc.trim().slice(0, 1000));
     setNewName('');
     setNewDesc('');
     setError('');
+  };
+
+  const handleAddKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAdd();
+    }
   };
 
   const startEdit = (area: LifeArea) => {
@@ -85,21 +97,36 @@ export function LifeAreasModal({
                   <div className="life-area-edit">
                     <input
                       type="text"
-                      maxLength={80}
+                      maxLength={160}
                       value={editName}
                       aria-label={l('Life area name', 'Nama area hidup')}
-                      onChange={e => setEditName(e.target.value)}
+                      onChange={e => { setEditName(e.target.value); if (error) setError(''); }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitEdit(area.id);
+                        } else if (e.key === 'Escape') {
+                          setEditingId(null);
+                          setError('');
+                        }
+                      }}
                     />
                     <input
                       type="text"
-                      maxLength={240}
+                      maxLength={1000}
                       value={editDesc}
                       aria-label={l('Life area description', 'Deskripsi area hidup')}
                       placeholder={l('Short description (optional)', 'Deskripsi singkat (opsional)')}
-                      onChange={e => setEditDesc(e.target.value)}
+                      onChange={e => { setEditDesc(e.target.value); if (error) setError(''); }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitEdit(area.id);
+                        }
+                      }}
                     />
                     <div className="life-area-edit-actions">
-                      <Button variant="outline" onClick={() => setEditingId(null)}>{l('Cancel', 'Batal')}</Button>
+                      <Button variant="outline" onClick={() => { setEditingId(null); setError(''); }}>{l('Cancel', 'Batal')}</Button>
                       <Button variant="solid" onClick={() => commitEdit(area.id)}>
                         <Check size={14} /> {l('Save', 'Simpan')}
                       </Button>
@@ -138,19 +165,21 @@ export function LifeAreasModal({
           <Field label={l('Add new life area', 'Tambah area hidup baru')}>
             <input
               type="text"
-              maxLength={80}
+              maxLength={160}
               value={newName}
               placeholder={l('e.g. Creativity, Family, Finance', 'mis. Kreativitas, Keluarga, Keuangan')}
-              onChange={e => setNewName(e.target.value)}
+              onChange={e => { setNewName(e.target.value); if (error) setError(''); }}
+              onKeyDown={handleAddKeyDown}
             />
           </Field>
           <Field label={l('Description (optional)', 'Deskripsi (opsional)')}>
             <input
               type="text"
-              maxLength={240}
+              maxLength={1000}
               value={newDesc}
               placeholder={l('What this area covers', 'Apa yang dicakup area ini')}
-              onChange={e => setNewDesc(e.target.value)}
+              onChange={e => { setNewDesc(e.target.value); if (error) setError(''); }}
+              onKeyDown={handleAddKeyDown}
             />
           </Field>
           {error && <p className="form-error" role="alert">{error}</p>}

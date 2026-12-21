@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -132,6 +132,22 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
   const [isExtracting, setIsExtracting] = useState(false);
   const [previewBatch, setPreviewBatch] = useState<ExtractedMindBatch | null>(null);
 
+  useEffect(() => {
+    if (selectableNodes.length === 0) {
+      if (edgeSource) setEdgeSource('');
+      if (edgeTarget) setEdgeTarget('');
+      return;
+    }
+    const ids = new Set(selectableNodes.map((n) => n.id));
+    if (!edgeSource || !ids.has(edgeSource)) {
+      setEdgeSource(selectableNodes[0].id);
+    }
+    if (!edgeTarget || !ids.has(edgeTarget) || edgeTarget === edgeSource) {
+      const alt = selectableNodes.find((n) => n.id !== edgeSource) ?? selectableNodes[0];
+      if (alt && alt.id !== edgeTarget) setEdgeTarget(alt.id);
+    }
+  }, [selectableNodes, edgeSource, edgeTarget]);
+
   if (!isOpen) return null;
 
   const showNotice = (msg: string) => {
@@ -143,7 +159,12 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateProfile({ title: titleInput, subtitle: subtitleInput });
+    const trimmedTitle = titleInput.trim();
+    if (!trimmedTitle) {
+      showNotice('Workspace title cannot be empty.');
+      return;
+    }
+    onUpdateProfile({ title: trimmedTitle, subtitle: subtitleInput.trim() });
     showNotice('Workspace identity updated.');
   };
 
@@ -178,7 +199,10 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
 
   const handleSubmitNode = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nodeTitle.trim()) return;
+    if (!nodeTitle.trim()) {
+      showNotice('Node title cannot be empty.');
+      return;
+    }
     const domainToUse = (newDomainName.trim() || nodeDomain.trim() || 'Personal Synthesis').slice(0, 100);
     onUpsertNode(
       {
@@ -225,7 +249,10 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
 
   const handleSubmitSource = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sourceTitle.trim()) return;
+    if (!sourceTitle.trim()) {
+      showNotice('Source title cannot be empty.');
+      return;
+    }
     onAddSource(
       {
         title: sourceTitle,
@@ -246,6 +273,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
       return;
     }
 
+    let aiFallbackUsed = false;
     if (preferAi && auth.currentUser) {
       setIsExtracting(true);
       try {
@@ -272,8 +300,9 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
           setIsExtracting(false);
           return;
         }
+        aiFallbackUsed = true;
       } catch {
-        // Fall through cleanly to local deterministic parser
+        aiFallbackUsed = true;
       } finally {
         setIsExtracting(false);
       }
@@ -282,7 +311,9 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
     const localBatch = extractMindFromNotesOffline(trimmed, notesLabel.trim() || 'Pasted Notes');
     setPreviewBatch(localBatch);
     showNotice(
-      `Parsed ${localBatch.nodes.length} nodes & ${localBatch.edges.length} links locally.`
+      aiFallbackUsed
+        ? `AI extraction unavailable — parsed ${localBatch.nodes.length} nodes & ${localBatch.edges.length} links locally.`
+        : `Parsed ${localBatch.nodes.length} nodes & ${localBatch.edges.length} links locally.`
     );
   };
 
@@ -401,6 +432,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   <label className="block text-xs text-[#9ba3b0] mb-1">Workspace Title</label>
                   <input
                     type="text"
+                    required
                     value={titleInput}
                     onChange={(e) => setTitleInput(e.target.value)}
                     maxLength={120}
@@ -551,7 +583,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   required
                   value={nodeTitle}
                   onChange={(e) => setNodeTitle(e.target.value)}
-                  maxLength={140}
+                  maxLength={160}
                   placeholder="e.g., First-principles thinking, Systems Design, or Marathon block"
                   className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
                 />
@@ -631,7 +663,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                   rows={3}
                   value={nodeDescription}
                   onChange={(e) => setNodeDescription(e.target.value)}
-                  maxLength={1200}
+                  maxLength={1400}
                   placeholder="What is this concept, why does it matter, and where does it show up?"
                   className="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs text-[#f5f5f3] focus:border-[#d4ff3a] focus:outline-none"
                 />

@@ -270,19 +270,26 @@ export default function App() {
       createdRecord = result.record;
       return result.nextData;
     });
-    if (createdRecord) {
-      writeLastImportRecord(onboardingScope, createdRecord);
-      setLastImportRecord(createdRecord);
-      const counts = (createdRecord as PlanImportRecord).counts;
+    if (!createdRecord) {
       notify(
         l(
-          `Imported ${counts.goals} goals, ${counts.phases} phases, ${counts.habits} habits, ${counts.tasks} tasks` +
-            (counts.deduped > 0 ? ` (${counts.deduped} deduped)` : ''),
-          `Berhasil mengimpor ${counts.goals} tujuan, ${counts.phases} fase, ${counts.habits} kebiasaan, ${counts.tasks} tugas` +
-            (counts.deduped > 0 ? ` (${counts.deduped} duplikat dilewati)` : ''),
+          'Workspace is temporarily read-only. Update the app to import this plan.',
+          'Ruang kerja sementara hanya-baca. Perbarui aplikasi untuk mengimpor rencana ini.',
         ),
       );
+      return;
     }
+    writeLastImportRecord(onboardingScope, createdRecord);
+    setLastImportRecord(createdRecord);
+    const counts = (createdRecord as PlanImportRecord).counts;
+    notify(
+      l(
+        `Imported ${counts.goals} goals, ${counts.phases} phases, ${counts.habits} habits, ${counts.tasks} tasks` +
+          (counts.deduped > 0 ? ` (${counts.deduped} deduped)` : ''),
+        `Berhasil mengimpor ${counts.goals} tujuan, ${counts.phases} fase, ${counts.habits} kebiasaan, ${counts.tasks} tugas` +
+          (counts.deduped > 0 ? ` (${counts.deduped} duplikat dilewati)` : ''),
+      ),
+    );
     dismissOnboarding();
     setShowPlanImport(false);
   };
@@ -441,21 +448,26 @@ export default function App() {
   };
 
   const cycleHabitMatrixDay = (habit: Habit, date: string) => {
-    if (habit.cadence === 'weekly_count') {
-      const doneOnDate = data.habitLogs.filter(
-        l => l.habitId === habit.id && l.date === date && l.status === 'done',
-      ).length;
-      if (doneOnDate < 3) {
-        addWeeklyHabitLogOnDate(habit, date);
-      } else {
-        setHabitStatusOnDate(habit, date, 'clear');
+    updateData(current => {
+      if (date > today) return current;
+      if (habit.cadence === 'weekly_count') {
+        const doneOnDate = current.habitLogs.filter(
+          l => l.habitId === habit.id && l.date === date && l.status === 'done',
+        ).length;
+        if (doneOnDate < 3) {
+          const kept = current.habitLogs.filter(
+            l => !(l.habitId === habit.id && l.date === date && l.status === 'skipped'),
+          );
+          return { ...current, habitLogs: [...kept, { id: uid(), habitId: habit.id, date, status: 'done' }] };
+        }
+        return { ...current, habitLogs: current.habitLogs.filter(l => !(l.habitId === habit.id && l.date === date)) };
       }
-      return;
-    }
-    const current = data.habitLogs.find(l => l.habitId === habit.id && l.date === date)?.status;
-    if (!current) setHabitStatusOnDate(habit, date, 'done');
-    else if (current === 'done') setHabitStatusOnDate(habit, date, 'skipped');
-    else setHabitStatusOnDate(habit, date, 'clear');
+      const existing = current.habitLogs.find(l => l.habitId === habit.id && l.date === date)?.status;
+      const filtered = current.habitLogs.filter(l => !(l.habitId === habit.id && l.date === date));
+      if (!existing) return { ...current, habitLogs: [...filtered, { id: uid(), habitId: habit.id, date, status: 'done' }] };
+      if (existing === 'done') return { ...current, habitLogs: [...filtered, { id: uid(), habitId: habit.id, date, status: 'skipped' }] };
+      return { ...current, habitLogs: filtered };
+    });
   };
 
   const toggleTask = (task: Task) =>
@@ -1090,16 +1102,31 @@ export default function App() {
             newTaskProjectId={newTaskProjectId}
             onClose={closeModal}
             onCreateLifeArea={name => {
-              const trimmed = name.trim();
+              const trimmed = name.trim().slice(0, 160);
               if (!trimmed) return '';
-              const existing = data.lifeAreas.find(a => a.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
-              if (existing) return existing.id;
-              const createdId = uid();
-              updateData(current => ({
-                ...current,
-                lifeAreas: [...current.lifeAreas, { id: createdId, name: trimmed, description: '', createdAt: new Date().toISOString() }],
-              }));
-              return createdId;
+              let resolvedId = '';
+              let hitLimit = false;
+              updateData(current => {
+                const existing = current.lifeAreas.find(a => a.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
+                if (existing) {
+                  resolvedId = existing.id;
+                  return current;
+                }
+                if (current.lifeAreas.length >= 50) {
+                  hitLimit = true;
+                  return current;
+                }
+                const createdId = uid();
+                resolvedId = createdId;
+                return {
+                  ...current,
+                  lifeAreas: [...current.lifeAreas, { id: createdId, name: trimmed, description: '', createdAt: new Date().toISOString() }],
+                };
+              });
+              if (hitLimit) {
+                notify(l('Maximum of 50 life areas reached.', 'Batas maksimal 50 area hidup telah tercapai.'));
+              }
+              return resolvedId;
             }}
             onDeleteItem={(kind, id, title) => {
               closeModal();
@@ -1110,24 +1137,24 @@ export default function App() {
               setDeleteTarget({ kind: 'review', id: date, title: prettyDate(date, undefined, locale) });
             }}
             onSave={(kind, value) => {
-              if (kind === 'goal') {
-                const goal = value as Goal;
-                const knowledge = mindWorkspace?.activeDataset ?? mindWorkspace?.sampleDataset ?? null;
-                setGoalAssessment(assessGoalFeasibility(goal, knowledge));
-              }
-              if (kind === 'project') {
-                const project = value as Project;
-                if (project.status === 'active' && !canActivateProject(data.projects, project.id)) {
-                  notify(
-                    l(
-                      `Active project limit reached (${MAX_ACTIVE_PROJECTS}). Complete or archive a project first.`,
-                      `Batas proyek aktif tercapai (${MAX_ACTIVE_PROJECTS}). Selesaikan atau arsipkan proyek terlebih dahulu.`,
-                    ),
-                  );
-                  return;
-                }
-              }
+              let saved = false;
+              let limitBlocked = false;
               updateData(current => {
+                if (kind === 'project') {
+                  const item = value as Project;
+                  if (item.status === 'active' && !canActivateProject(current.projects, item.id)) {
+                    limitBlocked = true;
+                    return current;
+                  }
+                  saved = true;
+                  return {
+                    ...current,
+                    projects: current.projects.some(x => x.id === item.id)
+                      ? current.projects.map(x => (x.id === item.id ? item : x))
+                      : [...current.projects, item],
+                  };
+                }
+                saved = true;
                 if (kind === 'task') {
                   const item = value as Task;
                   return {
@@ -1142,15 +1169,6 @@ export default function App() {
                     goals: current.goals.some(x => x.id === item.id) ? current.goals.map(x => (x.id === item.id ? item : x)) : [...current.goals, item],
                   };
                 }
-                if (kind === 'project') {
-                  const item = value as Project;
-                  return {
-                    ...current,
-                    projects: current.projects.some(x => x.id === item.id)
-                      ? current.projects.map(x => (x.id === item.id ? item : x))
-                      : [...current.projects, item],
-                  };
-                }
                 if (kind === 'habit') {
                   const item = value as Habit;
                   return {
@@ -1161,6 +1179,29 @@ export default function App() {
                 const item = value as DailyReview;
                 return { ...current, dailyReviews: [...current.dailyReviews.filter(x => x.date !== item.date), item] };
               });
+              if (limitBlocked) {
+                notify(
+                  l(
+                    `Active project limit reached (${MAX_ACTIVE_PROJECTS}). Complete or archive a project first.`,
+                    `Batas proyek aktif tercapai (${MAX_ACTIVE_PROJECTS}). Selesaikan atau arsipkan proyek terlebih dahulu.`,
+                  ),
+                );
+                return;
+              }
+              if (!saved) {
+                notify(
+                  l(
+                    'Workspace is temporarily read-only. Update the app to save changes.',
+                    'Ruang kerja sementara hanya-baca. Perbarui aplikasi untuk menyimpan perubahan.',
+                  ),
+                );
+                return;
+              }
+              if (kind === 'goal') {
+                const goal = value as Goal;
+                const knowledge = mindWorkspace?.activeDataset ?? mindWorkspace?.sampleDataset ?? null;
+                setGoalAssessment(assessGoalFeasibility(goal, knowledge));
+              }
               closeModal();
               notify(l('Saved', 'Tersimpan'));
             }}
