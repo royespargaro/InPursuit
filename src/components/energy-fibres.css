@@ -29,7 +29,9 @@
   width: 100%;
   height: 100%;
   opacity: 0.92;
-  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateZ(0);
+  touch-action: pan-y;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ip-energy-fibres--light .ip-energy-fibres-canvas {

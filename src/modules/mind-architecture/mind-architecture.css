@@ -108,12 +108,16 @@
     );
 }
 @media (max-width: 760px) {
+  .mind-architecture-shell .mind-page-masthead {
+    contain: paint;
+  }
   .mind-architecture-shell .mind-masthead-figure {
     top: -10%;
     right: -12%;
     width: 240px;
     height: 125%;
     opacity: 0.72;
+    transform: translate3d(0, 0, 0);
   }
   .mind-architecture-shell .mind-masthead-scrim {
     background:

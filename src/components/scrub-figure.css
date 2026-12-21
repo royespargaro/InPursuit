@@ -309,21 +309,39 @@
     radial-gradient(48% 48% at 24% 82%, rgba(255, 106, 0, 0.18), transparent 72%);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 767px) {
+  .ip-scrub-video {
+    transition: opacity 0.25s ease;
+    transform: translate3d(0, 0, 0);
+  }
+
   .ip-scrub-orbit {
     top: 8%;
     width: min(74%, 290px);
+    filter: none;
+    transform: translate3d(-50%, 0, 0);
+  }
+
+  .ip-orbit-ring-secondary {
+    animation: none;
+  }
+
+  .ip-orbit-node {
+    filter: none;
   }
 
   .ip-scrub-crest {
     top: 5.5%;
     width: 34px;
     height: 34px;
+    box-shadow: 0 0 14px -4px rgba(212, 255, 58, 0.28);
+    transform: translate3d(-50%, 0, 0);
   }
 
   .ip-scrub-crest-mark {
     width: 19px;
     height: 19px;
+    filter: none;
   }
 
   .ip-scrub-axis,

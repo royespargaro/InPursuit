@@ -151,13 +151,24 @@ export function ScrubFigure({
       if (targetTime !== requested) pump();
     };
 
+    let parallaxRaf = 0;
+    let latestNx = 0;
+
+    const flushParallax = () => {
+      parallaxRaf = 0;
+      if (root) {
+        root.style.setProperty('--ip-sig-yaw', `${(latestNx * -10).toFixed(2)}deg`);
+        root.style.setProperty('--ip-sig-shift', `${(latestNx * 10).toFixed(2)}px`);
+      }
+    };
+
     const handleMouseMove = (e: MouseEvent) => {
       const width = window.innerWidth || 1280;
-      // Subtle CSS custom-property parallax so the orbital signature feels mounted in 3D space
       if (root) {
-        const nx = clamp((e.clientX / width) * 2 - 1, -1, 1);
-        root.style.setProperty('--ip-sig-yaw', `${(nx * -10).toFixed(2)}deg`);
-        root.style.setProperty('--ip-sig-shift', `${(nx * 10).toFixed(2)}px`);
+        latestNx = clamp((e.clientX / width) * 2 - 1, -1, 1);
+        if (!parallaxRaf) {
+          parallaxRaf = window.requestAnimationFrame(flushParallax);
+        }
       }
 
       const d = getDuration();
@@ -198,6 +209,7 @@ export function ScrubFigure({
     document.addEventListener('visibilitychange', resetAnchor);
 
     return () => {
+      if (parallaxRaf) window.cancelAnimationFrame(parallaxRaf);
       v.removeEventListener('loadeddata', handleLoadedForCallback);
       v.removeEventListener('loadeddata', anchorFirstFrame);
       v.removeEventListener('error', handleError);

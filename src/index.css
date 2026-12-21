@@ -43,7 +43,6 @@ body::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  will-change: transform;
   background:
     radial-gradient(60% 42% at 5% 100%, rgba(255, 106, 0, 0.16), transparent 72%),
     radial-gradient(55% 48% at 100% 0%, rgba(35, 77, 204, 0.18), transparent 72%);
@@ -315,6 +314,7 @@ select:focus-visible {
   z-index: 1;
   margin-left: 246px;
   min-height: 100vh;
+  touch-action: pan-y;
 }
 
 .main-area--full {
@@ -337,7 +337,6 @@ select:focus-visible {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   z-index: 40;
-  will-change: transform;
 }
 
 .breadcrumbs {
@@ -378,9 +377,13 @@ select:focus-visible {
 }
 
 .avatar {
-  width: 32px;
-  height: 32px;
-  flex: none;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 34px;
+  padding: 0;
   border: 1px solid #555;
   border-radius: 50%;
   background: #111;
@@ -1791,10 +1794,11 @@ select:focus-visible {
     height: calc(52px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 12px 0;
     gap: 8px;
-    background: rgba(9, 10, 11, 0.98);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    background: #090a0b;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     z-index: 40;
+    transform: translate3d(0, 0, 0);
   }
 
   .mobile-brand {
@@ -2082,7 +2086,6 @@ select:focus-visible {
 
   .matrix-nav .icon-btn,
   .delete-mini,
-  .avatar,
   .picker-item,
   .segmented button,
   .today-bottom button,
@@ -2092,6 +2095,25 @@ select:focus-visible {
   .clear-priorities,
   .toggle-field {
     min-height: 42px;
+  }
+
+  .avatar {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    aspect-ratio: 1 / 1;
+    flex: 0 0 36px;
+    padding: 0;
+  }
+
+  /* Expand invisible tap hit area to ~44x44 without stretching the circular icon */
+  .avatar::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
   }
 
   .delete-mini {

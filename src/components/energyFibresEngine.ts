@@ -779,12 +779,21 @@ export function mountEnergyFibres(
     blurE2 = createRenderTarget(gl!, Math.max(1, width >> 3), Math.max(1, height >> 3), useHalfFloat);
   };
 
+  const isCoarsePointer = (() => {
+    try {
+      return window.matchMedia('(pointer: coarse)').matches;
+    } catch {
+      return false;
+    }
+  })();
+  const isAmbientMobileStatic = isAmbient && (isNarrow() || isCoarsePointer);
+
   const resize = () => {
     if (disposed || !gl) return;
     const rect = canvas.getBoundingClientRect();
     const cssW = Math.max(1, rect.width || window.innerWidth);
     const cssH = Math.max(1, rect.height || window.innerHeight);
-    const maxDpr = isAmbient ? 1.25 : cssW <= 820 ? 1.25 : 1.6;
+    const maxDpr = isAmbient ? 1.15 : cssW <= 820 ? 1.15 : 1.5;
     dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const nextW = Math.max(1, Math.round(cssW * dpr));
     const nextH = Math.max(1, Math.round(cssH * dpr));
@@ -794,6 +803,9 @@ export function mountEnergyFibres(
     canvas.width = width;
     canvas.height = height;
     allocateTargets();
+    if (isAmbientMobileStatic && !config.paused) {
+      renderFrame(performance.now());
+    }
   };
 
   const runBlurPass = (src: RenderTarget, dst: RenderTarget, dx: number, dy: number) => {
@@ -922,8 +934,16 @@ export function mountEnergyFibres(
     gl.bindVertexArray(null);
   };
 
+  let scrollPaused = false;
+  let scrollTimer = 0;
+
   const shouldRunLoop = () =>
-    !disposed && !config.reducedMotion && !config.paused && !document.hidden;
+    !disposed &&
+    !config.reducedMotion &&
+    !config.paused &&
+    !isAmbientMobileStatic &&
+    !scrollPaused &&
+    !document.hidden;
 
   const stopLoop = () => {
     if (rafId) {
@@ -948,6 +968,17 @@ export function mountEnergyFibres(
     }
   };
 
+  const handleScroll = () => {
+    if (!isAmbient || isAmbientMobileStatic) return;
+    scrollPaused = true;
+    stopLoop();
+    if (scrollTimer) window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => {
+      scrollPaused = false;
+      startLoopIfAllowed();
+    }, 140);
+  };
+
   const handleVisibilityChange = () => {
     if (document.hidden) stopLoop();
     else startLoopIfAllowed();
@@ -960,11 +991,14 @@ export function mountEnergyFibres(
   };
   canvas.addEventListener('webglcontextlost', handleContextLost, false);
   document.addEventListener('visibilitychange', handleVisibilityChange);
+  if (isAmbient && !isAmbientMobileStatic) {
+    window.addEventListener('scroll', handleScroll, { passive: true });
+  }
 
   resize();
   startMs = performance.now();
   lastMs = startMs;
-  if (config.reducedMotion) {
+  if (config.reducedMotion || isAmbientMobileStatic) {
     if (!config.paused) renderFrame(startMs);
   } else if (!config.paused && !document.hidden) {
     rafId = window.requestAnimationFrame(loop);
@@ -977,8 +1011,14 @@ export function mountEnergyFibres(
         stopLoop();
         return;
       }
-      if (config.reducedMotion) {
+      if (config.reducedMotion || isAmbientMobileStatic) {
         stopLoop();
+        // Snap weights immediately on static mobile ambient updates so formation change is visible
+        const fIdx = FORMATION_INDEX[config.formation];
+        weights[0] = fIdx === 0 ? 1 : 0;
+        weights[1] = fIdx === 1 ? 1 : 0;
+        weights[2] = fIdx === 2 ? 1 : 0;
+        exposureVal = EXPOSURE_SCALE[config.exposure] * (isAmbient ? 0.62 : 1.0);
         renderFrame(performance.now());
       } else {
         startLoopIfAllowed();
@@ -993,8 +1033,10 @@ export function mountEnergyFibres(
       if (disposed) return;
       disposed = true;
       stopLoop();
+      if (scrollTimer) window.clearTimeout(scrollTimer);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('scroll', handleScroll);
       disposeTarget(gl!, sharpRt);
       disposeTarget(gl!, blurQ1);
       disposeTarget(gl!, blurQ2);

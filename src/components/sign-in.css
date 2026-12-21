@@ -27,7 +27,7 @@
   background: var(--hero-bg);
   color: var(--hero-ink);
   font-family: var(--font-sans, 'Instrument Sans', system-ui, -apple-system, sans-serif);
-  overflow-x: hidden;
+  overflow-x: clip;
   isolation: isolate;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -628,6 +628,28 @@
   .ip-hero-footer {
     padding: 10px 16px max(16px, env(safe-area-inset-bottom, 16px));
     gap: 10px;
+  }
+
+  .ip-hero-shell {
+    touch-action: pan-y;
+  }
+
+  .ip-hero-header .lang-toggle,
+  .ip-hero-icon-btn,
+  .ip-hero-btn-secondary,
+  .ip-hero-exposure-btn,
+  .ip-hero-pillars {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(12, 13, 17, 0.88);
+  }
+
+  .ip-hero-shell[data-hero-theme='light'] .ip-hero-header .lang-toggle,
+  .ip-hero-shell[data-hero-theme='light'] .ip-hero-icon-btn,
+  .ip-hero-shell[data-hero-theme='light'] .ip-hero-btn-secondary,
+  .ip-hero-shell[data-hero-theme='light'] .ip-hero-exposure-btn,
+  .ip-hero-shell[data-hero-theme='light'] .ip-hero-pillars {
+    background: rgba(245, 243, 238, 0.92);
   }
 
   .ip-hero-pillar-btn {
