@@ -91,7 +91,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(114,227,168,0.09),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(108,168,220,0.11),transparent_72%),rgba(11,13,19,0.92)] p-5 sm:p-7">
         <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
           Temporal Provenance & Project Lifecycles
         </p>
@@ -113,7 +113,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
 
       {/* Section 1: Dated Memory Note Chronicle */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-        <div className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+        <div className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
           <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-base font-semibold tracking-tight text-[#f5f5f3]">
               Source Update Chronicle (Jul – Nov 2026)
@@ -199,7 +199,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
         </div>
 
         {/* Right Snapshot Inspector */}
-        <div className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] flex flex-col overflow-hidden">
+        <div className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] flex flex-col overflow-hidden">
           <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6">
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs text-[#d4ff3a]">
@@ -262,7 +262,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
       </section>
 
       {/* Section 2: Project, Experience & Goal Lifecycle Matrix */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] px-5 py-4 sm:px-6">
           <div>
             <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight text-[#f5f5f3]">
@@ -363,7 +363,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
       </section>
 
       {/* Section 3: Recorded Contradictions & Conflicts */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
         <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6">
           <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#ff8b3d]">
             <AlertTriangle className="h-3.5 w-3.5" />
@@ -411,7 +411,7 @@ export const EvolutionView: React.FC<EvolutionViewProps> = ({
       </section>
 
       {/* Section 4: V4 Conversation Evolution Schema Readiness */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
+      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6">
         <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#9ba3b0]">
           <Layers className="h-3.5 w-3.5 text-[#d4ff3a]" />
           <span>3-Layer Evolution Architecture (Awaiting conversations.json)</span>

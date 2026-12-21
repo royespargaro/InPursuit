@@ -94,7 +94,7 @@ export const AtlasView: React.FC<AtlasViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
       {/* Section Masthead */}
-      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7 md:flex-row md:items-end md:justify-between">
+      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(114,227,168,0.09),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(108,168,220,0.11),transparent_72%),rgba(11,13,19,0.92)] p-5 sm:p-7 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
             Domain Encyclopedia · {coverageRows.length - 1} Disciplines
@@ -125,7 +125,7 @@ export const AtlasView: React.FC<AtlasViewProps> = ({
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
         {/* Left Domain Navigation Rail */}
         <aside className="lg:col-span-4 xl:col-span-3">
-          <div className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+          <div className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
             <div className="border-b border-white/[0.07] px-4 py-3 flex items-center justify-between">
               <span className="font-mono text-[11px] uppercase tracking-wider text-[#9ba3b0]">
                 Index of Domains
@@ -199,7 +199,7 @@ export const AtlasView: React.FC<AtlasViewProps> = ({
         {/* Right Domain Monograph */}
         <div className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
           {activeCoverage && (
-            <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6 lg:p-8">
+            <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6 lg:p-8">
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.07] pb-5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-[#9ba3b0]">
@@ -369,7 +369,7 @@ export const AtlasView: React.FC<AtlasViewProps> = ({
           )}
 
           {/* Filterable Domain Entries Catalog */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+          <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4 sm:px-6">
               <div>
                 <h3 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3]">

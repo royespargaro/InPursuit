@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowRight,
   ArrowUpRight,
   Box,
@@ -24,10 +25,17 @@ import type {
 } from '../../types/knowledge';
 import type { MindSyncState } from '../../context/MindWorkspaceContext';
 import { CognitiveArchitecturePanel } from '../CognitiveArchitecturePanel';
+import { ContradictionEnginePanel } from '../ContradictionEnginePanel';
 import { ContextualRetrievalPanel } from '../ContextualRetrievalPanel';
 import { ExecutionIntelligencePanel } from '../ExecutionIntelligencePanel';
 import { ScrubFigure } from '../../../../components/ScrubFigure';
 import { computeMindInsights } from '../../services/mindBuilder';
+import { computeIntellectualWeather } from '../../utils/observatoryDiagnostics';
+import {
+  BrainCoreOverlay,
+  type BrainCoreOverlayHandle,
+  type BrainProjectionSnapshot,
+} from '../BrainCoreOverlay';
 import type {
   ConstellationLens,
   SpatialConstellationHandle,
@@ -53,7 +61,7 @@ const OVERVIEW_BASIS_FILTER: Record<ConnectionBasis, boolean> = {
   established_academic: false,
 };
 
-type IntelTabId = 'architecture' | 'retrieval' | 'execution';
+type IntelTabId = 'architecture' | 'retrieval' | 'execution' | 'integrity';
 
 const LENS_META: ReadonlyArray<{
   id: ConstellationLens;
@@ -79,10 +87,10 @@ const LENS_META: ReadonlyArray<{
 
 const EVIDENCE_ORDER: EvidenceGrade[] = ['Q4', 'Q3', 'Q2', 'Q1'];
 const EVIDENCE_COLORS: Record<EvidenceGrade, string> = {
-  Q4: '#d4ff3a',
+  Q4: '#f5f5f3',
   Q3: '#72e3a8',
-  Q2: '#89a8ff',
-  Q1: '#ff8b3d',
+  Q2: '#6ca8dc',
+  Q1: '#e09f5a',
 };
 
 const EVIDENCE_LABELS: Record<EvidenceGrade, string> = {
@@ -150,9 +158,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const spatialRef = useRef<SpatialConstellationHandle | null>(null);
+  const brainOverlayRef = useRef<BrainCoreOverlayHandle | null>(null);
   const [webglAvailable, setWebglAvailable] = useState<boolean>(() => detectWebGLSupport());
   const [stageMode, setStageMode] = useState<'3d' | '2d'>(() => (detectWebGLSupport() ? '3d' : '2d'));
+  const handleProjectionFrame = useCallback((snapshot: BrainProjectionSnapshot) => {
+    brainOverlayRef.current?.updateProjection(snapshot);
+  }, []);
   const [lens, setLens] = useState<ConstellationLens>('domains');
+  const [showWeather, setShowWeather] = useState<boolean>(false);
   const [intelTab, setIntelTab] = useState<IntelTabId>('architecture');
   const [focusedDomain, setFocusedDomain] = useState<string>('all');
   const [hoveredNode, setHoveredNode] = useState<{
@@ -172,6 +185,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     () => computeMindInsights(dataset, hypothesisDecisions, hideSensitive),
     [dataset, hypothesisDecisions, hideSensitive]
   );
+
+  const weatherSummary = useMemo(
+    () => computeIntellectualWeather(dataset, hideSensitive),
+    [dataset, hideSensitive]
+  );
+
+  const domainWeatherMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const [domain, metrics] of Object.entries(weatherSummary.byDomain)) {
+      map[domain] = metrics.intensity;
+    }
+    return map;
+  }, [weatherSummary]);
 
   const domainButtons = useMemo(() => {
     const counts = new Map<string, number>();
@@ -565,6 +591,44 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
     ctx.globalAlpha = 1;
     screenNodesRef.current = projected;
+
+    // Sync translucent BrainCoreOverlay with 2D preview projection
+    const brainOverlay = brainOverlayRef.current;
+    if (brainOverlay) {
+      const hubs2d = Array.from(layout.clusters.values())
+        .filter((c) => c.domain !== '(no domain)')
+        .slice(0, 10)
+        .map((c) => ({
+          id: `hub:${c.domain}`,
+          label: c.theme.shortName,
+          domain: c.domain,
+          color: c.theme.color,
+          x: offsetX + c.x * scale,
+          y: offsetY + c.y * scale,
+          isActive: focusedDomain === c.domain,
+        }));
+      const hovItem = hovId ? projected.find((p) => p.id === hovId) : undefined;
+      brainOverlay.updateProjection({
+        width,
+        height,
+        coreX: lens === 'domains' ? cxCore : width * 0.5,
+        coreY: lens === 'domains' ? cyCore : height * 0.42,
+        brainX: lens === 'domains' ? cxCore : width * 0.5,
+        brainY: lens === 'domains' ? cyCore : height * 0.4,
+        scale: width < 640 ? 0.85 : 1.0,
+        yaw: 0,
+        pitch: 0,
+        hubs: hubs2d,
+        focusNode: hovItem
+          ? {
+              x: hovItem.x,
+              y: hovItem.y,
+              color: getDomainTheme(hovItem.domain).color,
+              domain: hovItem.domain,
+            }
+          : null,
+      });
+    }
   }, [dataset, focusedDomain, hideSensitive, hypothesisDecisions, layout, lens]);
 
   const is3DStageActive = stageMode === '3d' && webglAvailable && dataset.raw.nodes.length > 0;
@@ -692,7 +756,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* 1. Calm Editorial Masthead with interactive Mind intro figure */}
-      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.08] bg-[#0a0c11] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
+      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.08] bg-[#0b0d13] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
         <ScrubFigure
           variant="mind-intro"
           className="mind-masthead-figure"
@@ -752,14 +816,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* 2. Solar Atlas Centerpiece + Lens Controls + 4 Metrics Strip */}
       <section
         aria-label="Knowledge graph centerpiece"
-        className="overflow-hidden rounded-[22px] border border-white/[0.09] bg-[#05070b]"
+        className="overflow-hidden rounded-[22px] border border-white/[0.09] bg-[#07080c]"
       >
         {/* Top Stage Control Bar: Lens Switcher + 3D/2D + Reset + Full Map */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#0a0c11] px-3.5 py-2.5 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#0b0d13] px-3.5 py-2.5 sm:px-6">
           <div
             role="tablist"
             aria-label="Knowledge map lens"
-            className="inline-flex w-full sm:w-auto items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-white/[0.08] bg-[#05070b] p-0.5"
+            className="inline-flex w-full sm:w-auto items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-white/[0.08] bg-[#07080c] p-0.5"
           >
             {LENS_META.map((item) => {
               const active = lens === item.id;
@@ -817,6 +881,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
             )}
 
+            {weatherSummary.hasAnySignal && (
+              <button
+                type="button"
+                aria-pressed={showWeather}
+                onClick={() => setShowWeather((v) => !v)}
+                title={`Evidence field derived from Q3/Q4 density, semantic links, and dated sources${weatherSummary.maxLatestDate ? ` (latest ${weatherSummary.maxLatestDate})` : ''}`}
+                className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap shrink-0 ${
+                  showWeather
+                    ? 'border-[#72e3a8]/50 bg-[#72e3a8]/12 text-[#72e3a8]'
+                    : 'border-white/[0.08] bg-[#07080c] text-[#9ba3b0] hover:text-[#f5f5f3]'
+                }`}
+              >
+                <Activity className="h-3 w-3 shrink-0" />
+                <span className="hidden sm:inline">Evidence Field</span>
+              </button>
+            )}
+
             {is3DStageActive && (
               <button
                 type="button"
@@ -825,7 +906,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   spatialRef.current?.fitUniverse();
                 }}
                 title="Reset 3D camera"
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-white/[0.08] bg-[#05070b] px-2.5 py-1 font-mono text-[11px] text-[#9ba3b0] hover:border-white/25 hover:text-[#f5f5f3] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-white/[0.08] bg-[#07080c] px-2.5 py-1 font-mono text-[11px] text-[#9ba3b0] hover:border-white/25 hover:text-[#f5f5f3] transition-colors whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span className="hidden sm:inline">Reset</span>
@@ -884,12 +965,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Unobstructed Solar Atlas Stage */}
         <div
           ref={stageRef}
-          className="relative h-[285px] sm:h-[390px] lg:h-[440px] w-full overflow-hidden will-change-transform bg-[#05070b]"
+          className="relative h-[285px] sm:h-[390px] lg:h-[440px] w-full overflow-hidden will-change-transform bg-[#07080c]"
         >
           {is3DStageActive ? (
             <Suspense
               fallback={
-                <div className="flex h-full w-full items-center justify-center bg-[#05070b] font-mono text-xs text-white/45">
+                <div className="flex h-full w-full items-center justify-center bg-[#07080c] font-mono text-xs text-white/45">
                   Loading 3D constellation…
                 </div>
               }
@@ -910,6 +991,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 hypothesisDecisions={hypothesisDecisions}
                 compactPreview
                 lens={lens}
+                domainWeather={domainWeatherMap}
+                showWeather={showWeather}
+                onProjectionFrame={handleProjectionFrame}
                 onSelectNode={handleSpatialSelect}
                 onHoverNode={handleSpatialHover}
                 onFocusDomain={(dom) => setFocusedDomain(dom ?? 'all')}
@@ -924,6 +1008,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={handleCanvasClick}
               aria-label="Interactive knowledge graph constellation"
               className="block h-full w-full cursor-pointer will-change-transform"
+            />
+          )}
+
+          {dataset.raw.nodes.length > 0 && (
+            <BrainCoreOverlay
+              ref={brainOverlayRef}
+              lens={lens}
+              focusedDomain={focusedDomain === 'all' ? null : focusedDomain}
+              activeNode={hoveredNode ? dataset.nodeById.get(hoveredNode.id) ?? null : null}
+              activeBasisFilter={OVERVIEW_BASIS_FILTER}
+              compact
+              domainWeather={domainWeatherMap}
+              showWeather={showWeather}
             />
           )}
 
@@ -995,7 +1092,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         {/* 3. Metrics: 4 Crisp Tabular Slots */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-white/[0.08] bg-[#0a0c11]">
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-white/[0.08] bg-[#0b0d13]">
           <div className="p-4 sm:p-5 border-b lg:border-b-0 border-r border-white/[0.07]">
             <p className="font-mono text-[11px] text-[#8c96a4]">Nodes</p>
             <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#f5f5f3]">
@@ -1040,7 +1137,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section
           aria-label="Inferred connections review panel"
-          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#0a0c11] p-5 sm:p-6"
+          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#0b0d13] p-5 sm:p-6"
         >
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1147,10 +1244,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="lg:col-span-5 flex flex-col gap-6">
           <section
             aria-label="Key insight"
-            className="rounded-2xl border border-[#89a8ff]/20 bg-[#0a0c11] p-5 sm:p-6"
+            className="rounded-2xl border border-[#8fc3df]/20 bg-[#0b0d13] p-5 sm:p-6"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-[11px] text-[#89a8ff]">Key Insight</p>
+              <p className="font-mono text-[11px] text-[#8fc3df]">Key Insight</p>
               <button
                 type="button"
                 onClick={() => onNavigateView('patterns')}
@@ -1170,7 +1267,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <section
             aria-label="Recent exploration"
-            className="flex-1 rounded-2xl border border-white/[0.08] bg-[#0a0c11] p-5 sm:p-6"
+            className="flex-1 rounded-2xl border border-white/[0.08] bg-[#0b0d13] p-5 sm:p-6"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[11px] text-[#d4ff3a]">Recent Exploration</p>
@@ -1241,6 +1338,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 { id: 'architecture', label: 'Cognitive Architecture' },
                 { id: 'retrieval', label: 'Contextual Retrieval' },
                 { id: 'execution', label: 'Execution Intelligence' },
+                { id: 'integrity', label: 'Integrity Diagnostics' },
               ] as const
             ).map((tab) => {
               const active = intelTab === tab.id;
@@ -1287,6 +1385,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             hideSensitive={hideSensitive}
             sensitiveNodeIds={dataset.sensitiveNodeIds}
             onFocusNode={(nodeId) => onFocusNodeInGraph(nodeId, 'graph')}
+          />
+        )}
+        {intelTab === 'integrity' && (
+          <ContradictionEnginePanel
+            dataset={dataset}
+            hypothesisDecisions={hypothesisDecisions}
+            hideSensitive={hideSensitive}
+            onFocusNodeInGraph={(nodeId) => onFocusNodeInGraph(nodeId, 'graph')}
+            compact
           />
         )}
       </section>

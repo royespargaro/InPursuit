@@ -22,6 +22,7 @@ import {
   type ClusterAnchor,
   type PositionedNode,
 } from '../utils/dataset';
+import type { BrainProjectionSnapshot, ProjectedAnchor } from './BrainCoreOverlay';
 
 export type ConstellationLens = 'domains' | 'evidence' | 'execution';
 
@@ -47,6 +48,14 @@ export interface SpatialConstellation3DProps {
   hypothesisDecisions: Record<string, HypothesisDecision>;
   compactPreview?: boolean;
   lens?: ConstellationLens;
+  /** Expand vertical ring spacing into an exploded architectural view */
+  explodedLayers?: boolean;
+  /** Optional real domain evidence/recency intensities (0..1) for Intellectual Weather mode */
+  domainWeather?: Record<string, number> | null;
+  /** Enables subtle halo modulation derived strictly from real domainWeather data */
+  showWeather?: boolean;
+  /** Imperative camera projection callback for syncing lightweight SVG overlays */
+  onProjectionFrame?: (snapshot: BrainProjectionSnapshot) => void;
   onSelectNode: (nodeId: string | null) => void;
   onHoverNode: (nodeId: string | null) => void;
   onFocusDomain?: (domain: string | null) => void;
@@ -131,10 +140,22 @@ const EVIDENCE_BANDS: ReadonlyArray<{
   colorHex: number;
   opacity: number;
 }> = [
-  { grade: 'Q4', y: 15, label: 'Q4 · Practiced Core', colorHex: 0xd4ff3a, opacity: 0.42 },
-  { grade: 'Q3', y: 5, label: 'Q3 · Grounded', colorHex: 0x72e3a8, opacity: 0.34 },
-  { grade: 'Q2', y: -5, label: 'Q2 · Developing', colorHex: 0x89a8ff, opacity: 0.28 },
-  { grade: 'Q1', y: -15, label: 'Q1 · Emerging', colorHex: 0xff8b3d, opacity: 0.26 },
+  { grade: 'Q4', y: 15, label: 'Q4 · Practiced Core', colorHex: 0xf5f5f3, opacity: 0.44 },
+  { grade: 'Q3', y: 5, label: 'Q3 · Grounded', colorHex: 0x72e3a8, opacity: 0.36 },
+  { grade: 'Q2', y: -5, label: 'Q2 · Developing', colorHex: 0x6ca8dc, opacity: 0.28 },
+  { grade: 'Q1', y: -15, label: 'Q1 · Emerging', colorHex: 0xe09f5a, opacity: 0.26 },
+];
+
+const EXECUTION_TIERS: ReadonlyArray<{
+  y: number;
+  rRatio: number;
+  label: string;
+  colorHex: number;
+  opacity: number;
+}> = [
+  { y: 16, rRatio: 0.56, label: 'Goals · Strategic Arc', colorHex: 0xd4ff3a, opacity: 0.38 },
+  { y: 5, rRatio: 0.72, label: 'Projects, Habits & Tasks', colorHex: 0x72e3a8, opacity: 0.28 },
+  { y: -8, rRatio: 0.9, label: 'Knowledge Foundation', colorHex: 0x6ca8dc, opacity: 0.22 },
 ];
 
 const EVIDENCE_Y: Record<EvidenceGrade, number> = {
@@ -365,10 +386,23 @@ function computeAtlasCoords(
   return { nodeRecords, sphereList, diamondList, clusterPosMap, maxRadius };
 }
 
-function getTargetPos(rec: Node3DRecord, lens: ConstellationLens): THREE.Vector3 {
-  if (lens === 'evidence') return rec.evidencePos;
-  if (lens === 'execution') return rec.executionPos;
-  return rec.domainPos;
+function getTargetPos(
+  rec: Node3DRecord,
+  lens: ConstellationLens,
+  exploded = false,
+  out?: THREE.Vector3
+): THREE.Vector3 {
+  const base =
+    lens === 'evidence'
+      ? rec.evidencePos
+      : lens === 'execution'
+        ? rec.executionPos
+        : rec.domainPos;
+  const yMult = exploded ? (lens === 'domains' ? 1.85 : 1.38) : 1.0;
+  if (out) {
+    return out.set(base.x, base.y * yMult, base.z);
+  }
+  return base;
 }
 
 function getLensColor(rec: Node3DRecord, lens: ConstellationLens): THREE.Color {
@@ -438,6 +472,10 @@ export const SpatialConstellation3D = forwardRef<
     hypothesisDecisions,
     compactPreview = false,
     lens = 'domains',
+    explodedLayers = false,
+    domainWeather = null,
+    showWeather = false,
+    onProjectionFrame,
     onSelectNode,
     onHoverNode,
     onFocusDomain,
@@ -478,6 +516,10 @@ export const SpatialConstellation3D = forwardRef<
     hypothesisDecisions,
     compactPreview,
     lens,
+    explodedLayers,
+    domainWeather,
+    showWeather,
+    onProjectionFrame,
     onSelectNode,
     onHoverNode,
     onFocusDomain,
@@ -498,6 +540,10 @@ export const SpatialConstellation3D = forwardRef<
     hypothesisDecisions,
     compactPreview,
     lens,
+    explodedLayers,
+    domainWeather,
+    showWeather,
+    onProjectionFrame,
     onSelectNode,
     onHoverNode,
     onFocusDomain,
@@ -622,7 +668,7 @@ export const SpatialConstellation3D = forwardRef<
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.35 : 1.75)
     );
-    renderer.setClearColor(0x05070b, 1);
+    renderer.setClearColor(0x07080c, 1);
 
     const rect = container.getBoundingClientRect();
     let viewW = Math.max(240, Math.round(rect.width || 800));
@@ -639,8 +685,8 @@ export const SpatialConstellation3D = forwardRef<
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05070b);
-    scene.fog = new THREE.FogExp2(0x05070b, 0.0046);
+    scene.background = new THREE.Color(0x07080c);
+    scene.fog = new THREE.FogExp2(0x07080c, 0.0044);
 
     // Procedural studio environment map for crisp metallic & satin node readability
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -760,13 +806,13 @@ export const SpatialConstellation3D = forwardRef<
     staticMats.push(crossMat);
     atlasGroup.add(new THREE.LineSegments(crossGeom, crossMat));
 
-    // Quiet center anchor ring (signals the origin cleanly)
-    const centerRingGeom = new THREE.RingGeometry(1.15, 1.38, 48);
+    // Quiet center anchor ring + precision celestial gimbal ring
+    const centerRingGeom = new THREE.RingGeometry(1.15, 1.42, 48);
     centerRingGeom.rotateX(-Math.PI / 2);
     const centerRingMat = new THREE.MeshBasicMaterial({
       color: 0xd4ff3a,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -774,9 +820,34 @@ export const SpatialConstellation3D = forwardRef<
     staticMats.push(centerRingMat);
     const centerRingMesh = new THREE.Mesh(centerRingGeom, centerRingMat);
     atlasGroup.add(centerRingMesh);
+
+    const gimbalRingGeom = createRingLineGeometry(4.2, 64);
+    const gimbalRingMat = new THREE.LineBasicMaterial({
+      color: 0xa99ce2,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    staticGeoms.push(gimbalRingGeom);
+    staticMats.push(gimbalRingMat);
+    const coreGimbalRing = new THREE.Line(gimbalRingGeom, gimbalRingMat);
+    coreGimbalRing.rotation.x = 0.28;
+    coreGimbalRing.rotation.z = 0.14;
+    atlasGroup.add(coreGimbalRing);
+
+    const outerCelestialGeom = createRingLineGeometry(maxR + 3.4, 128);
+    const outerCelestialMat = new THREE.LineBasicMaterial({
+      color: 0x6ca8dc,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    staticGeoms.push(outerCelestialGeom);
+    staticMats.push(outerCelestialMat);
+    atlasGroup.add(new THREE.Line(outerCelestialGeom, outerCelestialMat));
     scene.add(atlasGroup);
 
-    // ---- 2. Evidence Lens: 4 Clean Glass Horizon Rings (Q4 top → Q1 base) ----
+    // ---- 2. Evidence Monolith: 4 Clean Glass Horizon Floors (Q4 top → Q1 base) ----
     const evidencePlanesGroup = new THREE.Group();
     const evRingRadius = maxR * 0.88;
     EVIDENCE_BANDS.forEach((band) => {
@@ -792,13 +863,25 @@ export const SpatialConstellation3D = forwardRef<
       staticMats.push(rm);
       evidencePlanesGroup.add(new THREE.Line(rg, rm));
 
+      const innerRg = createRingLineGeometry(evRingRadius * 0.52, 64);
+      innerRg.translate(0, band.y, 0);
+      const innerRm = new THREE.LineBasicMaterial({
+        color: band.colorHex,
+        transparent: true,
+        opacity: band.opacity * 0.34,
+        depthWrite: false,
+      });
+      staticGeoms.push(innerRg);
+      staticMats.push(innerRm);
+      evidencePlanesGroup.add(new THREE.Line(innerRg, innerRm));
+
       const dg = new THREE.CircleGeometry(evRingRadius, 64);
       dg.rotateX(-Math.PI / 2);
       dg.translate(0, band.y, 0);
       const dm = new THREE.MeshBasicMaterial({
         color: band.colorHex,
         transparent: true,
-        opacity: 0.022,
+        opacity: 0.026,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -809,17 +892,14 @@ export const SpatialConstellation3D = forwardRef<
     evidencePlanesGroup.visible = initLens === 'evidence';
     scene.add(evidencePlanesGroup);
 
-    // ---- 3. Execution Lens: 3 Tier Rings (Goals → Active Work → Knowledge) ----
+    // ---- 3. Execution Monolith: 3 Translucent Architectural Tiers (Goals → Active Work → Knowledge) ----
     const executionPlanesGroup = new THREE.Group();
-    [
-      { y: 16, r: maxR * 0.56, color: 0xd4ff3a, opacity: 0.34 },
-      { y: 5, r: maxR * 0.72, color: 0xff8b3d, opacity: 0.25 },
-      { y: -8, r: maxR * 0.9, color: 0x89a8ff, opacity: 0.2 },
-    ].forEach((tier) => {
-      const rg = createRingLineGeometry(tier.r, 96);
+    EXECUTION_TIERS.forEach((tier) => {
+      const tierR = maxR * tier.rRatio;
+      const rg = createRingLineGeometry(tierR, 96);
       rg.translate(0, tier.y, 0);
       const rm = new THREE.LineBasicMaterial({
-        color: tier.color,
+        color: tier.colorHex,
         transparent: true,
         opacity: tier.opacity,
         depthWrite: false,
@@ -827,6 +907,20 @@ export const SpatialConstellation3D = forwardRef<
       staticGeoms.push(rg);
       staticMats.push(rm);
       executionPlanesGroup.add(new THREE.Line(rg, rm));
+
+      const dg = new THREE.CircleGeometry(tierR, 64);
+      dg.rotateX(-Math.PI / 2);
+      dg.translate(0, tier.y, 0);
+      const dm = new THREE.MeshBasicMaterial({
+        color: tier.colorHex,
+        transparent: true,
+        opacity: 0.024,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      staticGeoms.push(dg);
+      staticMats.push(dm);
+      executionPlanesGroup.add(new THREE.Mesh(dg, dm));
     });
     executionPlanesGroup.visible = initLens === 'execution';
     scene.add(executionPlanesGroup);
@@ -885,6 +979,8 @@ export const SpatialConstellation3D = forwardRef<
     let lastCameraSig = '';
     let morphProgress = 1;
     let morphingNodes = false;
+    let explodedScale = propsRef.current.explodedLayers ? 1.38 : 1.0;
+    const _targetTmp = new THREE.Vector3();
     let clusterDomLabels: Array<{
       domain: string;
       pos: THREE.Vector3;
@@ -892,8 +988,9 @@ export const SpatialConstellation3D = forwardRef<
       el: HTMLButtonElement;
     }> = [];
     let evidenceDomLabels: Array<{ y: number; el: HTMLDivElement }> = [];
+    let executionDomLabels: Array<{ y: number; rRatio: number; el: HTMLDivElement }> = [];
 
-    // Build quiet Evidence band side labels (shown only in evidence lens)
+    // Build quiet Monolith side labels (shown only in Evidence / Execution lenses)
     const labelLayerInit = labelLayerRef.current;
     if (labelLayerInit) {
       evidenceDomLabels = EVIDENCE_BANDS.map((band) => {
@@ -901,12 +998,24 @@ export const SpatialConstellation3D = forwardRef<
         el.className =
           'pointer-events-none absolute left-0 top-0 whitespace-nowrap font-mono text-[10px] tracking-[0.04em]';
         el.style.color = `#${band.colorHex.toString(16).padStart(6, '0')}`;
-        el.style.opacity = '0.8';
+        el.style.opacity = '0.84';
         el.style.display = 'none';
         el.style.willChange = 'transform';
         el.textContent = band.label;
         labelLayerInit.appendChild(el);
         return { y: band.y, el };
+      });
+      executionDomLabels = EXECUTION_TIERS.map((tier) => {
+        const el = document.createElement('div');
+        el.className =
+          'pointer-events-none absolute left-0 top-0 whitespace-nowrap font-mono text-[10px] tracking-[0.04em]';
+        el.style.color = `#${tier.colorHex.toString(16).padStart(6, '0')}`;
+        el.style.opacity = '0.82';
+        el.style.display = 'none';
+        el.style.willChange = 'transform';
+        el.textContent = tier.label;
+        labelLayerInit.appendChild(el);
+        return { y: tier.y, rRatio: tier.rRatio, el };
       });
     }
 
@@ -1015,10 +1124,15 @@ export const SpatialConstellation3D = forwardRef<
       }
       if (hubNodesCache.length === 0) return;
       const stemPos: number[] = [];
-      const floorY = propsRef.current.lens === 'evidence' ? -15 : -2.2;
+      const activeLens = propsRef.current.lens;
+      const floorY = activeLens === 'evidence' ? -15 * explodedScale : activeLens === 'execution' ? -8 * explodedScale : -2.2;
       for (let i = 0; i < hubNodesCache.length; i++) {
         const r = hubNodesCache[i];
         stemPos.push(r.vec.x, r.vec.y, r.vec.z, r.vec.x, floorY, r.vec.z);
+        // Subtle radial celestial spoke anchoring Discipline hubs to the central Core
+        if (activeLens === 'domains' && r.pos.node.type === 'Discipline') {
+          stemPos.push(r.vec.x, r.vec.y, r.vec.z, 0, 0, 0);
+        }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(stemPos, 3));
@@ -1027,7 +1141,7 @@ export const SpatialConstellation3D = forwardRef<
         new THREE.LineBasicMaterial({
           color: _hubLineColor,
           transparent: true,
-          opacity: 0.42,
+          opacity: 0.44,
           depthWrite: false,
         })
       );
@@ -1142,7 +1256,8 @@ export const SpatialConstellation3D = forwardRef<
           } else if (active) {
             mesh.setColorAt(i, baseCol);
           } else {
-            _colorTmp.copy(baseCol).lerp(_dimColor, 0.84);
+            // Unrelated content gracefully recedes to ~28% contrast (readable, never vanished)
+            _colorTmp.copy(baseCol).lerp(_dimColor, 0.72);
             mesh.setColorAt(i, _colorTmp);
           }
         }
@@ -1154,7 +1269,9 @@ export const SpatialConstellation3D = forwardRef<
       updateList(diamondMesh, sd.diamondList);
 
       // Keep discipline/goal orbital halo rings locked to live morphed positions
+      // When Intellectual Weather is enabled, subtly scale halos from real evidence/recency ratios
       if (clusterRingMesh && hubNodesCache.length > 0) {
+        const weatherMap = propsRef.current.showWeather ? propsRef.current.domainWeather : null;
         for (let i = 0; i < hubNodesCache.length; i++) {
           const rec = hubNodesCache[i];
           const inDomain =
@@ -1162,13 +1279,15 @@ export const SpatialConstellation3D = forwardRef<
             rec.pos.primaryDomain === focDom ||
             rec.pos.node.domains.includes(focDom);
           const highlighted = rec.pos.node.id === actId || (inDomain && !actId);
+          const wIntensity = weatherMap ? (weatherMap[rec.pos.primaryDomain] ?? 0) : 0;
+          const weatherScale = weatherMap ? 0.86 + wIntensity * 0.42 : 1.0;
           _euler.set(Math.PI / 2, 0, 0);
           _quat.setFromEuler(_euler);
-          _scaleVec.setScalar(rec.baseScale * (highlighted ? 1.0 : 0.72));
+          _scaleVec.setScalar(rec.baseScale * (highlighted ? weatherScale : 0.72));
           _mat4.compose(rec.vec, _quat, _scaleVec);
           clusterRingMesh.setMatrixAt(i, _mat4);
           _colorTmp.copy(getLensColor(rec, activeLens));
-          if (!highlighted) _colorTmp.lerp(_dimColor, 0.72);
+          if (!highlighted) _colorTmp.lerp(_dimColor, 0.68);
           clusterRingMesh.setColorAt(i, _colorTmp);
         }
         clusterRingMesh.instanceMatrix.needsUpdate = true;
@@ -1189,8 +1308,9 @@ export const SpatialConstellation3D = forwardRef<
       } = propsRef.current;
 
       // Place nodes immediately at current lens target on rebuild
+      const exp = propsRef.current.explodedLayers;
       for (const rec of sd.nodeRecords.values()) {
-        rec.vec.copy(getTargetPos(rec, activeLens));
+        getTargetPos(rec, activeLens, exp, rec.vec);
       }
 
       if (sd.sphereList.length > 0) {
@@ -1408,12 +1528,12 @@ export const SpatialConstellation3D = forwardRef<
       const actId = hovId ?? selId;
       if (mutedEdgesMesh) {
         (mutedEdgesMesh.material as THREE.LineBasicMaterial).opacity = actId
-          ? 0.04
+          ? 0.035
           : focDom
-            ? 0.08
+            ? 0.055
             : activeLens === 'execution'
               ? 0.06
-              : 0.14;
+              : 0.12;
       }
 
       updateActiveEdges(actId, focDom, hovBasis, activeLens);
@@ -1446,8 +1566,11 @@ export const SpatialConstellation3D = forwardRef<
       morphProgress = reducedMotion ? 1 : 0;
       if (reducedMotion) {
         for (const rec of propsRef.current.spatialData.nodeRecords.values()) {
-          rec.vec.copy(getTargetPos(rec, nextLens));
+          getTargetPos(rec, nextLens, propsRef.current.explodedLayers, rec.vec);
         }
+        explodedScale = propsRef.current.explodedLayers ? 1.38 : 1.0;
+        evidencePlanesGroup.scale.y = explodedScale;
+        executionPlanesGroup.scale.y = explodedScale;
         rebuildHubStems();
         rebuildMutedEdges();
       }
@@ -1497,7 +1620,9 @@ export const SpatialConstellation3D = forwardRef<
     const projectDomOverlays = (w: number, h: number) => {
       const focusId = propsRef.current.hoveredNodeId ?? propsRef.current.selectedNodeId ?? '';
       const activeLens = propsRef.current.lens;
-      const camSig = `${camera.position.x.toFixed(1)},${camera.position.y.toFixed(1)},${camera.position.z.toFixed(1)},${controls.target.x.toFixed(1)},${controls.target.y.toFixed(1)},${controls.target.z.toFixed(1)},${w}x${h},${focusId},${activeLens}`;
+      const focDom = propsRef.current.focusedDomain ?? '';
+      const exp = propsRef.current.explodedLayers ? '1' : '0';
+      const camSig = `${camera.position.x.toFixed(1)},${camera.position.y.toFixed(1)},${camera.position.z.toFixed(1)},${controls.target.x.toFixed(1)},${controls.target.y.toFixed(1)},${controls.target.z.toFixed(1)},${w}x${h},${focusId},${activeLens},${focDom},${exp},${explodedScale.toFixed(2)}`;
       if (camSig === lastCameraSig) return;
       lastCameraSig = camSig;
 
@@ -1541,12 +1666,30 @@ export const SpatialConstellation3D = forwardRef<
           item.el.style.display = 'none';
           continue;
         }
-        _vec3.set(-evRingRadius * 0.92, item.y + 0.6, 0).project(camera);
+        _vec3.set(-evRingRadius * 0.92, item.y * explodedScale + 0.6, 0).project(camera);
         if (_vec3.z > 1 || _vec3.z < -1) {
           item.el.style.display = 'none';
           continue;
         }
         const sx = Math.max(12, Math.min(w - 140, (_vec3.x * 0.5 + 0.5) * w));
+        const sy = (-_vec3.y * 0.5 + 0.5) * h;
+        item.el.style.display = 'block';
+        item.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(0, -50%)`;
+      }
+
+      // Project 3 architectural tier labels when in Execution lens
+      for (let i = 0; i < executionDomLabels.length; i++) {
+        const item = executionDomLabels[i];
+        if (activeLens !== 'execution') {
+          item.el.style.display = 'none';
+          continue;
+        }
+        _vec3.set(-maxR * item.rRatio * 0.94, item.y * explodedScale + 0.6, 0).project(camera);
+        if (_vec3.z > 1 || _vec3.z < -1) {
+          item.el.style.display = 'none';
+          continue;
+        }
+        const sx = Math.max(12, Math.min(w - 165, (_vec3.x * 0.5 + 0.5) * w));
         const sy = (-_vec3.y * 0.5 + 0.5) * h;
         item.el.style.display = 'block';
         item.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(0, -50%)`;
@@ -1572,6 +1715,98 @@ export const SpatialConstellation3D = forwardRef<
           }
         }
       }
+
+      // Emit imperative screen-space projection snapshot to translucent BrainCoreOverlay
+      const emitProjection = propsRef.current.onProjectionFrame;
+      if (emitProjection) {
+        _vec3.set(0, 0, 0).project(camera);
+        const coreX = (_vec3.x * 0.5 + 0.5) * w;
+        const coreY = (-_vec3.y * 0.5 + 0.5) * h;
+
+        const brainWorldY =
+          activeLens === 'evidence'
+            ? 22 * explodedScale
+            : activeLens === 'execution'
+              ? 20 * explodedScale
+              : 13 * explodedScale;
+        _vec3.set(0, brainWorldY, 0).project(camera);
+        const brainX = (_vec3.x * 0.5 + 0.5) * w;
+        const brainY = (-_vec3.y * 0.5 + 0.5) * h;
+
+        const offset = camera.position.clone().sub(controls.target);
+        const dist = Math.max(16, offset.length());
+        const baseCamDist = propsRef.current.compactPreview ? 88 : 96;
+        const scale = THREE.MathUtils.clamp(baseCamDist / dist, 0.58, 1.38);
+        const yaw = THREE.MathUtils.clamp(offset.x / dist, -1, 1);
+        const pitch = THREE.MathUtils.clamp(offset.y / dist - 0.35, -1, 1);
+
+        const projectedHubs: ProjectedAnchor[] = [];
+        for (const [domain, cInfo] of propsRef.current.spatialData.clusterPosMap.entries()) {
+          if (domain === '(no domain)') continue;
+          if (projectedHubs.length >= 12) break;
+          _vec3.copy(cInfo.vec).project(camera);
+          if (_vec3.z > 1 || _vec3.z < -1) continue;
+          projectedHubs.push({
+            id: `hub:${domain}`,
+            label: cInfo.anchor.theme.shortName,
+            domain,
+            color: cInfo.anchor.theme.color,
+            x: (_vec3.x * 0.5 + 0.5) * w,
+            y: (-_vec3.y * 0.5 + 0.5) * h,
+            isActive: propsRef.current.focusedDomain === domain,
+          });
+        }
+        // Include up to 4 top diamond goals/hypotheses for delicate Core tethers
+        const diamonds = propsRef.current.spatialData.diamondList;
+        let addedDiamonds = 0;
+        for (let i = 0; i < diamonds.length && addedDiamonds < 4; i++) {
+          const rec = diamonds[i];
+          if (rec.pos.node.type !== 'Goal' && rec.pos.node.type !== 'Hypothesis') continue;
+          _vec3.copy(rec.vec).project(camera);
+          if (_vec3.z > 1 || _vec3.z < -1) continue;
+          addedDiamonds += 1;
+          projectedHubs.push({
+            id: rec.pos.node.id,
+            label: rec.pos.node.title,
+            domain: rec.pos.primaryDomain,
+            color: rec.pos.node.type === 'Goal' ? '#d4ff3a' : '#ff8b3d',
+            x: (_vec3.x * 0.5 + 0.5) * w,
+            y: (-_vec3.y * 0.5 + 0.5) * h,
+            isDiamond: true,
+            isActive: focusId === rec.pos.node.id,
+          });
+        }
+
+        let focusNode: BrainProjectionSnapshot['focusNode'] = null;
+        if (focusId) {
+          const focusRec = propsRef.current.spatialData.nodeRecords.get(focusId);
+          if (focusRec) {
+            _vec3.copy(focusRec.vec).project(camera);
+            if (_vec3.z <= 1 && _vec3.z >= -1) {
+              focusNode = {
+                x: (_vec3.x * 0.5 + 0.5) * w,
+                y: (-_vec3.y * 0.5 + 0.5) * h,
+                color: '#' + getLensColor(focusRec, activeLens).getHexString(),
+                domain: focusRec.pos.primaryDomain,
+              };
+            }
+          }
+        }
+
+        emitProjection({
+          width: w,
+          height: h,
+          coreX,
+          coreY,
+          brainX,
+          brainY,
+          scale,
+          yaw,
+          pitch,
+          hubs: projectedHubs,
+          focusNode,
+        });
+      }
     };
 
     const drawFrame = (now: number) => {
@@ -1585,12 +1820,25 @@ export const SpatialConstellation3D = forwardRef<
 
       let keepAnimating = false;
 
-      // Smooth damped node morph between Domains ↔ Evidence ↔ Execution lenses
+      // Smooth damped vertical exploded-ring expansion when Layers Show is expanded
+      const targetExploded = propsRef.current.explodedLayers ? 1.38 : 1.0;
+      if (Math.abs(explodedScale - targetExploded) > 0.004) {
+        explodedScale = reducedMotion
+          ? targetExploded
+          : THREE.MathUtils.damp(explodedScale, targetExploded, 7.5, dt);
+        evidencePlanesGroup.scale.y = explodedScale;
+        executionPlanesGroup.scale.y = explodedScale;
+        atlasGroup.position.y = -2.2 - (explodedScale - 1.0) * 8.5;
+        keepAnimating = true;
+      }
+
+      // Smooth damped node morph between Domains ↔ Evidence ↔ Execution lenses & exploded height
       if (morphingNodes) {
         const activeLens = propsRef.current.lens;
+        const exp = propsRef.current.explodedLayers;
         let maxDelta = 0;
         for (const rec of propsRef.current.spatialData.nodeRecords.values()) {
-          const tgt = getTargetPos(rec, activeLens);
+          const tgt = getTargetPos(rec, activeLens, exp, _targetTmp);
           const nx = THREE.MathUtils.damp(rec.vec.x, tgt.x, 7.5, dt);
           const ny = THREE.MathUtils.damp(rec.vec.y, tgt.y, 7.5, dt);
           const nz = THREE.MathUtils.damp(rec.vec.z, tgt.z, 7.5, dt);
@@ -1611,7 +1859,7 @@ export const SpatialConstellation3D = forwardRef<
         );
         if (maxDelta < 0.06) {
           for (const rec of propsRef.current.spatialData.nodeRecords.values()) {
-            rec.vec.copy(getTargetPos(rec, activeLens));
+            getTargetPos(rec, activeLens, exp, rec.vec);
           }
           morphingNodes = false;
           morphProgress = 1;
@@ -1667,9 +1915,10 @@ export const SpatialConstellation3D = forwardRef<
         now < kineticUntil && !reducedMotion && !isSoftwareGl && !document.hidden;
       if (kineticActive) {
         const elapsed = now * 0.001;
-        // Subtle calm breath on center origin ring
-        const breath = 1 + Math.sin(elapsed * 1.8) * 0.08;
+        // Subtle calm breath on center origin ring + slow celestial gimbal sweep
+        const breath = 1 + Math.sin(elapsed * 1.45) * 0.06;
         centerRingMesh.scale.setScalar(breath);
+        coreGimbalRing.rotation.y = elapsed * 0.14;
 
         if (reticleMesh.visible) {
           reticleMesh.lookAt(camera.position);
@@ -1911,6 +2160,7 @@ export const SpatialConstellation3D = forwardRef<
       }
       clusterDomLabels = [];
       evidenceDomLabels = [];
+      executionDomLabels = [];
 
       disposeDynamicChildren();
       starGeom.dispose();
@@ -1951,23 +2201,23 @@ export const SpatialConstellation3D = forwardRef<
     hypothesisDecisions,
   ]);
 
-  // Smooth damped morph when switching between Domains ↔ Evidence ↔ Execution lenses
+  // Smooth damped morph when switching between Domains ↔ Evidence ↔ Execution lenses or exploded view
   useEffect(() => {
     const st = threeStateRef.current;
     if (!st) return;
     st.triggerLensTransition(lens);
-  }, [lens]);
+  }, [lens, explodedLayers]);
 
-  // Update active highlights, spotlight arcs, and reticle in-place
+  // Update active highlights, spotlight arcs, weather halos, and reticle in-place
   useEffect(() => {
     const st = threeStateRef.current;
     if (!st) return;
     st.updateVisualStates();
-    st.wakeMotion(hoveredNodeId || selectedNodeId || focusedDomain || hoveredBasis || lens === 'execution' ? 1600 : 0);
-  }, [selectedNodeId, hoveredNodeId, focusedDomain, hoveredBasis, explorationMode, lens]);
+    st.wakeMotion(hoveredNodeId || selectedNodeId || focusedDomain || hoveredBasis || lens === 'execution' || explodedLayers || showWeather ? 1600 : 0);
+  }, [selectedNodeId, hoveredNodeId, focusedDomain, hoveredBasis, explorationMode, lens, explodedLayers, showWeather, domainWeather]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#05070b] select-none">
+    <div className="relative h-full w-full overflow-hidden bg-[#07080c] select-none">
       {/* Isolated WebGL mount container */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full will-change-transform" />
 

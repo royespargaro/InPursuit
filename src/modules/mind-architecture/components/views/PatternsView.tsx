@@ -127,7 +127,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(114,227,168,0.09),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(108,168,220,0.11),transparent_72%),rgba(11,13,19,0.92)] p-5 sm:p-7">
         <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
           Cognitive Architecture & Self-Models
         </p>
@@ -140,7 +140,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
       </header>
 
       {/* Section 1: Reported Cognitive Patterns */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
         <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#ff8b3d]">
@@ -160,7 +160,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
           {hypothesisNodes.map((node, idx) => (
             <div
               key={node.id}
-              className="bg-[rgba(12,13,16,0.92)] p-5 sm:p-6 flex flex-col justify-between gap-4 hover:bg-white/[0.03] transition-colors"
+              className="bg-[rgba(11,13,19,0.95)] p-5 sm:p-6 flex flex-col justify-between gap-4 hover:bg-white/[0.03] transition-colors"
             >
               <div>
                 <div className="flex items-center justify-between font-mono text-[11px] text-[#7c8494]">
@@ -193,7 +193,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
 
       {/* Section 2: Mandalart 9x9 Core Matrix & B:2 Reasoning Chains */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-        <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
+        <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#d4ff3a]">
@@ -244,7 +244,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
           </div>
         </section>
 
-        <section className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
+        <section className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6">
           <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#72e3a8]">
             <GitBranch className="h-3.5 w-3.5" />
             <span>Source B:2 · User-Suggested Edges</span>
@@ -297,7 +297,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
       </div>
 
       {/* Section 3: Psychometric & Self-Modeling Frameworks */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6 lg:p-8">
+      <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6 lg:p-8">
         <div className="border-b border-white/[0.07] pb-5">
           <p className="font-mono text-[11px] uppercase tracking-wider text-[#9ba3b0]">
             Self-Reported Typologies

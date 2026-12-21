@@ -13,6 +13,7 @@ import {
 import type { HypothesisDecision, IndexedDataset } from '../../types/knowledge';
 import { useMindWorkspaceOptional } from '../../context/MindWorkspaceContext';
 import { PersonalModelView } from './PersonalModelView';
+import { ContradictionEnginePanel } from '../ContradictionEnginePanel';
 import { BASIS_META, GRADE_META } from '../../utils/dataset';
 
 interface EvidenceViewProps {
@@ -116,7 +117,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
       {/* Masthead */}
-      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
+      <header className="mind-page-masthead relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(114,227,168,0.09),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(108,168,220,0.11),transparent_72%),rgba(11,13,19,0.92)] p-5 sm:p-7">
         <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">
           Epistemic Audit & Provenance Ledger
         </p>
@@ -140,7 +141,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-4"
+            className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-4"
           >
             <p className="text-[11px] text-[#9ba3b0]">{kpi.label}</p>
             <p className="mt-1 font-mono text-2xl font-medium text-[#f5f5f3] tabular-nums">
@@ -153,7 +154,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
 
       {/* Dataset Rules & Evidence Grade Definitions */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
+        <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6">
           <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#72e3a8]">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>Invariant Dataset Rules ({dataset.raw.rules.length})</span>
@@ -168,7 +169,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
           </ul>
         </div>
 
-        <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
+        <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6">
           <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#d4ff3a]">
             <Database className="h-3.5 w-3.5" />
             <span>Evidence Grades & Structural Share</span>
@@ -229,7 +230,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
 
       {/* TAB 1: Sources Registry */}
       {activeTab === 'sources' && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4 sm:px-6">
             <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3]">
               Source Provenance Records
@@ -306,7 +307,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
 
       {/* TAB 2: Inferred Hypotheses Workbench */}
       {activeTab === 'hypotheses' && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] px-5 py-4 sm:px-6">
             <div>
               <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3]">
@@ -425,7 +426,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
 
       {/* TAB 3: Resolution Queue */}
       {activeTab === 'resolution' && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
           <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6">
             <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3]">
               Entity Resolution Queue ({dataset.raw.entity_tables.resolution_queue.length} pairs)
@@ -481,10 +482,17 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
         </section>
       )}
 
-      {/* TAB 4: Unconnected Nodes & Change Log */}
+      {/* TAB 4: Integrity Diagnostics, Unconnected Nodes & Change Log */}
       {activeTab === 'orphans' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-          <section className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] overflow-hidden">
+        <div className="space-y-6">
+          <ContradictionEnginePanel
+            dataset={dataset}
+            hypothesisDecisions={hypothesisDecisions}
+            hideSensitive={hideSensitive}
+            onFocusNodeInGraph={onFocusNodeInGraph}
+          />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+            <section className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] overflow-hidden">
             <div className="border-b border-white/[0.08] px-5 py-4 sm:px-6">
               <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3]">
                 Nodes Without Edges ({noEdgeNodes.length})
@@ -517,7 +525,7 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
             </div>
           </section>
 
-          <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6 space-y-4">
+          <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#f5f5f3]">
               Dataset Change Log (v2 → v3)
             </h2>
@@ -542,12 +550,13 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
               </div>
             ))}
           </section>
+          </div>
         </div>
       )}
 
       {/* TAB 5: Ingestion Architecture Spec */}
       {activeTab === 'ingestion' && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
+        <section className="rounded-2xl border border-white/[0.08] bg-[rgba(11,13,19,0.92)] p-5 sm:p-6">
           <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[#d4ff3a]">
             <FileCode2 className="h-3.5 w-3.5" />
             <span>ingest_chatgpt_export.py · Stages 0–8</span>

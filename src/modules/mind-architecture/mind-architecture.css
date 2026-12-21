@@ -1,8 +1,8 @@
-/* InPursuit Mind Architecture — calm Solar Atlas editorial layer */
+/* InPursuit Mind Architecture — The Cognitive Observatory editorial layer */
 .mind-architecture-shell {
-  --mind-surface: rgba(10, 12, 17, .94);
-  --mind-surface-raised: rgba(17, 20, 28, .9);
-  --mind-line: rgba(255,255,255,.08);
+  --mind-surface: rgba(11, 13, 19, .94);
+  --mind-surface-raised: rgba(18, 21, 30, .92);
+  --mind-line: rgba(255,255,255,.085);
   --mind-muted: #9ba3b0;
   --mind-dim: #7b8494;
   color: #f5f5f3;
@@ -22,8 +22,8 @@
   outline-offset: 2px !important;
 }
 .mind-architecture-shell .mind-top-nav {
-  border-color: rgba(255,255,255,.08);
-  background: rgba(7,9,13,.95);
+  border-color: rgba(255,255,255,.085);
+  background: rgba(7,8,12,.96);
   backdrop-filter: blur(16px);
 }
 .mind-architecture-shell .mind-top-nav-inner {
@@ -63,8 +63,8 @@
 .mind-architecture-shell :where(.rounded-2xl.border,.rounded-xl.border) {
   border-color: var(--mind-line);
 }
-.mind-architecture-shell :where([aria-label="Cognitive architecture"],[aria-label="Contextual retrieval"],[aria-label="Execution intelligence"],[aria-label="Inferred connections review panel"],[aria-label="Key insight"],[aria-label="Recent exploration"]) {
-  background: #0a0c11;
+.mind-architecture-shell :where([aria-label="Cognitive architecture"],[aria-label="Contextual retrieval"],[aria-label="Execution intelligence"],[aria-label="Integrity and contradiction diagnostics"],[aria-label="Inferred connections review panel"],[aria-label="Key insight"],[aria-label="Recent exploration"]) {
+  background: #0b0d13;
 }
 .mind-architecture-shell :where([aria-label="Cognitive architecture"],[aria-label="Contextual retrieval"],[aria-label="Execution intelligence"]) h2 {
   font-family: var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif);
@@ -97,14 +97,15 @@
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(56% 95% at 96% 100%, rgba(255, 106, 0, 0.14), transparent 72%),
-    radial-gradient(46% 85% at 0% 0%, rgba(35, 77, 204, 0.16), transparent 72%),
+    radial-gradient(56% 95% at 94% 96%, rgba(114, 227, 168, 0.09), transparent 72%),
+    radial-gradient(46% 85% at 6% 4%, rgba(108, 168, 220, 0.11), transparent 72%),
+    radial-gradient(38% 70% at 52% 0%, rgba(155, 138, 212, 0.06), transparent 70%),
     linear-gradient(
       90deg,
-      rgba(10, 12, 17, 0.94) 0%,
-      rgba(10, 12, 17, 0.72) 48%,
-      rgba(10, 12, 17, 0.24) 78%,
-      rgba(10, 12, 17, 0.72) 100%
+      rgba(11, 13, 19, 0.95) 0%,
+      rgba(11, 13, 19, 0.74) 48%,
+      rgba(11, 13, 19, 0.26) 78%,
+      rgba(11, 13, 19, 0.76) 100%
     );
 }
 @media (max-width: 760px) {
@@ -121,21 +122,22 @@
   }
   .mind-architecture-shell .mind-masthead-scrim {
     background:
-      radial-gradient(60% 80% at 90% 100%, rgba(255, 106, 0, 0.14), transparent 72%),
+      radial-gradient(60% 80% at 90% 96%, rgba(114, 227, 168, 0.09), transparent 72%),
+      radial-gradient(45% 65% at 10% 0%, rgba(108, 168, 220, 0.1), transparent 72%),
       linear-gradient(
         180deg,
-        rgba(10, 12, 17, 0.42) 0%,
-        rgba(10, 12, 17, 0.84) 55%,
-        rgba(10, 12, 17, 0.96) 100%
+        rgba(11, 13, 19, 0.44) 0%,
+        rgba(11, 13, 19, 0.85) 55%,
+        rgba(11, 13, 19, 0.96) 100%
       );
   }
 }
 .mind-architecture-shell :where(.mind-graph-stage) {
   min-height: min(66vh, 680px);
-  border: 1px solid rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.085);
   border-radius: 20px;
   overflow: hidden;
-  background: #05070b;
+  background: #07080c;
 }
 .mind-architecture-shell :where(.mind-graph-stage canvas) {
   touch-action: pan-y;
@@ -152,7 +154,7 @@
     top: auto;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background: #07090d;
+    background: #07080c;
   }
   .mind-architecture-shell .mind-top-nav-inner { align-items: stretch; flex-direction: column; padding: 8px 12px 10px; gap: 8px; }
   .mind-architecture-shell .mind-view-nav {
@@ -171,10 +173,61 @@
   .mind-architecture-shell :where(.mind-graph-stage) { min-height: min(62dvh, 520px); border-radius: 14px; }
   .mind-architecture-shell :where(.mind-filter-chip) { min-height: 40px; }
 }
+/* Living Architecture of Mind — translucent Brain Core overlay (compositor-only) */
+@keyframes mindBrainBreath {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.94;
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0) scale(1.018);
+    opacity: 1;
+  }
+}
+
+@keyframes mindCoreBreath {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.mind-brain-overlay {
+  contain: layout style paint;
+}
+
+.mind-brain-breath {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mindBrainBreath 6.8s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+.mind-core-breath {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mindCoreBreath 4.6s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+@media (max-width: 760px) {
+  /* Keep mobile Safari ultra-smooth: calmer subtle float, no blur filters */
+  .mind-brain-breath {
+    animation-duration: 9s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mind-architecture-shell *, .mind-architecture-shell *::before, .mind-architecture-shell *::after {
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
   }
+  .mind-brain-breath,
+  .mind-core-breath {
+    animation: none !important;
+  }
 }
+

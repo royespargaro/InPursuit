@@ -82,10 +82,10 @@ export const NodeDossier: React.FC<NodeDossierProps> = ({
   return (
     <aside
       aria-label={`Archival dossier for ${node.title}`}
-      className="flex h-full flex-col border-l border-white/[0.1] bg-[#0a0b0f] text-[#f5f5f3]"
+      className="flex h-full flex-col border-l border-white/[0.1] bg-[#0b0d13] text-[#f5f5f3]"
     >
       {/* Dossier Header */}
-      <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[radial-gradient(110%_90%_at_0%_0%,rgba(255,106,0,0.12),transparent_68%),radial-gradient(90%_80%_at_100%_0%,rgba(35,77,204,0.12),transparent_70%)] px-5 sm:px-6 py-4 sm:py-5">
+      <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[radial-gradient(110%_90%_at_0%_0%,rgba(114,227,168,0.08),transparent_68%),radial-gradient(90%_80%_at_100%_0%,rgba(108,168,220,0.1),transparent_70%)] px-5 sm:px-6 py-4 sm:py-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider text-[#9ba3b0]">
             <span

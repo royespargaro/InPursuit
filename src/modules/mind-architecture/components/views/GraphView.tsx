@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Box,
   Compass,
   Eye,
@@ -32,7 +33,16 @@ import {
 import { getCachedMindBundle } from '../../utils/datasetCache';
 import { detectWebGLSupport } from '../../utils/webglSupport';
 import { NodeDossier } from '../NodeDossier';
-import type { SpatialConstellationHandle } from '../SpatialConstellation3D';
+import {
+  BrainCoreOverlay,
+  type BrainCoreOverlayHandle,
+  type BrainProjectionSnapshot,
+} from '../BrainCoreOverlay';
+import type {
+  ConstellationLens,
+  SpatialConstellationHandle,
+} from '../SpatialConstellation3D';
+import { computeIntellectualWeather } from '../../utils/observatoryDiagnostics';
 
 const SpatialConstellation3D = lazy(() =>
   import('../SpatialConstellation3D').then((m) => ({ default: m.SpatialConstellation3D }))
@@ -161,8 +171,25 @@ export const GraphView: React.FC<GraphViewProps> = ({
 }) => {
   const layout = useMemo(() => getLayoutForDataset(dataset), [dataset]);
   const spatial3DRef = useRef<SpatialConstellationHandle | null>(null);
+  const brainOverlayRef = useRef<BrainCoreOverlayHandle | null>(null);
   const [webglAvailable, setWebglAvailable] = useState<boolean>(() => detectWebGLSupport());
   const [renderMode, setRenderMode] = useState<'3d' | '2d'>(() => (detectWebGLSupport() ? '3d' : '2d'));
+  const [lens, setLens] = useState<ConstellationLens>('domains');
+  const [showWeather, setShowWeather] = useState<boolean>(false);
+  const weatherSummary = useMemo(
+    () => computeIntellectualWeather(dataset, hideSensitive),
+    [dataset, hideSensitive]
+  );
+  const domainWeatherMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const [domain, metrics] of Object.entries(weatherSummary.byDomain)) {
+      map[domain] = metrics.intensity;
+    }
+    return map;
+  }, [weatherSummary]);
+  const handleProjectionFrame = useCallback((snapshot: BrainProjectionSnapshot) => {
+    brainOverlayRef.current?.updateProjection(snapshot);
+  }, []);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -256,35 +283,35 @@ export const GraphView: React.FC<GraphViewProps> = ({
       buf.height = Math.max(1, Math.round(h));
       const bctx = buf.getContext('2d');
       if (bctx) {
-        bctx.fillStyle = '#030407';
+        bctx.fillStyle = '#07080c';
         bctx.fillRect(0, 0, buf.width, buf.height);
 
-        const emberGlow = bctx.createRadialGradient(
+        const coreGlow = bctx.createRadialGradient(
           buf.width * 0.5,
           buf.height * 0.5,
           8,
           buf.width * 0.5,
           buf.height * 0.5,
-          Math.max(buf.width, buf.height) * 0.55
+          Math.max(buf.width, buf.height) * 0.56
         );
-        emberGlow.addColorStop(0, 'rgba(255, 106, 0, 0.12)');
-        emberGlow.addColorStop(0.45, 'rgba(35, 77, 204, 0.08)');
-        emberGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        bctx.fillStyle = emberGlow;
+        coreGlow.addColorStop(0, 'rgba(114, 227, 168, 0.08)');
+        coreGlow.addColorStop(0.42, 'rgba(108, 168, 220, 0.055)');
+        coreGlow.addColorStop(1, 'rgba(7, 8, 12, 0)');
+        bctx.fillStyle = coreGlow;
         bctx.fillRect(0, 0, buf.width, buf.height);
 
-        const cobaltGlow = bctx.createRadialGradient(
-          buf.width * 0.14,
-          buf.height * 0.18,
+        const violetGlow = bctx.createRadialGradient(
+          buf.width * 0.16,
+          buf.height * 0.16,
           10,
-          buf.width * 0.14,
-          buf.height * 0.18,
-          Math.max(buf.width, buf.height) * 0.58
+          buf.width * 0.16,
+          buf.height * 0.16,
+          Math.max(buf.width, buf.height) * 0.54
         );
-        cobaltGlow.addColorStop(0, 'rgba(35, 77, 204, 0.16)');
-        cobaltGlow.addColorStop(0.55, 'rgba(35, 77, 204, 0.04)');
-        cobaltGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        bctx.fillStyle = cobaltGlow;
+        violetGlow.addColorStop(0, 'rgba(155, 138, 212, 0.09)');
+        violetGlow.addColorStop(0.55, 'rgba(108, 168, 220, 0.03)');
+        violetGlow.addColorStop(1, 'rgba(7, 8, 12, 0)');
+        bctx.fillStyle = violetGlow;
         bctx.fillRect(0, 0, buf.width, buf.height);
       }
       bgBufferRef.current = buf;
@@ -475,6 +502,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
     preparedEdges,
     visibleNodes,
     clustersArray,
+    lens,
+    showWeather,
+    domainWeatherMap,
   });
   renderStateRef.current = {
     selectedNodeId,
@@ -489,6 +519,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
     preparedEdges,
     visibleNodes,
     clustersArray,
+    lens,
+    showWeather,
+    domainWeatherMap,
   };
 
   useEffect(() => {
@@ -505,6 +538,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
     hypothesisDecisions,
     preparedEdges,
     visibleNodes,
+    lens,
+    showWeather,
+    domainWeatherMap,
   ]);
 
   const prevSelectedRef = useRef<string | null>(null);
@@ -906,6 +942,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
         preparedEdges: edges,
         visibleNodes: nodes,
         clustersArray: clusters,
+        lens: activeLens,
+        showWeather: weatherOn,
+        domainWeatherMap: weatherMap,
       } = renderStateRef.current;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -913,7 +952,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       if (bgBufferRef.current) {
         ctx.drawImage(bgBufferRef.current, 0, 0, width, height);
       } else {
-        ctx.fillStyle = '#000000';
+        ctx.fillStyle = '#07080c';
         ctx.fillRect(0, 0, width, height);
       }
 
@@ -972,12 +1011,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
         ctx.stroke();
       }
 
-      ctx.strokeStyle = 'rgba(255, 139, 61, 0.28)';
+      ctx.strokeStyle = 'rgba(143, 195, 223, 0.34)';
       ctx.lineWidth = 1.2 / cam.scale;
       ctx.beginPath();
       ctx.arc(cx0, cy0, 28, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 139, 61, 0.22)';
+      ctx.fillStyle = 'rgba(114, 227, 168, 0.14)';
       ctx.beginPath();
       ctx.arc(cx0, cy0, 16, 0, Math.PI * 2);
       ctx.fill();
@@ -988,14 +1027,14 @@ export const GraphView: React.FC<GraphViewProps> = ({
       ctx.lineTo(cx0, cy0 + 40);
       ctx.stroke();
 
-      // Ember radial rays from Mind Core to Discipline anchors
+      // Celestial radial spokes from the Cognitive Core to Discipline hubs
       for (let i = 0; i < clusters.length; i++) {
         const c = clusters[i];
         if (c.domain === '(no domain)') continue;
         const isFocusedRay = focDom === c.domain || hovCluster === c.domain;
         ctx.strokeStyle = isFocusedRay
-          ? 'rgba(212, 255, 58, 0.55)'
-          : 'rgba(255, 139, 61, 0.18)';
+          ? 'rgba(212, 255, 58, 0.5)'
+          : 'rgba(143, 195, 223, 0.16)';
         ctx.lineWidth = (isFocusedRay ? 1.8 : 0.9) / cam.scale;
         ctx.beginPath();
         ctx.moveTo(cx0, cy0);
@@ -1023,15 +1062,22 @@ export const GraphView: React.FC<GraphViewProps> = ({
           }
         }
         const isDimmedByNode = actId !== null && !hasActiveMember;
-        const alpha = isDimmedByFocus ? 0.16 : isDimmedByNode ? 0.24 : 1;
+        const alpha = isDimmedByFocus ? 0.24 : isDimmedByNode ? 0.28 : 1;
+
+        const wIntensity = weatherOn ? weatherMap[c.domain] ?? 0 : 0;
+        const weatherBoost = weatherOn ? 0.88 + wIntensity * 0.34 : 1;
 
         ctx.save();
         ctx.globalAlpha = alpha;
 
-        const haloR = c.orbitRadius + 30;
+        const haloR = (c.orbitRadius + 30) * weatherBoost;
         ctx.fillStyle = hexToRgba(
           c.theme.color,
-          isClusterHovered || focDom === c.domain ? 0.09 : 0.045
+          isClusterHovered || focDom === c.domain
+            ? 0.095
+            : weatherOn
+              ? 0.03 + wIntensity * 0.085
+              : 0.04
         );
         ctx.beginPath();
         ctx.arc(c.x, c.y, haloR, 0, Math.PI * 2);
@@ -1039,12 +1085,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
         ctx.strokeStyle = hexToRgba(
           c.theme.color,
-          isClusterHovered || focDom === c.domain ? 0.48 : 0.2
+          isClusterHovered || focDom === c.domain
+            ? 0.48
+            : weatherOn
+              ? 0.16 + wIntensity * 0.3
+              : 0.2
         );
         ctx.lineWidth = (isClusterHovered ? 1.4 : 1) / cam.scale;
         ctx.setLineDash([4, 7]);
         ctx.beginPath();
-        ctx.arc(c.x, c.y, c.orbitRadius + 22, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y, (c.orbitRadius + 22) * (weatherOn ? 0.94 + wIntensity * 0.14 : 1), 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
 
@@ -1184,16 +1234,37 @@ export const GraphView: React.FC<GraphViewProps> = ({
           prominent = isZoomedIntoDetail || semAnchors.has(node.id);
         }
 
-        let nodeAlpha = prominent ? 0.96 : 0.24;
+        let nodeAlpha = prominent ? 0.96 : 0.28;
         if (actId) {
-          nodeAlpha = isNeighbor ? 1 : 0.14;
+          nodeAlpha = isNeighbor ? 1 : 0.25;
         } else if (focDom) {
           const belongs =
             focDom === '(no domain)'
               ? node.domains.length === 0
               : node.domains.includes(focDom);
-          nodeAlpha = belongs ? 0.98 : 0.14;
+          nodeAlpha = belongs ? 0.98 : 0.24;
         }
+
+        const lensColor =
+          activeLens === 'evidence'
+            ? node.evidence_grade === 'Q4'
+              ? '#f5f5f3'
+              : node.evidence_grade === 'Q3'
+                ? '#72e3a8'
+                : node.evidence_grade === 'Q2'
+                  ? '#6ca8dc'
+                  : '#e09f5a'
+            : activeLens === 'execution'
+              ? node.type === 'Goal'
+                ? '#d4ff3a'
+                : node.type === 'Project'
+                  ? '#e6a57a'
+                  : node.type === 'Habit'
+                    ? '#72e3a8'
+                    : node.type === 'Task'
+                      ? '#8fc3df'
+                      : '#6b7588'
+              : pos.color;
 
         ctx.save();
         ctx.globalAlpha = nodeAlpha;
@@ -1203,7 +1274,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         if (node.evidence_grade === 'Q3' || node.type === 'Discipline' || isSelected || isHovered) {
           const glowR = isSelected || isHovered ? r * 2.7 : r * 2.1;
           ctx.fillStyle = hexToRgba(
-            isSelected || isHovered ? '#d4ff3a' : pos.color,
+            isSelected || isHovered ? '#d4ff3a' : lensColor,
             isSelected ? 0.24 : 0.14
           );
           ctx.beginPath();
@@ -1249,9 +1320,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.setLineDash([]);
         }
 
-        if (node.type === 'Hypothesis') {
-          ctx.fillStyle = '#0c0d10';
-          ctx.strokeStyle = '#ff8b3d';
+        if (node.type === 'Hypothesis' || node.type === 'Goal') {
+          ctx.fillStyle = '#0b0d13';
+          ctx.strokeStyle = node.type === 'Goal' ? '#d4ff3a' : lensColor;
           ctx.lineWidth = 1.6 / Math.sqrt(cam.scale);
           ctx.beginPath();
           ctx.moveTo(pos.x, pos.y - r * 1.3);
@@ -1271,11 +1342,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
             r
           );
           orbGrad.addColorStop(0, '#ffffff');
-          orbGrad.addColorStop(0.35, pos.color);
+          orbGrad.addColorStop(0.35, lensColor);
           orbGrad.addColorStop(1, '#080a10');
           ctx.fillStyle = orbGrad;
-          ctx.strokeStyle = 'rgba(255, 139, 61, 0.65)';
-          ctx.lineWidth = 1.8 / Math.sqrt(cam.scale);
+          ctx.strokeStyle = 'rgba(245, 245, 243, 0.45)';
+          ctx.lineWidth = 1.6 / Math.sqrt(cam.scale);
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
           ctx.fill();
@@ -1286,21 +1357,21 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.arc(pos.x - r * 0.25, pos.y - r * 0.25, r * 0.22, 0, Math.PI * 2);
           ctx.fill();
         } else if (node.type === 'Subdiscipline') {
-          ctx.fillStyle = '#0c0d10';
-          ctx.strokeStyle = pos.color;
+          ctx.fillStyle = '#0b0d13';
+          ctx.strokeStyle = lensColor;
           ctx.lineWidth = 1.9 / Math.sqrt(cam.scale);
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
 
-          ctx.fillStyle = pos.color;
+          ctx.fillStyle = lensColor;
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, r * 0.38, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          ctx.fillStyle = isSelected ? '#d4ff3a' : pos.color;
-          ctx.strokeStyle = '#000000';
+          ctx.fillStyle = isSelected ? '#d4ff3a' : lensColor;
+          ctx.strokeStyle = '#07080c';
           ctx.lineWidth = 1.2 / Math.sqrt(cam.scale);
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
@@ -1308,7 +1379,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.stroke();
 
           if (node.evidence_grade === 'Q3') {
-            ctx.strokeStyle = hexToRgba(pos.color, 0.55);
+            ctx.strokeStyle = hexToRgba(lensColor, 0.55);
             ctx.lineWidth = 0.9 / Math.sqrt(cam.scale);
             ctx.beginPath();
             ctx.arc(pos.x, pos.y, r + 3, 0, Math.PI * 2);
@@ -1435,6 +1506,46 @@ export const GraphView: React.FC<GraphViewProps> = ({
         ctx.fillText(item.text, sx, labelY);
       }
 
+      // Sync translucent BrainCoreOverlay with 2D Map camera pan & zoom
+      const brainOverlay = brainOverlayRef.current;
+      if (brainOverlay) {
+        const coreX = cx0 * cam.scale + cam.x;
+        const coreY = cy0 * cam.scale + cam.y;
+        const hubs2d = clusters
+          .filter((c) => c.domain !== '(no domain)')
+          .slice(0, 12)
+          .map((c) => ({
+            id: `hub:${c.domain}`,
+            label: c.theme.shortName,
+            domain: c.domain,
+            color: c.theme.color,
+            x: c.x * cam.scale + cam.x,
+            y: c.y * cam.scale + cam.y,
+            isActive: focDom === c.domain,
+          }));
+        const focusRec = actId ? layout.nodes.get(actId) : undefined;
+        brainOverlay.updateProjection({
+          width,
+          height,
+          coreX,
+          coreY,
+          brainX: coreX,
+          brainY: coreY,
+          scale: Math.max(0.62, Math.min(1.25, cam.scale * 1.45)),
+          yaw: Math.max(-1, Math.min(1, (coreX - width / 2) / Math.max(240, width * 0.6))),
+          pitch: 0,
+          hubs: hubs2d,
+          focusNode: focusRec
+            ? {
+                x: focusRec.x * cam.scale + cam.x,
+                y: focusRec.y * cam.scale + cam.y,
+                color: focusRec.color,
+                domain: focusRec.primaryDomain,
+              }
+            : null,
+        });
+      }
+
       if (needsAnotherFrame) {
         rafId = requestAnimationFrame(drawFrame);
       }
@@ -1468,18 +1579,18 @@ export const GraphView: React.FC<GraphViewProps> = ({
   );
 
   return (
-    <div className="relative flex flex-1 h-full min-h-[460px] md:min-h-[540px] w-full overflow-hidden bg-[#030407]">
+    <div className="relative flex flex-1 h-full min-h-[460px] md:min-h-[540px] w-full overflow-hidden bg-[#07080c]">
       {/* Main Interactive Universe Stage */}
       <div className="relative flex-1 flex flex-col min-w-0 min-h-0">
         {/* Observatory Top Control Strip */}
-        <div className="z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#0a0b0f] px-3 py-2.5 sm:px-4 lg:px-6">
+        <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0b0d13] px-3 py-2 sm:px-4 lg:px-6">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5">
             <button
               type="button"
               onClick={() => handleFocusDomain(null)}
-              className={`min-h-[36px] sm:min-h-[30px] rounded-full px-3 py-1 text-[12px] sm:text-xs whitespace-nowrap shrink-0 border transition-colors ${
+              className={`min-h-[34px] sm:min-h-[28px] rounded-lg px-2.5 py-1 text-[11.5px] sm:text-xs whitespace-nowrap shrink-0 border transition-colors ${
                 focusedDomain === null
-                  ? 'border-[#d4ff3a]/55 bg-[#d4ff3a]/12 text-[#d4ff3a] font-medium'
+                  ? 'border-[#d4ff3a]/45 bg-[#d4ff3a]/10 text-[#e9ff99] font-medium'
                   : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
               }`}
             >
@@ -1493,9 +1604,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   key={dom}
                   type="button"
                   onClick={() => handleFocusDomain(isSelected ? null : dom)}
-                  className={`inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[30px] rounded-full px-3 py-1 text-[12px] sm:text-xs whitespace-nowrap shrink-0 border transition-colors ${
+                  className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[28px] rounded-lg px-2.5 py-1 text-[11.5px] sm:text-xs whitespace-nowrap shrink-0 border transition-colors ${
                     isSelected
-                      ? 'border-[#ff8b3d]/55 bg-[#ff8b3d]/12 text-[#f5f5f3] font-medium'
+                      ? 'border-[#8fc3df]/55 bg-[#8fc3df]/12 text-[#f5f5f3] font-medium'
                       : 'border-white/[0.07] text-[#9ba3b0] hover:text-[#f5f5f3] hover:border-white/20'
                   }`}
                 >
@@ -1509,16 +1620,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1.5 shrink-0 max-w-full overflow-x-auto no-scrollbar">
             {/* 3D Spatial / 2D Blueprint Toggle */}
-            <div className="flex items-center rounded-full border border-white/[0.1] bg-[#030407] p-0.5">
+            <div className="flex items-center rounded-lg border border-white/[0.09] bg-[#07080c] p-0.5">
               <button
                 type="button"
                 disabled={!webglAvailable}
                 onClick={() => webglAvailable && setRenderMode('3d')}
-                className={`inline-flex items-center gap-1.5 min-h-[30px] sm:min-h-[26px] rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[30px] sm:min-h-[26px] rounded-md px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
                   renderMode === '3d'
-                    ? 'bg-[#ff8b3d]/18 text-[#ff8b3d]'
+                    ? 'bg-white/[0.1] text-[#f5f5f3]'
                     : webglAvailable
                       ? 'text-[#9ba3b0] hover:text-[#f5f5f3]'
                       : 'text-[#5b6475] cursor-not-allowed'
@@ -1530,9 +1641,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
               <button
                 type="button"
                 onClick={() => setRenderMode('2d')}
-                className={`inline-flex items-center gap-1.5 min-h-[30px] sm:min-h-[26px] rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[30px] sm:min-h-[26px] rounded-md px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
                   renderMode === '2d'
-                    ? 'bg-white/[0.12] text-[#d4ff3a]'
+                    ? 'bg-white/[0.1] text-[#d4ff3a]'
                     : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
                 }`}
               >
@@ -1541,7 +1652,37 @@ export const GraphView: React.FC<GraphViewProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center rounded-full border border-white/[0.08] bg-[#030407] p-0.5">
+            {/* Lens Switcher: Domains / Evidence / Execution (available in both 3D & 2D) */}
+            <div
+              role="tablist"
+              aria-label="Graph depth lens"
+              className="flex items-center rounded-lg border border-white/[0.08] bg-[#07080c] p-0.5"
+            >
+              {(
+                [
+                  { id: 'domains', label: 'Domains' },
+                  { id: 'evidence', label: 'Evidence' },
+                  { id: 'execution', label: 'Execution' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={lens === item.id}
+                  onClick={() => setLens(item.id)}
+                  className={`min-h-[30px] sm:min-h-[26px] rounded-md px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                    lens === item.id
+                      ? 'bg-[#d4ff3a]/14 text-[#e9ff99]'
+                      : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#07080c] p-0.5">
               {(
                 [
                   { id: 'progressive', label: 'Progressive' },
@@ -1553,7 +1694,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   key={mode.id}
                   type="button"
                   onClick={() => setExplorationMode(mode.id)}
-                  className={`min-h-[32px] sm:min-h-[26px] rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  className={`min-h-[30px] sm:min-h-[26px] rounded-md px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
                     explorationMode === mode.id
                       ? 'bg-white/[0.1] text-[#d4ff3a]'
                       : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
@@ -1564,12 +1705,29 @@ export const GraphView: React.FC<GraphViewProps> = ({
               ))}
             </div>
 
+            {weatherSummary.hasAnySignal && (
+              <button
+                type="button"
+                aria-pressed={showWeather}
+                onClick={() => setShowWeather((v) => !v)}
+                title={`Evidence field derived from Q3/Q4 density, semantic links, and dated sources${weatherSummary.maxLatestDate ? ` (latest ${weatherSummary.maxLatestDate})` : ''}`}
+                className={`inline-flex items-center gap-1.5 min-h-[32px] sm:min-h-[28px] rounded-lg border px-2.5 py-1 text-[11px] whitespace-nowrap transition-colors ${
+                  showWeather
+                    ? 'border-[#72e3a8]/50 bg-[#72e3a8]/12 text-[#72e3a8]'
+                    : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
+                }`}
+              >
+                <Activity className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Evidence Field</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onToggleSensitive}
               title="Toggle sensitive review items (data_quality.sensitive_review)"
               aria-label={hideSensitive ? 'Show sensitive items' : 'Hide sensitive items'}
-              className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[30px] rounded-full border px-3 py-1 text-[11px] whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 min-h-[32px] sm:min-h-[28px] rounded-lg border px-2.5 py-1 text-[11px] whitespace-nowrap transition-colors ${
                 hideSensitive
                   ? 'border-[#d4ff3a]/45 bg-[#d4ff3a]/12 text-[#d4ff3a]'
                   : 'border-white/[0.08] text-[#9ba3b0] hover:text-[#f5f5f3]'
@@ -1590,12 +1748,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
         {/* Spatial Constellation Viewport (3D Orbit default + 2D Blueprint fallback) */}
         <div
           ref={containerRef}
-          className="mind-graph-stage relative flex-1 min-h-0 overflow-hidden select-none bg-[#030407] will-change-transform"
+          className="mind-graph-stage relative flex-1 min-h-0 overflow-hidden select-none bg-[#07080c] will-change-transform"
         >
           {renderMode === '3d' ? (
             <Suspense
               fallback={
-                <div className="flex h-full w-full items-center justify-center bg-[#030407] font-mono text-xs text-white/45">
+                <div className="flex h-full w-full items-center justify-center bg-[#07080c] font-mono text-xs text-white/45">
                   Loading 3D constellation…
                 </div>
               }
@@ -1614,6 +1772,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 explorationMode={explorationMode}
                 hideSensitive={hideSensitive}
                 hypothesisDecisions={hypothesisDecisions}
+                lens={lens}
+                explodedLayers={showLegend}
+                domainWeather={domainWeatherMap}
+                showWeather={showWeather}
+                onProjectionFrame={handleProjectionFrame}
                 onSelectNode={onSelectNode}
                 onHoverNode={setHoveredNodeId}
                 onFocusDomain={handleFocusDomain}
@@ -1644,10 +1807,29 @@ export const GraphView: React.FC<GraphViewProps> = ({
             />
           )}
 
+          {/* Lightweight Translucent Neural Cathedral + Luminous Core Overlay */}
+          <BrainCoreOverlay
+            ref={brainOverlayRef}
+            lens={lens}
+            focusedDomain={focusedDomain}
+            activeNode={
+              hoveredNodeId
+                ? dataset.nodeById.get(hoveredNodeId) ?? null
+                : selectedNodeId
+                  ? dataset.nodeById.get(selectedNodeId) ?? null
+                  : null
+            }
+            explodedLayers={showLegend}
+            activeBasisFilter={basisVisible}
+            hoveredBasis={hoveredBasis}
+            domainWeather={domainWeatherMap}
+            showWeather={showWeather}
+          />
+
           {/* Left Vertical Epistemic Strata & Timeline Rail */}
           <aside
             aria-label="Epistemic strata and timeline filter"
-            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 flex-col items-start gap-1.5 rounded-2xl border border-white/[0.09] bg-[#0a0b0f]/92 px-2.5 py-3 font-mono text-[10px] will-change-transform"
+            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 flex-col items-start gap-1 rounded-xl border border-white/[0.09] bg-[#0b0d13]/94 px-2 py-2.5 font-mono text-[10px] will-change-transform"
           >
             <span className="px-2 pb-1 text-[9px] uppercase tracking-[0.14em] text-[#7f8794]">
               Strata
@@ -1702,9 +1884,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </aside>
 
           {/* Bottom-Left Telemetry Hover Card & Connection Layer Toggles */}
-          <div className="pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 flex flex-col gap-2 max-w-[calc(100%-178px)] sm:max-w-[340px]">
+          <div className="pointer-events-none absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 sm:bottom-4 sm:left-4 z-20 flex flex-col gap-2 max-w-[calc(100%-178px)] sm:max-w-[340px]">
             {hoveredNode && (
-              <div className="pointer-events-auto rounded-2xl border border-[#d4ff3a]/35 bg-[#0a0b0f]/95 px-4 py-3 shadow-2xl will-change-transform">
+              <div className="pointer-events-auto rounded-xl border border-[#d4ff3a]/30 bg-[#0b0d13]/95 px-3.5 py-2.5 shadow-2xl will-change-transform">
                 <div className="flex items-center gap-2 text-[10px] font-mono text-[#9ba3b0]">
                   <span
                     className="h-2 w-2 rounded-full"
@@ -1735,14 +1917,14 @@ export const GraphView: React.FC<GraphViewProps> = ({
               </div>
             )}
 
-            <div className="pointer-events-auto rounded-2xl border border-white/[0.1] bg-[#0a0b0f]/94 overflow-hidden">
+            <div className="pointer-events-auto rounded-xl border border-white/[0.09] bg-[#0b0d13]/94 overflow-hidden">
               <button
                 type="button"
                 onClick={() => setShowLegend((v) => !v)}
-                className="flex w-full min-h-[38px] sm:min-h-[32px] items-center justify-between gap-2.5 px-3.5 py-2 text-[11px] font-mono text-[#9ba3b0] hover:text-[#f5f5f3]"
+                className="flex w-full min-h-[40px] sm:min-h-[32px] items-center justify-between gap-2.5 px-3.5 py-2 text-[11px] font-mono text-[#9ba3b0] hover:text-[#f5f5f3]"
               >
                 <span className="inline-flex items-center gap-1.5 truncate">
-                  <Layers className="h-3.5 w-3.5 text-[#ff8b3d] shrink-0" />
+                  <Layers className="h-3.5 w-3.5 text-[#8fc3df] shrink-0" />
                   <span className="truncate">Layers</span>
                 </span>
                 <span className="shrink-0 text-[#f5f5f3]/70">{showLegend ? 'Hide' : 'Show'}</span>
@@ -1804,12 +1986,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </div>
 
           {/* Bottom-Right Observatory Navigation Controls */}
-          <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 rounded-full border border-white/[0.12] bg-[#0a0b0f]/94 p-1 will-change-transform">
+          <div className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 sm:bottom-4 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 rounded-xl border border-white/[0.09] bg-[#0b0d13]/94 p-0.5 will-change-transform">
             <button
               type="button"
               onClick={() => zoomBy(1.26)}
               aria-label="Zoom in"
-              className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
+              className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -1820,7 +2002,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               type="button"
               onClick={() => zoomBy(0.79)}
               aria-label="Zoom out"
-              className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
+              className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#9ba3b0] hover:text-[#f5f5f3] hover:bg-white/[0.06] transition-colors"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -1842,7 +2024,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               }}
               aria-label="Reset universe view"
               title="Fit all constellations (0)"
-              className="inline-flex h-10 w-10 sm:h-8 sm:w-auto items-center justify-center gap-1.5 rounded-full sm:px-2.5 text-[11px] text-[#9ba3b0] hover:text-[#d4ff3a] hover:bg-white/[0.06] transition-colors"
+              className="inline-flex h-10 w-10 sm:h-8 sm:w-auto items-center justify-center gap-1.5 rounded-lg sm:px-2.5 text-[11px] text-[#9ba3b0] hover:text-[#d4ff3a] hover:bg-white/[0.06] transition-colors"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Fit</span>
@@ -1852,7 +2034,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 type="button"
                 onClick={() => handleFocusDomain(null)}
                 aria-label="Clear domain focus"
-                className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-full text-[#d4ff3a] hover:bg-white/[0.06]"
+                className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#d4ff3a] hover:bg-white/[0.06]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -1861,8 +2043,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
           {/* Empty Selection Subtle Cue */}
           {!selectedNodeId && !hoveredNode && (
-            <div className="pointer-events-none absolute top-4 right-4 z-10 hidden md:flex items-center gap-2 rounded-full border border-white/[0.1] bg-[#0a0b0f]/92 px-3.5 py-1.5 text-[11px] text-[#9ba3b0]">
-              <Compass className="h-3.5 w-3.5 text-[#ff8b3d]" />
+            <div className="pointer-events-none absolute top-4 right-4 z-10 hidden md:flex items-center gap-2 rounded-lg border border-white/[0.09] bg-[#0b0d13]/92 px-3 py-1.5 text-[11px] text-[#9ba3b0]">
+              <Compass className="h-3.5 w-3.5 text-[#8fc3df]" />
               <span>
                 {renderMode === '3d'
                   ? 'Drag to orbit 3D space · Scroll to zoom · Click any sphere to inspect'
@@ -1875,8 +2057,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
       {/* Right-hand Archival Dossier Panel (Bottom Sheet on Mobile) */}
       {selectedNodeId && (
-        <div className="fixed inset-x-0 bottom-0 z-40 h-[78dvh] overflow-hidden rounded-t-3xl border-t border-white/[0.14] bg-[#0a0b0f] shadow-[0_-24px_60px_rgba(0,0,0,0.8)] lg:static lg:h-full lg:w-[400px] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:shadow-none will-change-transform">
-          <div aria-hidden="true" className="lg:hidden flex justify-center pt-2.5 pb-1 bg-[#0a0b0f]">
+        <div className="fixed inset-x-0 bottom-0 z-40 h-[78dvh] overflow-hidden rounded-t-3xl border-t border-white/[0.14] bg-[#0b0d13] shadow-[0_-24px_60px_rgba(0,0,0,0.82)] lg:static lg:h-full lg:w-[400px] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:shadow-none will-change-transform">
+          <div aria-hidden="true" className="lg:hidden flex justify-center pt-2.5 pb-1 bg-[#0b0d13]">
             <span className="h-1 w-10 rounded-full bg-white/20" />
           </div>
           <NodeDossier
