@@ -426,6 +426,11 @@ export const V4_SUBCOLLECTIONS = [
   'dailyReviews',
 ] as const;
 
+export const V4_SINGLETON_DOCS = [
+  { subcollection: 'personalOS', docId: 'default' },
+  { subcollection: 'mindArchitecture', docId: 'default' },
+] as const;
+
 export interface DeleteWorkspaceResult {
   deletedSubcollectionDocs: number;
   deletedRootDoc: boolean;
@@ -449,7 +454,7 @@ export const deleteUserWorkspaceDoc = async (uid: string): Promise<DeleteWorkspa
   let deletedSubcollectionDocs = 0;
   let currentPath = `users/${uid}`;
   try {
-    // Delete all 8 v4 subcollections cleanly in <=400-op batches, then delete root workspace doc.
+    // Delete all 8 v4 subcollections cleanly in <=400-op batches, delete singleton OS/Mind docs, then delete root workspace doc.
     // Never touches /admins, /entitlements, /paymentRequests, or any other user's path.
     for (const sub of V4_SUBCOLLECTIONS) {
       currentPath = `users/${uid}/${sub}`;
@@ -465,6 +470,10 @@ export const deleteUserWorkspaceDoc = async (uid: string): Promise<DeleteWorkspa
           deletedSubcollectionDocs += slice.length;
         }
       }
+    }
+    for (const singleton of V4_SINGLETON_DOCS) {
+      currentPath = `users/${uid}/${singleton.subcollection}/${singleton.docId}`;
+      await deleteDoc(doc(db, 'users', uid, singleton.subcollection, singleton.docId));
     }
     currentPath = `users/${uid}`;
     await deleteDoc(doc(db, 'users', uid));

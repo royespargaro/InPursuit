@@ -14,23 +14,31 @@ export const DEFAULT_IMPORT_RATE_LIMIT = {
   maxRequests: 10,
   windowMs: 10 * 60 * 1000,
 };
+export const DEFAULT_DAILY_AI_LIMIT_PER_USER = 60;
+const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_TRACKED_USERS = 5000;
 
 export interface AuthenticatedImportUser {
   uid: string;
   email?: string;
+  emailVerified?: boolean;
 }
 
 export interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
+  scope?: string;
+  dailyMaxRequests?: number;
 }
 
 export interface RateLimitDecision {
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
+  reason?: 'window' | 'daily';
 }
+
+export type AppCheckVerifier = (token: string) => Promise<void>;
 
 export class ImportHttpError extends Error {
   status: number;
@@ -45,9 +53,32 @@ export class ImportHttpError extends Error {
 }
 
 const rateLimitStore = new Map<string, number[]>();
+const dailyLimitStore = new Map<string, number[]>();
 
 export function resetRateLimitStore(): void {
   rateLimitStore.clear();
+  dailyLimitStore.clear();
+}
+
+export function resolveDailyAiLimit(): number {
+  const parsed = Number(process.env.AI_DAILY_LIMIT_PER_USER);
+  if (Number.isInteger(parsed) && parsed > 0 && parsed <= 1000) {
+    return parsed;
+  }
+  return DEFAULT_DAILY_AI_LIMIT_PER_USER;
+}
+
+function pruneMap(store: Map<string, number[]>, windowStart: number): void {
+  if (store.size <= MAX_TRACKED_USERS) return;
+  for (const [key, timestamps] of store.entries()) {
+    const valid = timestamps.filter(ts => ts > windowStart);
+    if (valid.length === 0) {
+      store.delete(key);
+    } else {
+      store.set(key, valid);
+    }
+    if (store.size <= MAX_TRACKED_USERS) break;
+  }
 }
 
 export function checkUserRateLimit(
@@ -55,36 +86,47 @@ export function checkUserRateLimit(
   nowMs = Date.now(),
   config: RateLimitConfig = DEFAULT_IMPORT_RATE_LIMIT,
 ): RateLimitDecision {
+  const bucketKey = config.scope ? `${config.scope}:${uid}` : uid;
   const windowStart = nowMs - config.windowMs;
-  const existing = rateLimitStore.get(uid) ?? [];
+  const existing = rateLimitStore.get(bucketKey) ?? [];
   const active = existing.filter(ts => ts > windowStart);
 
   if (active.length >= config.maxRequests) {
     const oldest = active[0] ?? nowMs;
     const retryAfterMs = Math.max(1000, oldest + config.windowMs - nowMs);
-    rateLimitStore.set(uid, active);
+    rateLimitStore.set(bucketKey, active);
     return {
       allowed: false,
       remaining: 0,
       retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
+      reason: 'window',
     };
   }
 
-  active.push(nowMs);
-  rateLimitStore.set(uid, active);
-
-  // Opportunistic bounded cleanup so long-lived instances do not grow indefinitely
-  if (rateLimitStore.size > MAX_TRACKED_USERS) {
-    for (const [key, timestamps] of rateLimitStore.entries()) {
-      const valid = timestamps.filter(ts => ts > windowStart);
-      if (valid.length === 0) {
-        rateLimitStore.delete(key);
-      } else {
-        rateLimitStore.set(key, valid);
-      }
-      if (rateLimitStore.size <= MAX_TRACKED_USERS) break;
+  // Optional daily spend-guard across AI endpoints when dailyMaxRequests is configured
+  const dailyCap = config.dailyMaxRequests;
+  if (typeof dailyCap === 'number' && dailyCap > 0) {
+    const dailyStart = nowMs - DAY_WINDOW_MS;
+    const dailyActive = (dailyLimitStore.get(uid) ?? []).filter(ts => ts > dailyStart);
+    if (dailyActive.length >= dailyCap) {
+      const oldestDaily = dailyActive[0] ?? nowMs;
+      const retryAfterMs = Math.max(1000, oldestDaily + DAY_WINDOW_MS - nowMs);
+      dailyLimitStore.set(uid, dailyActive);
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
+        reason: 'daily',
+      };
     }
+    dailyActive.push(nowMs);
+    dailyLimitStore.set(uid, dailyActive);
+    pruneMap(dailyLimitStore, dailyStart);
   }
+
+  active.push(nowMs);
+  rateLimitStore.set(bucketKey, active);
+  pruneMap(rateLimitStore, windowStart);
 
   return {
     allowed: true,
@@ -103,7 +145,38 @@ async function defaultVerifyToken(idToken: string): Promise<AuthenticatedImportU
   return {
     uid: decoded.uid,
     email: decoded.email,
+    emailVerified: decoded.email_verified,
   };
+}
+
+async function defaultVerifyAppCheckToken(token: string): Promise<void> {
+  const { getAppCheck } = await import('firebase-admin/app-check');
+  const { getFirebaseAdmin } = await import('./firebaseAdmin');
+  await getAppCheck(getFirebaseAdmin().app).verifyToken(token);
+}
+
+export async function verifyOptionalAppCheck(
+  appCheckHeader?: string,
+  verifier: AppCheckVerifier = defaultVerifyAppCheckToken,
+): Promise<void> {
+  const enforce = process.env.FIREBASE_APP_CHECK_ENFORCE === 'true';
+  const token = appCheckHeader?.trim() ?? '';
+  if (!token) {
+    if (enforce) {
+      throw new ImportHttpError(401, 'App verification token is required.');
+    }
+    return;
+  }
+  // When no service account is configured and enforcement is off, skip remote App Check check gracefully.
+  if (!enforce && !process.env.FIREBASE_SERVICE_ACCOUNT?.trim() && verifier === defaultVerifyAppCheckToken) {
+    return;
+  }
+  try {
+    await verifier(token);
+  } catch (err) {
+    if (err instanceof ImportHttpError) throw err;
+    throw new ImportHttpError(401, 'Invalid or expired app verification token.');
+  }
 }
 
 export async function verifyImportRequestAuth(
@@ -131,10 +204,12 @@ export async function verifyImportRequestAuth(
 export interface HandleImportPlanParams {
   method?: string;
   authorizationHeader?: string;
+  appCheckHeader?: string;
   body: unknown;
   rawBodyBytes?: number;
   nowMs?: number;
   verifyToken?: TokenVerifier;
+  verifyAppCheck?: AppCheckVerifier;
   rateLimiter?: (uid: string, nowMs: number) => RateLimitDecision;
   extractPlan?: (
     planText: string,
@@ -157,6 +232,7 @@ export interface HttpResponseResult {
 export async function handleImportPlanHttp(params: HandleImportPlanParams): Promise<HttpResponseResult> {
   const headers: Record<string, string> = {
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
   };
 
   if (params.method !== 'POST') {
@@ -164,6 +240,18 @@ export async function handleImportPlanHttp(params: HandleImportPlanParams): Prom
       status: 405,
       headers: { ...headers, Allow: 'POST' },
       body: { error: 'Method not allowed.', code: 'METHOD_NOT_ALLOWED', retryable: false },
+    };
+  }
+
+  try {
+    await verifyOptionalAppCheck(params.appCheckHeader, params.verifyAppCheck);
+  } catch (err) {
+    const status = err instanceof ImportHttpError ? err.status : 401;
+    const message = err instanceof Error ? err.message : 'App verification failed.';
+    return {
+      status,
+      headers,
+      body: { error: message, code: 'UNAUTHORIZED', retryable: false },
     };
   }
 
@@ -181,8 +269,20 @@ export async function handleImportPlanHttp(params: HandleImportPlanParams): Prom
   }
 
   const nowMs = params.nowMs ?? Date.now();
-  const limitDecision = (params.rateLimiter ?? ((uid, ts) => checkUserRateLimit(uid, ts)))(authUser.uid, nowMs);
+  const limitDecision = (
+    params.rateLimiter ??
+    ((uid, ts) =>
+      checkUserRateLimit(uid, ts, {
+        ...DEFAULT_IMPORT_RATE_LIMIT,
+        scope: 'import-plan',
+        dailyMaxRequests: resolveDailyAiLimit(),
+      }))
+  )(authUser.uid, nowMs);
   if (!limitDecision.allowed) {
+    const message =
+      limitDecision.reason === 'daily'
+        ? 'Daily AI quota reached for this account. Try again tomorrow.'
+        : `Too many plan imports. Please wait ${limitDecision.retryAfterSeconds} seconds before trying again.`;
     return {
       status: 429,
       headers: {
@@ -190,16 +290,22 @@ export async function handleImportPlanHttp(params: HandleImportPlanParams): Prom
         'Retry-After': String(limitDecision.retryAfterSeconds),
       },
       body: {
-        error: `Too many plan imports. Please wait ${limitDecision.retryAfterSeconds} seconds before trying again.`,
+        error: message,
         code: 'AI_RATE_LIMITED',
         retryable: true,
       },
     };
   }
 
-  const bodyBytes =
-    params.rawBodyBytes ??
-    (params.body !== undefined ? Buffer.byteLength(typeof params.body === 'string' ? params.body : JSON.stringify(params.body), 'utf8') : 0);
+  const headerBytes =
+    typeof params.rawBodyBytes === 'number' && Number.isFinite(params.rawBodyBytes) && params.rawBodyBytes > 0
+      ? params.rawBodyBytes
+      : 0;
+  const computedBytes =
+    params.body !== undefined
+      ? Buffer.byteLength(typeof params.body === 'string' ? params.body : JSON.stringify(params.body), 'utf8')
+      : 0;
+  const bodyBytes = Math.max(headerBytes, computedBytes);
 
   if (bodyBytes > MAX_IMPORT_REQUEST_BYTES) {
     return {

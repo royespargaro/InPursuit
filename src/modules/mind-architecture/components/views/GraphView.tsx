@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Compass,
@@ -30,11 +30,13 @@ import {
   type PositionedNode,
 } from '../../utils/dataset';
 import { getCachedMindBundle } from '../../utils/datasetCache';
+import { detectWebGLSupport } from '../../utils/webglSupport';
 import { NodeDossier } from '../NodeDossier';
-import {
-  SpatialConstellation3D,
-  type SpatialConstellationHandle,
-} from '../SpatialConstellation3D';
+import type { SpatialConstellationHandle } from '../SpatialConstellation3D';
+
+const SpatialConstellation3D = lazy(() =>
+  import('../SpatialConstellation3D').then((m) => ({ default: m.SpatialConstellation3D }))
+);
 
 interface GraphViewProps {
   dataset: IndexedDataset;
@@ -159,8 +161,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
 }) => {
   const layout = useMemo(() => getLayoutForDataset(dataset), [dataset]);
   const spatial3DRef = useRef<SpatialConstellationHandle | null>(null);
-  const [renderMode, setRenderMode] = useState<'3d' | '2d'>('3d');
-  const [webglAvailable, setWebglAvailable] = useState(true);
+  const [webglAvailable, setWebglAvailable] = useState<boolean>(() => detectWebGLSupport());
+  const [renderMode, setRenderMode] = useState<'3d' | '2d'>(() => (detectWebGLSupport() ? '3d' : '2d'));
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1591,29 +1593,37 @@ export const GraphView: React.FC<GraphViewProps> = ({
           className="mind-graph-stage relative flex-1 min-h-0 overflow-hidden select-none bg-[#030407] will-change-transform"
         >
           {renderMode === '3d' ? (
-            <SpatialConstellation3D
-              ref={spatial3DRef}
-              dataset={dataset}
-              layout={layout}
-              selectedNodeId={selectedNodeId}
-              hoveredNodeId={hoveredNodeId}
-              focusedDomain={focusedDomain}
-              activeBasisFilter={basisVisible}
-              hoveredBasis={hoveredBasis}
-              activeGradeFilter={activeGradeFilter}
-              activeYearFilter={activeYearFilter}
-              explorationMode={explorationMode}
-              hideSensitive={hideSensitive}
-              hypothesisDecisions={hypothesisDecisions}
-              onSelectNode={onSelectNode}
-              onHoverNode={setHoveredNodeId}
-              onFocusDomain={handleFocusDomain}
-              onZoomPercentChange={setZoomPercent}
-              onWebGLUnavailable={() => {
-                setWebglAvailable(false);
-                setRenderMode('2d');
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full w-full items-center justify-center bg-[#030407] font-mono text-xs text-white/45">
+                  Loading 3D constellation…
+                </div>
+              }
+            >
+              <SpatialConstellation3D
+                ref={spatial3DRef}
+                dataset={dataset}
+                layout={layout}
+                selectedNodeId={selectedNodeId}
+                hoveredNodeId={hoveredNodeId}
+                focusedDomain={focusedDomain}
+                activeBasisFilter={basisVisible}
+                hoveredBasis={hoveredBasis}
+                activeGradeFilter={activeGradeFilter}
+                activeYearFilter={activeYearFilter}
+                explorationMode={explorationMode}
+                hideSensitive={hideSensitive}
+                hypothesisDecisions={hypothesisDecisions}
+                onSelectNode={onSelectNode}
+                onHoverNode={setHoveredNodeId}
+                onFocusDomain={handleFocusDomain}
+                onZoomPercentChange={setZoomPercent}
+                onWebGLUnavailable={() => {
+                  setWebglAvailable(false);
+                  setRenderMode('2d');
+                }}
+              />
+            </Suspense>
           ) : (
             <canvas
               ref={canvasRef}

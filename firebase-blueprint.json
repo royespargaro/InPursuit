@@ -100,7 +100,12 @@
         "outcome": { "type": "string", "maxLength": 2000 },
         "targetDate": { "type": "string", "maxLength": 20 },
         "status": { "type": "string", "enum": ["active", "completed", "archived"] },
-        "createdAt": { "type": "string", "maxLength": 40 }
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "pillarWeightPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "successCriteria": { "type": "array" },
+        "principles": { "type": "array" },
+        "importId": { "type": "string", "maxLength": 128 },
+        "sourceQuote": { "type": "string", "maxLength": 2000 }
       },
       "required": ["id", "title", "outcome", "targetDate", "status", "createdAt"]
     },
@@ -115,7 +120,13 @@
         "description": { "type": "string", "maxLength": 2000 },
         "dueDate": { "type": "string", "maxLength": 20 },
         "status": { "type": "string", "enum": ["active", "planned", "completed", "archived"] },
-        "createdAt": { "type": "string", "maxLength": 40 }
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "theme": { "type": "string", "maxLength": 240 },
+        "exitCondition": { "type": "string", "maxLength": 1000 },
+        "isPhase": { "type": "boolean" },
+        "importId": { "type": "string", "maxLength": 128 },
+        "sourceQuote": { "type": "string", "maxLength": 2000 }
       },
       "required": ["id", "title", "description", "dueDate", "status", "createdAt"]
     },
@@ -131,7 +142,12 @@
         "priority": { "type": "string", "enum": ["high", "medium", "low"] },
         "status": { "type": "string", "enum": ["todo", "done", "skipped"] },
         "createdAt": { "type": "string", "maxLength": 40 },
-        "completedAt": { "type": "string", "maxLength": 40 }
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "targetQuantity": { "type": "number", "minimum": 0, "maximum": 1000000 },
+        "completedQuantity": { "type": "number", "minimum": 0, "maximum": 1000000 },
+        "estimatedMinutes": { "type": "number", "minimum": 0, "maximum": 1440 },
+        "importId": { "type": "string", "maxLength": 128 },
+        "sourceQuote": { "type": "string", "maxLength": 2000 }
       },
       "required": ["id", "title", "dueDate", "priority", "status", "createdAt"]
     },
@@ -144,7 +160,19 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 160 },
         "frequency": { "type": "string", "enum": ["daily", "weekdays", "weekends"] },
         "active": { "type": "boolean" },
-        "createdAt": { "type": "string", "maxLength": 40 }
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "cadence": { "type": "string", "enum": ["daily", "weekly_count", "specific_days"] },
+        "targetCount": { "type": "number", "minimum": 0, "maximum": 100 },
+        "days": { "type": "array" },
+        "timeBlock": { "type": "object" },
+        "minimumVersion": { "type": "string", "maxLength": 400 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "cue": { "type": "string", "maxLength": 500 },
+        "friction": { "type": "string", "maxLength": 500 },
+        "difficulty": { "type": "number", "minimum": 1, "maximum": 10 },
+        "recoveryPlan": { "type": "string", "maxLength": 500 },
+        "importId": { "type": "string", "maxLength": 128 },
+        "sourceQuote": { "type": "string", "maxLength": 2000 }
       },
       "required": ["id", "name", "frequency", "active", "createdAt"]
     },

@@ -46,6 +46,10 @@ describe('firestore.rules static security invariant verification (no emulator ex
     expect(rulesText).toContain('isValidPersonalOS');
     expect(rulesText).toContain('isValidTombstones');
     expect(rulesText).toContain('Firestore Rules CEL cannot loop over arbitrary-length lists');
+    const v4MetaBranch = rulesText.match(/isValidV4Meta\(incoming\(\)\)\s*&&[\s\S]*?\);/)?.[0] ?? '';
+    expect(v4MetaBranch).toContain('addedKeys().hasOnly(');
+    expect(v4MetaBranch).toContain('changedKeys().hasOnly(');
+    expect(v4MetaBranch).not.toContain('affectedKeys().hasOnly(');
   });
 
   it('isolates /users/{userId}/mindArchitecture/{docId} strictly to verified owners and enforces bounded v1/v2 schema', () => {
@@ -58,5 +62,19 @@ describe('firestore.rules static security invariant verification (no emulator ex
     expect(rulesText).toContain('isValidMindModel(data.model)');
     expect(rulesText).toContain('isBoundedMapList(data.customDataset.nodes, 600)');
     expect(rulesText).toContain('isBoundedMapList(data.customDataset.edges, 1200)');
+  });
+
+  it('bounds tombstone buckets and permits optional v3 fields in v4 subcollection entity validators', () => {
+    expect(rulesText).toContain('function isOptionalTombstoneBucket(ts, key)');
+    expect(rulesText).toContain("isOptionalTombstoneBucket(ts, 'tasks')");
+    expect(rulesText).toContain("'pillarWeightPct'");
+    expect(rulesText).toContain("'successCriteria'");
+    expect(rulesText).toContain("'startDate'");
+    expect(rulesText).toContain("'exitCondition'");
+    expect(rulesText).toContain("'targetQuantity'");
+    expect(rulesText).toContain("'estimatedMinutes'");
+    expect(rulesText).toContain("'cadence'");
+    expect(rulesText).toContain("'minimumVersion'");
+    expect(rulesText).toContain("'recoveryPlan'");
   });
 });

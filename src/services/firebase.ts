@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from 'firebase/app-check';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getToken, initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from 'firebase/app-check';
+import { getFirestore } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -32,16 +32,17 @@ export const appCheck = appCheckInstance;
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
-async function testConnection() {
+/**
+ * Returns the X-Firebase-AppCheck header when App Check is configured.
+ * Fails open to an empty object so local/unconfigured environments keep working
+ * while enforcement is controlled server-side via FIREBASE_APP_CHECK_ENFORCE.
+ */
+export async function getAppCheckHeaders(): Promise<Record<string, string>> {
+  if (!appCheckInstance) return {};
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+    const result = await getToken(appCheckInstance, false);
+    return result.token ? { 'X-Firebase-AppCheck': result.token } : {};
+  } catch {
+    return {};
   }
-}
-
-if (typeof window !== 'undefined') {
-  void testConnection();
 }

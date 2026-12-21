@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -27,17 +27,21 @@ import { CognitiveArchitecturePanel } from '../CognitiveArchitecturePanel';
 import { ContextualRetrievalPanel } from '../ContextualRetrievalPanel';
 import { ExecutionIntelligencePanel } from '../ExecutionIntelligencePanel';
 import { computeMindInsights } from '../../services/mindBuilder';
-import {
-  SpatialConstellation3D,
-  type ConstellationLens,
-  type SpatialConstellationHandle,
+import type {
+  ConstellationLens,
+  SpatialConstellationHandle,
 } from '../SpatialConstellation3D';
+
+const SpatialConstellation3D = lazy(() =>
+  import('../SpatialConstellation3D').then((m) => ({ default: m.SpatialConstellation3D }))
+);
 import {
   computeCelestialLayout,
   getDomainTheme,
   GRADE_META,
   type CelestialLayout,
 } from '../../utils/dataset';
+import { detectWebGLSupport } from '../../utils/webglSupport';
 
 const OVERVIEW_BASIS_FILTER: Record<ConnectionBasis, boolean> = {
   explicit: true,
@@ -145,10 +149,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const spatialRef = useRef<SpatialConstellationHandle | null>(null);
-  const [stageMode, setStageMode] = useState<'3d' | '2d'>('3d');
+  const [webglAvailable, setWebglAvailable] = useState<boolean>(() => detectWebGLSupport());
+  const [stageMode, setStageMode] = useState<'3d' | '2d'>(() => (detectWebGLSupport() ? '3d' : '2d'));
   const [lens, setLens] = useState<ConstellationLens>('domains');
   const [intelTab, setIntelTab] = useState<IntelTabId>('architecture');
-  const [webglAvailable, setWebglAvailable] = useState(true);
   const [focusedDomain, setFocusedDomain] = useState<string>('all');
   const [hoveredNode, setHoveredNode] = useState<{
     id: string;
@@ -876,27 +880,35 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="relative h-[285px] sm:h-[390px] lg:h-[440px] w-full overflow-hidden will-change-transform bg-[#05070b]"
         >
           {is3DStageActive ? (
-            <SpatialConstellation3D
-              ref={spatialRef}
-              dataset={dataset}
-              layout={layout}
-              selectedNodeId={null}
-              hoveredNodeId={hoveredNode?.id ?? null}
-              focusedDomain={focusedDomain === 'all' ? null : focusedDomain}
-              activeBasisFilter={OVERVIEW_BASIS_FILTER}
-              hoveredBasis={null}
-              activeGradeFilter="ALL"
-              activeYearFilter={null}
-              explorationMode="progressive"
-              hideSensitive={hideSensitive}
-              hypothesisDecisions={hypothesisDecisions}
-              compactPreview
-              lens={lens}
-              onSelectNode={handleSpatialSelect}
-              onHoverNode={handleSpatialHover}
-              onFocusDomain={(dom) => setFocusedDomain(dom ?? 'all')}
-              onWebGLUnavailable={handleWebGLUnavailable}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full w-full items-center justify-center bg-[#05070b] font-mono text-xs text-white/45">
+                  Loading 3D constellation…
+                </div>
+              }
+            >
+              <SpatialConstellation3D
+                ref={spatialRef}
+                dataset={dataset}
+                layout={layout}
+                selectedNodeId={null}
+                hoveredNodeId={hoveredNode?.id ?? null}
+                focusedDomain={focusedDomain === 'all' ? null : focusedDomain}
+                activeBasisFilter={OVERVIEW_BASIS_FILTER}
+                hoveredBasis={null}
+                activeGradeFilter="ALL"
+                activeYearFilter={null}
+                explorationMode="progressive"
+                hideSensitive={hideSensitive}
+                hypothesisDecisions={hypothesisDecisions}
+                compactPreview
+                lens={lens}
+                onSelectNode={handleSpatialSelect}
+                onHoverNode={handleSpatialHover}
+                onFocusDomain={(dom) => setFocusedDomain(dom ?? 'all')}
+                onWebGLUnavailable={handleWebGLUnavailable}
+              />
+            </Suspense>
           ) : (
             <canvas
               ref={canvasRef}

@@ -335,10 +335,14 @@ export function stripUndefinedDeep<T>(value: T): T {
 
 function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
   const raw = value && typeof value === 'object' ? value : {} as PersonalOSData;
-  const cleanList = <T extends { id: string }>(items: unknown, mapper: (item: Record<string, unknown>) => T): T[] =>
+  const cleanList = <T extends { id: string }>(
+    items: unknown,
+    maxLen: number,
+    mapper: (item: Record<string, unknown>) => T,
+  ): T[] =>
     (Array.isArray(items) ? items : [])
       .filter((item): item is Record<string, unknown> => isRecord(item) && isString(item.id))
-      .slice(-500)
+      .slice(-maxLen)
       .map(mapper);
   const capacity: Record<string, unknown> = isRecord(raw.capacity) ? raw.capacity : {};
   const estimates = isRecord(capacity.taskEstimates) ? capacity.taskEstimates : {};
@@ -347,13 +351,13 @@ function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
     .slice(0, 1000)
     .map(([key, n]) => [key, Math.max(5, Math.min(1440, Math.round(n as number)))]));
   return {
-    principles: cleanList(raw.principles, item => ({
+    principles: cleanList(raw.principles, 200, item => ({
       id: clampStr(String(item.id), 128), title: clampStr(String(item.title ?? ''), 160),
       statement: clampStr(String(item.statement ?? ''), 2000), reason: clampStr(String(item.reason ?? ''), 2000),
       behaviors: clampStr(String(item.behaviors ?? ''), 2000), contradictions: clampStr(String(item.contradictions ?? ''), 2000),
       createdAt: clampStr(String(item.createdAt ?? ''), 40), updatedAt: clampStr(String(item.updatedAt ?? ''), 40),
     })),
-    decisions: cleanList(raw.decisions, item => ({
+    decisions: cleanList(raw.decisions, 400, item => ({
       id: clampStr(String(item.id), 128), title: clampStr(String(item.title ?? ''), 240),
       context: clampStr(String(item.context ?? ''), 3000), options: clampStr(String(item.options ?? ''), 3000),
       choice: clampStr(String(item.choice ?? ''), 2000), assumptions: clampStr(String(item.assumptions ?? ''), 3000),
@@ -361,7 +365,7 @@ function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
       outcome: clampStr(String(item.outcome ?? ''), 3000), createdAt: clampStr(String(item.createdAt ?? ''), 40),
       ...(isString(item.reviewedAt) ? { reviewedAt: clampStr(item.reviewedAt, 40) } : {}),
     })),
-    claims: cleanList(raw.claims, item => ({
+    claims: cleanList(raw.claims, 400, item => ({
       id: clampStr(String(item.id), 128), claim: clampStr(String(item.claim ?? ''), 2000),
       domain: clampStr(String(item.domain ?? ''), 120), source: clampStr(String(item.source ?? ''), 500),
       evidence: clampStr(String(item.evidence ?? ''), 3000),
@@ -370,7 +374,7 @@ function sanitizePersonalOS(value: PersonalOSData | undefined): PersonalOSData {
       createdAt: clampStr(String(item.createdAt ?? ''), 40),
       ...(isString(item.verifiedAt) ? { verifiedAt: clampStr(item.verifiedAt, 40) } : {}),
     })),
-    reflections: cleanList(raw.reflections, item => ({
+    reflections: cleanList(raw.reflections, 1000, item => ({
       id: clampStr(String(item.id), 128), date: clampStr(String(item.date ?? ''), 20),
       prompt: clampStr(String(item.prompt ?? ''), 1000), answer: clampStr(String(item.answer ?? ''), 4000),
       interpretation: clampStr(String(item.interpretation ?? ''), 2000),

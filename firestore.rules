@@ -50,12 +50,31 @@ service cloud.firestore {
         && pos.capacity.taskEstimates is map && pos.capacity.taskEstimates.size() <= 1000;
     }
 
+    function isOptionalTombstoneBucket(ts, key) {
+      return !(key in ts) || (ts[key] is map && ts[key].size() <= 200);
+    }
+
+    function isOptionalShortStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
     function isValidTombstones(ts) {
       return ts is map
         && ts.keys().hasOnly([
           'lifeAreas', 'goals', 'projects', 'tasks', 'habits',
           'dailyPlans', 'dailyReviews', 'principles', 'decisions', 'claims', 'reflections'
-        ]);
+        ])
+        && isOptionalTombstoneBucket(ts, 'lifeAreas')
+        && isOptionalTombstoneBucket(ts, 'goals')
+        && isOptionalTombstoneBucket(ts, 'projects')
+        && isOptionalTombstoneBucket(ts, 'tasks')
+        && isOptionalTombstoneBucket(ts, 'habits')
+        && isOptionalTombstoneBucket(ts, 'dailyPlans')
+        && isOptionalTombstoneBucket(ts, 'dailyReviews')
+        && isOptionalTombstoneBucket(ts, 'principles')
+        && isOptionalTombstoneBucket(ts, 'decisions')
+        && isOptionalTombstoneBucket(ts, 'claims')
+        && isOptionalTombstoneBucket(ts, 'reflections');
     }
 
     // v3 workspace validation blueprint (preserved for non-destructive live sync & rollback)
@@ -130,7 +149,10 @@ service cloud.firestore {
 
     function isValidGoalDoc(data, docId) {
       return data.keys().hasAll(['id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'status', 'createdAt'])
-        && data.keys().hasOnly(['id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'status', 'createdAt',
+          'pillarWeightPct', 'successCriteria', 'principles', 'importId', 'sourceQuote'
+        ])
         && data.id == docId
         && isValidId(data.id)
         && isNullableId(data.lifeAreaId)
@@ -138,12 +160,20 @@ service cloud.firestore {
         && data.outcome is string && data.outcome.size() <= 2000
         && isOptionalDate(data.targetDate)
         && data.status in ['active', 'completed', 'archived']
-        && isValidTimestampStr(data.createdAt);
+        && isValidTimestampStr(data.createdAt)
+        && (!('pillarWeightPct' in data) || (data.pillarWeightPct is number && data.pillarWeightPct >= 0 && data.pillarWeightPct <= 100))
+        && (!('successCriteria' in data) || isBoundedMapList(data.successCriteria, 100))
+        && (!('principles' in data) || isBoundedMapList(data.principles, 100))
+        && isOptionalShortStr(data, 'importId', 128)
+        && isOptionalShortStr(data, 'sourceQuote', 2000);
     }
 
     function isValidProjectDoc(data, docId) {
       return data.keys().hasAll(['id', 'goalId', 'title', 'description', 'dueDate', 'status', 'createdAt'])
-        && data.keys().hasOnly(['id', 'goalId', 'title', 'description', 'dueDate', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'goalId', 'title', 'description', 'dueDate', 'status', 'createdAt',
+          'startDate', 'theme', 'exitCondition', 'isPhase', 'importId', 'sourceQuote'
+        ])
         && data.id == docId
         && isValidId(data.id)
         && isNullableId(data.goalId)
@@ -151,12 +181,21 @@ service cloud.firestore {
         && data.description is string && data.description.size() <= 2000
         && isOptionalDate(data.dueDate)
         && data.status in ['active', 'planned', 'completed', 'archived']
-        && isValidTimestampStr(data.createdAt);
+        && isValidTimestampStr(data.createdAt)
+        && (!('startDate' in data) || isOptionalDate(data.startDate))
+        && isOptionalShortStr(data, 'theme', 240)
+        && isOptionalShortStr(data, 'exitCondition', 1000)
+        && (!('isPhase' in data) || data.isPhase is bool)
+        && isOptionalShortStr(data, 'importId', 128)
+        && isOptionalShortStr(data, 'sourceQuote', 2000);
     }
 
     function isValidTaskDoc(data, docId) {
       return data.keys().hasAll(['id', 'projectId', 'title', 'dueDate', 'priority', 'status', 'createdAt', 'completedAt'])
-        && data.keys().hasOnly(['id', 'projectId', 'title', 'dueDate', 'priority', 'status', 'createdAt', 'completedAt'])
+        && data.keys().hasOnly([
+          'id', 'projectId', 'title', 'dueDate', 'priority', 'status', 'createdAt', 'completedAt',
+          'targetQuantity', 'completedQuantity', 'estimatedMinutes', 'importId', 'sourceQuote'
+        ])
         && data.id == docId
         && isValidId(data.id)
         && isNullableId(data.projectId)
@@ -165,18 +204,44 @@ service cloud.firestore {
         && data.priority in ['high', 'medium', 'low']
         && data.status in ['todo', 'done', 'skipped']
         && isValidTimestampStr(data.createdAt)
-        && (data.completedAt == null || isValidTimestampStr(data.completedAt));
+        && (data.completedAt == null || isValidTimestampStr(data.completedAt))
+        && (!('targetQuantity' in data) || (data.targetQuantity is number && data.targetQuantity >= 0 && data.targetQuantity <= 1000000))
+        && (!('completedQuantity' in data) || (data.completedQuantity is number && data.completedQuantity >= 0 && data.completedQuantity <= 1000000))
+        && (!('estimatedMinutes' in data) || (data.estimatedMinutes is number && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 1440))
+        && isOptionalShortStr(data, 'importId', 128)
+        && isOptionalShortStr(data, 'sourceQuote', 2000);
     }
 
     function isValidHabitDoc(data, docId) {
       return data.keys().hasAll(['id', 'name', 'frequency', 'active', 'createdAt'])
-        && data.keys().hasOnly(['id', 'name', 'frequency', 'active', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'frequency', 'active', 'createdAt',
+          'cadence', 'targetCount', 'days', 'timeBlock', 'minimumVersion',
+          'goalId', 'cue', 'friction', 'difficulty', 'recoveryPlan', 'importId', 'sourceQuote'
+        ])
         && data.id == docId
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
         && data.frequency in ['daily', 'weekdays', 'weekends']
         && data.active is bool
-        && isValidTimestampStr(data.createdAt);
+        && isValidTimestampStr(data.createdAt)
+        && (!('cadence' in data) || data.cadence in ['daily', 'weekly_count', 'specific_days'])
+        && (!('targetCount' in data) || (data.targetCount is number && data.targetCount >= 0 && data.targetCount <= 100))
+        && (!('days' in data) || (data.days is list && data.days.size() <= 7))
+        && (!('timeBlock' in data) || (
+          data.timeBlock is map
+          && data.timeBlock.keys().hasOnly(['start', 'end'])
+          && data.timeBlock.start is string && data.timeBlock.start.size() <= 10
+          && data.timeBlock.end is string && data.timeBlock.end.size() <= 10
+        ))
+        && isOptionalShortStr(data, 'minimumVersion', 400)
+        && (!('goalId' in data) || isNullableId(data.goalId))
+        && isOptionalShortStr(data, 'cue', 500)
+        && isOptionalShortStr(data, 'friction', 500)
+        && (!('difficulty' in data) || (data.difficulty is number && data.difficulty >= 1 && data.difficulty <= 10))
+        && isOptionalShortStr(data, 'recoveryPlan', 500)
+        && isOptionalShortStr(data, 'importId', 128)
+        && isOptionalShortStr(data, 'sourceQuote', 2000);
     }
 
     function isValidHabitLogMonthDoc(data, monthKey) {
@@ -383,7 +448,13 @@ service cloud.firestore {
           ||
           (
             isValidV4Meta(incoming())
-            && incoming().diff(existing()).affectedKeys().hasOnly([
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'schemaVersion',
+              'migrationStatus',
+              'migratedFromSchema',
+              'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
               'schemaVersion',
               'migrationStatus',
               'migratedFromSchema',
@@ -413,7 +484,10 @@ service cloud.firestore {
         allow update: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(goalId)
           && isValidGoalDoc(incoming(), goalId)
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['lifeAreaId', 'title', 'outcome', 'targetDate', 'status']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lifeAreaId', 'title', 'outcome', 'targetDate', 'status',
+            'pillarWeightPct', 'successCriteria', 'principles', 'importId', 'sourceQuote'
+          ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(goalId);
       }
 
@@ -424,7 +498,10 @@ service cloud.firestore {
         allow update: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(projectId)
           && isValidProjectDoc(incoming(), projectId)
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['goalId', 'title', 'description', 'dueDate', 'status']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'goalId', 'title', 'description', 'dueDate', 'status',
+            'startDate', 'theme', 'exitCondition', 'isPhase', 'importId', 'sourceQuote'
+          ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(projectId);
       }
 
@@ -435,7 +512,10 @@ service cloud.firestore {
         allow update: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(taskId)
           && isValidTaskDoc(incoming(), taskId)
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'title', 'dueDate', 'priority', 'status', 'completedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectId', 'title', 'dueDate', 'priority', 'status', 'completedAt',
+            'targetQuantity', 'completedQuantity', 'estimatedMinutes', 'importId', 'sourceQuote'
+          ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(taskId);
       }
 
@@ -446,7 +526,11 @@ service cloud.firestore {
         allow update: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(habitId)
           && isValidHabitDoc(incoming(), habitId)
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'frequency', 'active']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'frequency', 'active',
+            'cadence', 'targetCount', 'days', 'timeBlock', 'minimumVersion',
+            'goalId', 'cue', 'friction', 'difficulty', 'recoveryPlan', 'importId', 'sourceQuote'
+          ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(habitId);
       }
 

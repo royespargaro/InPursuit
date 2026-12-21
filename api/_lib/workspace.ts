@@ -149,15 +149,26 @@ function isRetryableTransactionError(error: unknown): boolean {
   );
 }
 
-/** Collapse duplicate (habitId, date) entries keeping the latest write before sanitizeAppData's first-wins pass. */
-function dedupeHabitLogsKeepLatest(logs: readonly HabitLog[]): HabitLog[] {
+/**
+ * Collapse duplicate (habitId, date) entries keeping the latest write before sanitizeAppData's first-wins pass.
+ * For weekly_count habits, multiple same-day 'done' entries are valid and deduplicated by log id instead.
+ */
+function dedupeHabitLogsKeepLatest(logs: readonly HabitLog[], habits: AppData['habits']): HabitLog[] {
+  const habitById = new Map(habits.map(h => [h.id, h]));
   const seen = new Set<string>();
+  const seenWeeklyIds = new Set<string>();
   const reversed: HabitLog[] = [];
   for (let i = logs.length - 1; i >= 0; i -= 1) {
     const entry = logs[i];
-    const key = `${entry.habitId}:${entry.date}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const habit = habitById.get(entry.habitId);
+    if (habit?.cadence === 'weekly_count' && entry.status === 'done') {
+      if (!entry.id || seenWeeklyIds.has(entry.id)) continue;
+      seenWeeklyIds.add(entry.id);
+    } else {
+      const key = `${entry.habitId}:${entry.date}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     reversed.push(entry);
   }
   return reversed.reverse();
@@ -181,7 +192,7 @@ function enforceActiveProjectsInvariant(previous: AppData, next: AppData): void 
 }
 
 function toFirestorePayload(data: AppData, syncVersion: number, updatedAt: string): AppData {
-  const collapsedLogs = dedupeHabitLogsKeepLatest(data.habitLogs);
+  const collapsedLogs = dedupeHabitLogsKeepLatest(data.habitLogs, data.habits);
   const sanitized = sanitizeAppData({
     ...data,
     habitLogs: collapsedLogs,
@@ -201,6 +212,15 @@ function toFirestorePayload(data: AppData, syncVersion: number, updatedAt: strin
     updatedAt: updatedAt.slice(0, FIELD_LIMITS.timestamp),
     syncVersion,
   };
+  if (sanitized.personalOS) {
+    payload.personalOS = sanitized.personalOS;
+  }
+  if (sanitized.tombstones) {
+    payload.tombstones = sanitized.tombstones;
+  }
+  if (sanitized.lastModifiedByDevice) {
+    payload.lastModifiedByDevice = sanitized.lastModifiedByDevice;
+  }
 
   if (!isValidAppData(payload)) {
     throw new WorkspaceValidationError('Resulting workspace failed schema v3 validation.');

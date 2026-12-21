@@ -121,11 +121,15 @@ describe('syncService.deleteUserWorkspaceDoc', () => {
     expect(result).toEqual({ deletedSubcollectionDocs: 3, deletedRootDoc: true });
     const queriedPaths = mockCollection.mock.calls.map(call => call.slice(1).join('/'));
     expect(queriedPaths).toEqual(V4_SUBCOLLECTIONS.map(sub => `users/u-del/${sub}`));
+    expect(mockDeleteDoc).toHaveBeenCalledWith({ kind: 'doc', path: 'users/u-del/personalOS/default' });
+    expect(mockDeleteDoc).toHaveBeenCalledWith({ kind: 'doc', path: 'users/u-del/mindArchitecture/default' });
     expect(mockDeleteDoc).toHaveBeenCalledWith({ kind: 'doc', path: 'users/u-del' });
+    const deletedPaths = mockDeleteDoc.mock.calls.map(call => (call[0] as { path: string }).path);
+    expect(deletedPaths[deletedPaths.length - 1]).toBe('users/u-del');
 
     const allDeleted = mockBatchCommits.flatMap(b => b.deletes);
     expect(allDeleted).toEqual(['users/u-del/goals/g1', 'users/u-del/tasks/t1', 'users/u-del/tasks/t2']);
-    for (const p of [...queriedPaths, ...allDeleted]) {
+    for (const p of [...queriedPaths, ...allDeleted, ...deletedPaths]) {
       expect(p.startsWith('users/u-del')).toBe(true);
       expect(p).not.toContain('admins');
       expect(p).not.toContain('entitlements');

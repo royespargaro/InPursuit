@@ -98,7 +98,7 @@
   border-radius: 10px;
 }
 @media (max-width: 760px) {
-  .mind-architecture-shell { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .mind-architecture-shell { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
   .mind-architecture-shell .mind-top-nav {
     position: relative;
     top: auto;

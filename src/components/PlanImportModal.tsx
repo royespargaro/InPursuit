@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { getAppCheckHeaders } from '../services/firebase';
 import type { Extraction, HabitCadence, PlanImportRecord, Priority, WeekdayKey } from '../types';
 import { MAX_PLAN_TEXT_CHARS } from '../utils/planImportSchema';
 import { BLUEPRINT_TEMPLATES, buildExternalBlueprintPrompt, parseExternalBlueprintJson, type ExternalBlueprintTemplate } from '../utils/externalBlueprint';
@@ -191,15 +192,41 @@ export function PlanImportModal({
     return out;
   }, [draft]);
 
-  const getAuthHeader = async (): Promise<string> => {
+  const getRequestHeaders = async (): Promise<Record<string, string>> => {
     if (!user) {
       throw new Error(l('Sign in via Settings to extract a plan with AI.', 'Masuk lewat Pengaturan untuk mengekstrak rencana dengan AI.'));
     }
-    const token = await user.getIdToken();
+    const [token, appCheckHeaders] = await Promise.all([
+      user.getIdToken(),
+      getAppCheckHeaders(),
+    ]);
     if (!token) {
       throw new Error(l('Could not obtain a valid authentication token. Please sign in again.', 'Gagal mendapatkan token autentikasi yang valid. Silakan masuk kembali.'));
     }
-    return `Bearer ${token}`;
+    return {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...appCheckHeaders,
+    };
+  };
+
+  const readApiJson = async (response: Response) => {
+    try {
+      return (await response.json()) as Partial<ExtractApiResponse> & {
+        error?: string;
+        code?: string;
+        retryable?: boolean;
+      };
+    } catch {
+      return {
+        error: l(
+          'Unexpected response from the server. Please try again.',
+          'Respons server tidak terduga. Silakan coba lagi.',
+        ),
+        code: 'AI_BUSY',
+        retryable: response.status >= 500 || response.status === 429,
+      };
+    }
   };
 
   const handleCancelRequest = () => {
@@ -209,6 +236,7 @@ export function PlanImportModal({
     }
     setLoading(false);
     setDeepChecking(false);
+    setRefining(false);
     setErrorState(null);
     setCancelNotice(l('Cancelled. Your pasted text is preserved.', 'Dibatalkan. Teks yang Anda tempel tetap tersimpan.'));
   };
@@ -243,21 +271,14 @@ export function PlanImportModal({
     setErrorState(null);
     setCancelNotice('');
     try {
-      const authorization = await getAuthHeader();
+      const headers = await getRequestHeaders();
       const response = await fetch('/api/import-plan', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: authorization,
-        },
+        headers,
         body: JSON.stringify({ mode: 'extract', planText: trimmed }),
         signal: controller.signal,
       });
-      const payload = (await response.json()) as Partial<ExtractApiResponse> & {
-        error?: string;
-        code?: string;
-        retryable?: boolean;
-      };
+      const payload = await readApiJson(response);
       if (!response.ok || !payload.extraction) {
         const retryable = payload.retryable ?? (response.status >= 500 || response.status === 429);
         const fallbackMsg = payload.error || l('Could not extract plan items. Please try again.', 'Tidak dapat mengekstrak item rencana. Silakan coba lagi.');
@@ -310,13 +331,10 @@ export function PlanImportModal({
     setErrorState(null);
     setCancelNotice('');
     try {
-      const authorization = await getAuthHeader();
+      const headers = await getRequestHeaders();
       const response = await fetch('/api/import-plan', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: authorization,
-        },
+        headers,
         body: JSON.stringify({
           mode: 'extract',
           planText: trimmed,
@@ -325,11 +343,7 @@ export function PlanImportModal({
         }),
         signal: controller.signal,
       });
-      const payload = (await response.json()) as Partial<ExtractApiResponse> & {
-        error?: string;
-        code?: string;
-        retryable?: boolean;
-      };
+      const payload = await readApiJson(response);
       if (!response.ok || !payload.extraction) {
         const retryable = payload.retryable ?? (response.status >= 500 || response.status === 429);
         const fallbackMsg = payload.error || l('Deep check could not finish. Your draft is safe — please retry.', 'Cek mendalam belum selesai. Draf Anda aman — silakan coba lagi.');
@@ -382,17 +396,18 @@ export function PlanImportModal({
       return;
     }
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setRefining(true);
     setErrorState(null);
     setCancelNotice('');
     try {
-      const authorization = await getAuthHeader();
+      const headers = await getRequestHeaders();
       const response = await fetch('/api/import-plan', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: authorization,
-        },
+        headers,
         body: JSON.stringify({
           mode: 'refine',
           planText: planText.trim(),
@@ -400,12 +415,9 @@ export function PlanImportModal({
           instruction,
           answers,
         }),
+        signal: controller.signal,
       });
-      const payload = (await response.json()) as Partial<ExtractApiResponse> & {
-        error?: string;
-        code?: string;
-        retryable?: boolean;
-      };
+      const payload = await readApiJson(response);
       if (!response.ok || !payload.extraction) {
         const fallbackMsg = payload.error || l('Refinement failed. Your draft is preserved — please retry.', 'Penyempurnaan gagal. Draf Anda tersimpan — silakan coba lagi.');
         setErrorState({
@@ -425,12 +437,16 @@ export function PlanImportModal({
       setRefineInput('');
       setClarificationAnswers({});
     } catch (err) {
+      if (isAbortError(err)) return;
       setErrorState({
         message: err instanceof Error ? err.message : l('Refinement failed. Please retry.', 'Penyempurnaan gagal. Silakan coba lagi.'),
         retryable: true,
         action: 'refine',
       });
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setRefining(false);
     }
   };
@@ -484,7 +500,7 @@ export function PlanImportModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="plan-import-title"
-      onMouseDown={e => e.target === e.currentTarget && !loading && !deepChecking && onClose()}
+      onMouseDown={e => e.target === e.currentTarget && !loading && !deepChecking && !refining && onClose()}
     >
       <div className="modal plan-import-modal">
         <div className="modal-head">

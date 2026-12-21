@@ -2363,8 +2363,9 @@ select:focus-visible {
 }
 
 .import-undo-bar > span {
-  flex: 1 1 auto;
+  flex: 1 1 180px;
   min-width: 0;
+  overflow-wrap: break-word;
   line-height: 1.45;
 }
 
@@ -2985,8 +2986,8 @@ select:focus-visible {
 .personal-os-form label,.personal-os-inline-field { display:grid; gap:5px; min-width:0; }
 .personal-os-two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .personal-os-list { display:grid; gap:12px; }
-.personal-os-item-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.personal-os-item-head h3 { margin:0; }
+.personal-os-item-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; min-width:0; }
+.personal-os-item-head h3 { margin:0; min-width:0; overflow-wrap:anywhere; }
 .personal-os-remove { flex:none; border:0; background:transparent; color:#9ba3b0; font-size:11px; }
 .personal-os-remove:hover { color:#ff9a8b; }
 .personal-os-evidence { display:grid; gap:5px; margin:12px 0; padding:11px 12px; border-left:2px solid rgba(212,255,58,.55); background:rgba(212,255,58,.045); color:#d9dfca; font-size:12px; line-height:1.55; }

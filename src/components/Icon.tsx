@@ -27,6 +27,7 @@ import {
   RotateCcw as LucideRotateCcw,
   Search as LucideSearch,
   Settings2 as LucideSettings2,
+  SlidersHorizontal as LucideSlidersHorizontal,
   Sparkles as LucideSparkles,
   Target as LucideTarget,
   Trash2 as LucideTrash2,
@@ -37,7 +38,7 @@ import {
 } from 'lucide-react';
 
 export type IconName =
-  | 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind'
+  | 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system'
   | 'add' | 'check' | 'close' | 'arrow-up' | 'arrow-down' | 'arrow-up-right'
   | 'calendar' | 'download' | 'upload' | 'flag' | 'activity' | 'archive'
   | 'list' | 'search' | 'settings' | 'trash' | 'spark' | 'target' | 'clock'
@@ -53,6 +54,7 @@ const ICON_MAP = {
   habits: LucideCheckCircle2,
   review: LucideBarChart3,
   mind: LucideOrbit,
+  system: LucideSlidersHorizontal,
   add: LucidePlus,
   check: LucideCheck,
   close: LucideX,
@@ -116,6 +118,7 @@ export const Plus = LucidePlus;
 export const RotateCcw = LucideRotateCcw;
 export const Search = LucideSearch;
 export const Settings2 = LucideSettings2;
+export const SlidersHorizontal = LucideSlidersHorizontal;
 export const Sparkles = LucideSparkles;
 export const Target = LucideTarget;
 export const Trash2 = LucideTrash2;

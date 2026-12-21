@@ -394,4 +394,96 @@ describe('server workspace data layer (api/_lib/workspace)', () => {
       createTask('u-v4', { title: 'Should fail' }, { db: mock.db, now: fixedNow }),
     ).rejects.toThrow(WorkspaceSchemaError);
   });
+
+  it('preserves personalOS, tombstones, and lastModifiedByDevice across server mutations', async () => {
+    const personalOS = {
+      principles: [
+        {
+          id: 'pr-1',
+          title: 'Depth first',
+          statement: 'Protect morning focus.',
+          reason: 'Best output quality',
+          behaviors: 'No chat before 11am',
+          contradictions: '',
+          createdAt: '2026-11-01T00:00:00.000Z',
+          updatedAt: '2026-11-01T00:00:00.000Z',
+        },
+      ],
+      decisions: [],
+      claims: [],
+      reflections: [],
+      capacity: { dailyMinutes: 300, focusMinutes: 90, taskEstimates: { 't-1': 45 } },
+    };
+    const tombstones = { tasks: { 't-old': '2026-11-10T00:00:00.000Z' } };
+    mock.store.set(
+      'users/u-1',
+      makeWorkspace({
+        personalOS,
+        tombstones,
+        lastModifiedByDevice: 'device-laptop-01',
+      }),
+    );
+
+    const result = await createTask(
+      'u-1',
+      { title: 'New server task' },
+      { db: mock.db, now: fixedNow },
+    );
+
+    const stored = mock.store.get('users/u-1') as AppData;
+    expect(result.write.data.tasks.some(t => t.title === 'New server task')).toBe(true);
+    expect(stored.personalOS).toEqual(personalOS);
+    expect(stored.tombstones).toEqual(tombstones);
+    expect(stored.lastModifiedByDevice).toBe('device-laptop-01');
+  });
+
+  it('preserves multiple same-day done logs for weekly_count habits across server mutations', async () => {
+    mock.store.set(
+      'users/u-1',
+      makeWorkspace({
+        habits: [
+          {
+            id: 'h-weekly',
+            name: 'Strength session',
+            frequency: 'daily',
+            cadence: 'weekly_count',
+            targetCount: 4,
+            active: true,
+            createdAt: '2026-11-01T00:00:00.000Z',
+          },
+          {
+            id: 'h-daily',
+            name: 'Read 10 pages',
+            frequency: 'daily',
+            cadence: 'daily',
+            active: true,
+            createdAt: '2026-11-01T00:00:00.000Z',
+          },
+        ],
+        habitLogs: [
+          { id: 'wl-1', habitId: 'h-weekly', date: '2026-11-12', status: 'done' },
+          { id: 'dl-1', habitId: 'h-daily', date: '2026-11-12', status: 'skipped' },
+        ],
+      }),
+    );
+
+    await mutateWorkspace(
+      'u-1',
+      current => ({
+        ...current,
+        habitLogs: [
+          ...current.habitLogs,
+          { id: 'wl-2', habitId: 'h-weekly', date: '2026-11-12', status: 'done' },
+          { id: 'dl-2', habitId: 'h-daily', date: '2026-11-12', status: 'done' },
+        ],
+      }),
+      { db: mock.db, now: fixedNow },
+    );
+
+    const stored = mock.store.get('users/u-1') as AppData;
+    expect(stored.habitLogs.filter(l => l.habitId === 'h-weekly').map(l => l.id)).toEqual(['wl-1', 'wl-2']);
+    expect(stored.habitLogs.filter(l => l.habitId === 'h-daily')).toEqual([
+      { id: 'dl-2', habitId: 'h-daily', date: '2026-11-12', status: 'done' },
+    ]);
+  });
 });

@@ -12,7 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { auth } from '../../../services/firebase';
+import { auth, getAppCheckHeaders } from '../../../services/firebase';
 import {
   extractMindFromNotesOffline,
   type AddMindEdgeInput,
@@ -249,12 +249,16 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
     if (preferAi && auth.currentUser) {
       setIsExtracting(true);
       try {
-        const token = await auth.currentUser.getIdToken();
+        const [token, appCheckHeaders] = await Promise.all([
+          auth.currentUser.getIdToken(),
+          getAppCheckHeaders(),
+        ]);
         const res = await fetch('/api/extract-mind', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
+            ...appCheckHeaders,
           },
           body: JSON.stringify({
             notesText: trimmed,

@@ -4,16 +4,16 @@ import { Button, Empty, prettyDate, Progress, SectionTitle } from '../components
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData } from '../types';
 import { getWeeklyReflectionSummary } from '../utils/intelligence';
-import { PersonalOSStudio } from './PersonalOSStudio';
 
 interface ReviewViewProps {
   data: AppData;
   today: string;
   onWrite: (date?: string) => void;
   onDeleteReview: (date: string) => void;
+  onOpenSystem?: () => void;
 }
 
-export function ReviewView({ data, today, onWrite, onDeleteReview }: ReviewViewProps) {
+export function ReviewView({ data, today, onWrite, onDeleteReview, onOpenSystem }: ReviewViewProps) {
   const { locale, l } = useLanguage();
   const summary = useMemo(() => {
     const now = new Date(`${today}T12:00:00`);
@@ -180,7 +180,26 @@ export function ReviewView({ data, today, onWrite, onDeleteReview }: ReviewViewP
         </div>
         <Button variant="outline" onClick={() => onWrite(today)}>{l('Reflect now', 'Refleksi sekarang')} <ArrowUpRight size={14} /></Button>
       </section>
-      <PersonalOSStudio />
+
+      {onOpenSystem && (
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <div className="eyebrow">{l('operating system', 'sistem operasi')}</div>
+              <h2>{l('Principles, decisions & capacity', 'Prinsip, keputusan & kapasitas')}</h2>
+              <p className="mt-1 text-xs text-white/60">
+                {l(
+                  'Refine your personal principles, log high-stakes decisions, verify claims, and tune daily capacity inside System.',
+                  'Perbarui prinsip pribadi, catat keputusan penting, verifikasi klaim, dan atur kapasitas harian di menu Sistem.',
+                )}
+              </p>
+            </div>
+            <Button variant="outline" onClick={onOpenSystem}>
+              {l('Open System', 'Buka Sistem')} <ArrowUpRight size={14} />
+            </Button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -37,73 +37,61 @@ app.get('/api/health', (_request, response) => {
   response.json({ ok: true });
 });
 
-app.post(
-  '/api/import-plan',
-  (request, response, next) => {
-    express.json({ limit: MAX_IMPORT_REQUEST_BYTES })(request, response, err => {
-      if (err) {
-        response.setHeader('Cache-Control', 'no-store');
-        const status = (err as { status?: number; type?: string }).type === 'entity.too.large' ? 413 : 400;
-        response.status(status).json({
-          error:
-            status === 413
-              ? `Request payload too large. Maximum size is ${Math.round(MAX_IMPORT_REQUEST_BYTES / 1024)}KB.`
-              : 'Malformed JSON request body.',
-        });
-        return;
-      }
-      next();
-    });
-  },
-  async (request, response) => {
-    const rawBytesHeader = Number(request.headers['content-length'] ?? 0);
-    const result = await handleImportPlanHttp({
-      method: request.method,
-      authorizationHeader: request.headers.authorization,
-      body: request.body,
-      rawBodyBytes: Number.isFinite(rawBytesHeader) && rawBytesHeader > 0 ? rawBytesHeader : undefined,
-    });
-
-    for (const [key, value] of Object.entries(result.headers)) {
-      response.setHeader(key, value);
+const parseAiJsonBody: express.RequestHandler = (request, response, next) => {
+  if (request.method !== 'POST') {
+    next();
+    return;
+  }
+  express.json({ limit: MAX_IMPORT_REQUEST_BYTES })(request, response, err => {
+    if (err) {
+      response.setHeader('Cache-Control', 'no-store');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      const status = (err as { status?: number; type?: string }).type === 'entity.too.large' ? 413 : 400;
+      response.status(status).json({
+        error:
+          status === 413
+            ? `Request payload too large. Maximum size is ${Math.round(MAX_IMPORT_REQUEST_BYTES / 1024)}KB.`
+            : 'Malformed JSON request body.',
+      });
+      return;
     }
-    response.status(result.status).json(result.body);
-  },
-);
+    next();
+  });
+};
 
-app.post(
-  '/api/extract-mind',
-  (request, response, next) => {
-    express.json({ limit: MAX_IMPORT_REQUEST_BYTES })(request, response, err => {
-      if (err) {
-        response.setHeader('Cache-Control', 'no-store');
-        const status = (err as { status?: number; type?: string }).type === 'entity.too.large' ? 413 : 400;
-        response.status(status).json({
-          error:
-            status === 413
-              ? `Request payload too large. Maximum size is ${Math.round(MAX_IMPORT_REQUEST_BYTES / 1024)}KB.`
-              : 'Malformed JSON request body.',
-        });
-        return;
-      }
-      next();
-    });
-  },
-  async (request, response) => {
-    const rawBytesHeader = Number(request.headers['content-length'] ?? 0);
-    const result = await handleExtractMindHttp({
-      method: request.method,
-      authorizationHeader: request.headers.authorization,
-      body: request.body,
-      rawBodyBytes: Number.isFinite(rawBytesHeader) && rawBytesHeader > 0 ? rawBytesHeader : undefined,
-    });
+app.all('/api/import-plan', parseAiJsonBody, async (request, response) => {
+  const rawBytesHeader = Number(request.headers['content-length'] ?? 0);
+  const appCheckRaw = request.headers['x-firebase-appcheck'];
+  const result = await handleImportPlanHttp({
+    method: request.method,
+    authorizationHeader: request.headers.authorization,
+    appCheckHeader: Array.isArray(appCheckRaw) ? appCheckRaw[0] : appCheckRaw,
+    body: request.body,
+    rawBodyBytes: Number.isFinite(rawBytesHeader) && rawBytesHeader > 0 ? rawBytesHeader : undefined,
+  });
 
-    for (const [key, value] of Object.entries(result.headers)) {
-      response.setHeader(key, value);
-    }
-    response.status(result.status).json(result.body);
-  },
-);
+  for (const [key, value] of Object.entries(result.headers)) {
+    response.setHeader(key, value);
+  }
+  response.status(result.status).json(result.body);
+});
+
+app.all('/api/extract-mind', parseAiJsonBody, async (request, response) => {
+  const rawBytesHeader = Number(request.headers['content-length'] ?? 0);
+  const appCheckRaw = request.headers['x-firebase-appcheck'];
+  const result = await handleExtractMindHttp({
+    method: request.method,
+    authorizationHeader: request.headers.authorization,
+    appCheckHeader: Array.isArray(appCheckRaw) ? appCheckRaw[0] : appCheckRaw,
+    body: request.body,
+    rawBodyBytes: Number.isFinite(rawBytesHeader) && rawBytesHeader > 0 ? rawBytesHeader : undefined,
+  });
+
+  for (const [key, value] of Object.entries(result.headers)) {
+    response.setHeader(key, value);
+  }
+  response.status(result.status).json(result.body);
+});
 
 app.all('/api/*', (_request, response) => {
   response.setHeader('Cache-Control', 'no-store');

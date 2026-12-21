@@ -457,5 +457,65 @@ describe('app store schema migration & backup integrity', () => {
     });
     expect(classifyRemoteSnapshot({ schemaVersion: 3, goals: 'broken' })).toEqual({ kind: 'invalid' });
   });
+
+  it('aligns personalOS list caps in sanitizeAppData with firestore.rules bounds', () => {
+    const principles = Array.from({ length: 260 }, (_, i) => ({
+      id: `p-${i}`,
+      title: `Principle ${i}`,
+      statement: '',
+      reason: '',
+      behaviors: '',
+      contradictions: '',
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    }));
+    const decisions = Array.from({ length: 460 }, (_, i) => ({
+      id: `d-${i}`,
+      title: `Decision ${i}`,
+      context: '',
+      options: '',
+      choice: '',
+      assumptions: '',
+      prediction: '',
+      reviewAt: '',
+      outcome: '',
+      createdAt: '2026-11-01T00:00:00.000Z',
+    }));
+    const claims = Array.from({ length: 460 }, (_, i) => ({
+      id: `c-${i}`,
+      claim: `Claim ${i}`,
+      domain: 'General',
+      source: 'Self-reported',
+      evidence: '',
+      confidence: 50,
+      status: 'provisional' as const,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    }));
+    const reflections = Array.from({ length: 650 }, (_, i) => ({
+      id: `r-${i}`,
+      date: '2026-11-01',
+      prompt: 'Prompt',
+      answer: `Answer ${i}`,
+      interpretation: '',
+      interpretationStatus: 'hypothesis' as const,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    }));
+
+    const cleaned = sanitizeAppData({
+      ...validV3,
+      personalOS: {
+        principles,
+        decisions,
+        claims,
+        reflections,
+        capacity: { dailyMinutes: 360, focusMinutes: 90, taskEstimates: {} },
+      },
+    });
+
+    expect(cleaned.personalOS?.principles).toHaveLength(200);
+    expect(cleaned.personalOS?.decisions).toHaveLength(400);
+    expect(cleaned.personalOS?.claims).toHaveLength(400);
+    expect(cleaned.personalOS?.reflections).toHaveLength(650);
+  });
 });
 

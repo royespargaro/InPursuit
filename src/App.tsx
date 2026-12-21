@@ -38,6 +38,7 @@ const GoalsView = lazy(() => import('./views/GoalsView').then(m => ({ default: m
 const ProjectsView = lazy(() => import('./views/ProjectsView').then(m => ({ default: m.ProjectsView })));
 const HabitsView = lazy(() => import('./views/HabitsView').then(m => ({ default: m.HabitsView })));
 const ReviewView = lazy(() => import('./views/ReviewView').then(m => ({ default: m.ReviewView })));
+const SystemView = lazy(() => import('./views/SystemView').then(m => ({ default: m.SystemView })));
 const MindArchitectureModule = lazy(() => import('./modules/mind-architecture/MindArchitectureModule'));
 const EditorModal = lazy(() => import('./components/EditorModal').then(m => ({ default: m.EditorModal })));
 const LifeAreasModal = lazy(() => import('./components/LifeAreasModal').then(m => ({ default: m.LifeAreasModal })));
@@ -47,7 +48,7 @@ const SettingsModal = lazy(() => import('./components/SettingsModal').then(m => 
 const SignInPage = lazy(() => import('./components/SignInPage').then(m => ({ default: m.SignInPage })));
 const PlanImportModal = lazy(() => import('./components/PlanImportModal').then(m => ({ default: m.PlanImportModal })));
 
-type View = 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind';
+type View = 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
 type DeleteTarget =
   | { kind: 'task' | 'goal' | 'project' | 'habit'; id: string; title: string }
   | { kind: 'lifeArea'; id: string; title: string; linkedGoals: number }
@@ -669,7 +670,7 @@ export default function App() {
     id: View;
     label: string;
     mobileLabel?: string;
-    icon: 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind';
+    icon: 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
     count?: number;
   }> = [
     { id: 'today', label: l('Today', 'Hari Ini'), icon: 'today' },
@@ -678,20 +679,22 @@ export default function App() {
     { id: 'habits', label: l('Habits', 'Kebiasaan'), icon: 'habits' },
     { id: 'review', label: l('Review', 'Evaluasi'), icon: 'review' },
     { id: 'mind', label: l('Mind Architecture', 'Arsitektur Pikiran'), mobileLabel: l('Mind', 'Pikiran'), icon: 'mind' },
+    { id: 'system', label: l('System', 'Sistem'), icon: 'system' },
   ];
-  type PrimaryView = 'today' | 'plan' | 'review' | 'mind';
+  type PrimaryView = 'today' | 'plan' | 'review' | 'mind' | 'system';
   const isPlanView = view === 'goals' || view === 'projects' || view === 'habits';
   const activePrimaryView: PrimaryView = isPlanView ? 'plan' : view;
   const primaryNav: Array<{
     id: PrimaryView;
     label: string;
     mobileLabel?: string;
-    icon: 'today' | 'goals' | 'review' | 'mind';
+    icon: 'today' | 'goals' | 'review' | 'mind' | 'system';
   }> = [
     { id: 'today', label: l('Today', 'Hari Ini'), icon: 'today' },
     { id: 'plan', label: l('Plan', 'Rencana'), icon: 'goals' },
     { id: 'review', label: l('Review', 'Evaluasi'), icon: 'review' },
     { id: 'mind', label: l('Mind', 'Pikiran'), icon: 'mind' },
+    { id: 'system', label: l('System', 'Sistem'), icon: 'system' },
   ];
   const handlePrimaryNavigation = (destination: PrimaryView) => {
     if (destination === 'plan') {
@@ -1017,10 +1020,26 @@ export default function App() {
                 today={today}
                 onWrite={(targetDate?: string) => openModal('review', undefined, targetDate ?? today)}
                 onDeleteReview={date => setDeleteTarget({ kind: 'review', id: date, title: prettyDate(date, undefined, locale) })}
+                onOpenSystem={() => setView('system')}
               />
             )}
             {view === 'mind' && (
               <MindArchitectureModule className="flex-1 min-h-0" />
+            )}
+            {view === 'system' && (
+              <SystemView
+                onOpenSettings={() => setModal('settings')}
+                onExportBackup={() =>
+                  exportData(data, {
+                    synced: !pendingSync && syncStatus === 'synced',
+                    syncVersion: data.syncVersion ?? null,
+                    lastSyncedAt,
+                  })
+                }
+                onRestoreBackup={() => importRef.current?.click()}
+                onOpenImportPlan={() => setShowPlanImport(true)}
+                onOpenMind={() => setView('mind')}
+              />
             )}
           </Suspense>
         </div>
@@ -1159,7 +1178,13 @@ export default function App() {
         {modal === 'settings' && (
           <SettingsModal
             onClose={closeModal}
-            onExportBackup={() => exportData(data)}
+            onExportBackup={() =>
+              exportData(data, {
+                synced: !pendingSync && syncStatus === 'synced',
+                syncVersion: data.syncVersion ?? null,
+                lastSyncedAt,
+              })
+            }
             onRestoreBackup={() => importRef.current?.click()}
             onShowOnboarding={() => {
               writeOnboardingDismissed(onboardingScope, false);
@@ -1288,11 +1313,14 @@ export default function App() {
         )}
       </Suspense>
 
-      {goalAssessment && (
-        <GoalFeasibilityModal
-          goal={data.goals.find(item => item.id === goalAssessment.goalId)!}
-          assessment={goalAssessment}
-          onClose={() => setGoalAssessment(null)}
+      {(() => {
+        const assessedGoal = goalAssessment ? data.goals.find(item => item.id === goalAssessment.goalId) : undefined;
+        if (!goalAssessment || !assessedGoal) return null;
+        return (
+          <GoalFeasibilityModal
+            goal={assessedGoal}
+            assessment={goalAssessment}
+            onClose={() => setGoalAssessment(null)}
           onEditGoal={() => {
             const goalId = goalAssessment.goalId;
             setGoalAssessment(null);
@@ -1326,8 +1354,9 @@ export default function App() {
               `Rencana dibuat: 1 proyek, ${records.tasks.length} tugas, ${records.habits.length} kebiasaan`,
             ));
           }}
-        />
-      )}
+          />
+        );
+      })()}
       {toast && <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div>}
       {storageNotice && <div className="storage-warning" role="status">{storageNotice}</div>}
     </div>

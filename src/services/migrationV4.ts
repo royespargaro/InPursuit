@@ -13,7 +13,7 @@ import type {
   Task,
   WorkspaceMetaV4,
 } from '../types';
-import { buildBackupEnvelope, normalizeRemoteOrNull, sanitizeAppData } from './appStore';
+import { buildBackupEnvelope, normalizeRemoteOrNull, sanitizeAppData, stripUndefinedDeep } from './appStore';
 
 export interface V4WorkspaceBundle {
   meta: WorkspaceMetaV4;
@@ -177,16 +177,16 @@ export async function migrateWorkspaceV3ToV4(
   const bundle = buildV4DocumentsFromV3(v3Data);
 
   const ops: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [
-    ...bundle.lifeAreas.map(item => ({ ref: doc(firestore, 'users', uid, 'lifeAreas', item.id), data: { ...item } })),
-    ...bundle.goals.map(item => ({ ref: doc(firestore, 'users', uid, 'goals', item.id), data: { ...item } })),
-    ...bundle.projects.map(item => ({ ref: doc(firestore, 'users', uid, 'projects', item.id), data: { ...item } })),
-    ...bundle.tasks.map(item => ({ ref: doc(firestore, 'users', uid, 'tasks', item.id), data: { ...item } })),
-    ...bundle.habits.map(item => ({ ref: doc(firestore, 'users', uid, 'habits', item.id), data: { ...item } })),
-    ...bundle.habitLogMonths.map(item => ({ ref: doc(firestore, 'users', uid, 'habitLogMonths', item.month), data: { ...item } })),
-    ...bundle.dailyPlans.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyPlans', item.date), data: { ...item } })),
-    ...bundle.dailyReviews.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyReviews', item.date), data: { ...item } })),
+    ...bundle.lifeAreas.map(item => ({ ref: doc(firestore, 'users', uid, 'lifeAreas', item.id), data: stripUndefinedDeep({ ...item }) })),
+    ...bundle.goals.map(item => ({ ref: doc(firestore, 'users', uid, 'goals', item.id), data: stripUndefinedDeep({ ...item }) })),
+    ...bundle.projects.map(item => ({ ref: doc(firestore, 'users', uid, 'projects', item.id), data: stripUndefinedDeep({ ...item }) })),
+    ...bundle.tasks.map(item => ({ ref: doc(firestore, 'users', uid, 'tasks', item.id), data: stripUndefinedDeep({ ...item }) })),
+    ...bundle.habits.map(item => ({ ref: doc(firestore, 'users', uid, 'habits', item.id), data: stripUndefinedDeep({ ...item }) })),
+    ...bundle.habitLogMonths.map(item => ({ ref: doc(firestore, 'users', uid, 'habitLogMonths', item.month), data: stripUndefinedDeep({ ...item }) })),
+    ...bundle.dailyPlans.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyPlans', item.date), data: stripUndefinedDeep({ ...item }) })),
+    ...bundle.dailyReviews.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyReviews', item.date), data: stripUndefinedDeep({ ...item }) })),
     ...(bundle.personalOS
-      ? [{ ref: doc(firestore, 'users', uid, 'personalOS', 'default'), data: { ...bundle.personalOS } }]
+      ? [{ ref: doc(firestore, 'users', uid, 'personalOS', 'default'), data: stripUndefinedDeep({ ...bundle.personalOS }) }]
       : []),
   ];
 
@@ -199,7 +199,7 @@ export async function migrateWorkspaceV3ToV4(
       await batch.commit();
     }
     const metaBatch = writeBatch(firestore);
-    metaBatch.set(userRef, bundle.meta);
+    metaBatch.set(userRef, stripUndefinedDeep(bundle.meta));
     await metaBatch.commit();
   }
 
@@ -237,11 +237,10 @@ export async function loadV4BundleFromFirestore(
       getDocs(collection(firestore, 'users', uid, 'habitLogMonths')),
       getDocs(collection(firestore, 'users', uid, 'dailyPlans')),
       getDocs(collection(firestore, 'users', uid, 'dailyReviews')),
-      getDoc(doc(firestore, 'users', uid, 'personalOS', 'default')).catch(() => null),
+      getDoc(doc(firestore, 'users', uid, 'personalOS', 'default')),
     ]);
 
-  const personalOS =
-    personalOSSnap && personalOSSnap.exists() ? (personalOSSnap.data() as PersonalOSData) : undefined;
+  const personalOS = personalOSSnap.exists() ? (personalOSSnap.data() as PersonalOSData) : undefined;
 
   return {
     meta,
@@ -259,6 +258,10 @@ export async function loadV4BundleFromFirestore(
 
 /**
  * Reverses a v4 migration back into the v3 monolithic workspace document (tested rollback strategy).
+ *
+ * NOTE: Live `firestore.rules` intentionally block client-side `v4 -> v3` downgrades.
+ * Execute rollback either via recovery backup restore or with Admin SDK / server-side privileges
+ * rather than loosening client security rules.
  */
 export async function rollbackV4ToV3(firestore: Firestore, uid: string): Promise<AppData> {
   const userRef = doc(firestore, 'users', uid);
@@ -272,7 +275,7 @@ export async function rollbackV4ToV3(firestore: Firestore, uid: string): Promise
   const v3Data = reconstructV3FromV4(bundle);
 
   const batch = writeBatch(firestore);
-  batch.set(userRef, v3Data);
+  batch.set(userRef, stripUndefinedDeep(v3Data));
   await batch.commit();
   return v3Data;
 }
