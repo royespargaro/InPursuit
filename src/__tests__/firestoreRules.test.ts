@@ -77,4 +77,18 @@ describe('firestore.rules static security invariant verification (no emulator ex
     expect(rulesText).toContain("'minimumVersion'");
     expect(rulesText).toContain("'recoveryPlan'");
   });
+
+  it('requires ownership and email verification on /users/{userId} and all v4 subcollection writes, blocking v4-to-v3 downgrades', () => {
+    const usersSection = rulesText.slice(rulesText.indexOf('match /users/{userId}'));
+    expect(usersSection).toContain('allow get: if isOwner(userId) && isValidId(userId);');
+    expect(usersSection).toContain('allow list: if false;');
+    const writeStatements = usersSection.match(/allow\s+(create|update|delete):\s*if\s+[^;]+;/g) ?? [];
+    expect(writeStatements.length).toBeGreaterThanOrEqual(27);
+    for (const stmt of writeStatements) {
+      expect(stmt).toContain('isOwner(userId)');
+      expect(stmt).toContain('isVerified()');
+    }
+    // v3 workspace update branch explicitly refuses existing v4 documents
+    expect(rulesText).toMatch(/\(existing\(\)\.schemaVersion == 3 \|\| existing\(\)\.schemaVersion == 2\)\s*&& isValidV3Workspace\(incoming\(\)\)/);
+  });
 });

@@ -263,18 +263,24 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
             if (scopeRef.current !== targetUid) return;
             const syncedAt = new Date().toISOString();
             const syncedHash = computeMindWorkspaceHash(nextRecord);
-            dirtyRef.current = false;
+            const currentHash = computeMindWorkspaceHash(recordRef.current);
+            const stillDirty = currentHash !== syncedHash;
+            dirtyRef.current = stillDirty;
             lastSyncedHashRef.current = syncedHash;
             quotaBlockedUntilRef.current = 0;
             clearProjectQuotaCooldown();
             saveLocalMindSyncMeta(targetUid, {
-              pendingSync: false,
+              pendingSync: stillDirty,
               lastSyncedHash: syncedHash,
               lastSyncedAt: syncedAt,
               quotaCooldownUntil: null,
             });
-            setSyncState('synced');
-            setSyncNotice(null);
+            if (!stillDirty) {
+              setSyncState('synced');
+              setSyncNotice(null);
+            } else {
+              scheduleCloudPush(recordRef.current);
+            }
           })
           .catch((err) => {
             if (scopeRef.current !== targetUid) return;
@@ -348,17 +354,16 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
             return;
           }
 
-          setRecord((prev) => {
-            if (
-              prev.updatedAt &&
-              snapshot.record?.updatedAt &&
-              prev.updatedAt > snapshot.record.updatedAt
-            ) {
-              return prev;
-            }
-            saveLocalMindWorkspace(user.uid, snapshot.record!);
-            return snapshot.record!;
-          });
+          const current = recordRef.current;
+          const isStaleRemote =
+            Boolean(current.updatedAt) &&
+            Boolean(snapshot.record.updatedAt) &&
+            current.updatedAt > snapshot.record.updatedAt;
+          if (!isStaleRemote) {
+            recordRef.current = snapshot.record;
+            saveLocalMindWorkspace(user.uid, snapshot.record);
+            setRecord(snapshot.record);
+          }
 
           if (isServerConfirmed) {
             lastSyncedHashRef.current = remoteHash;
@@ -448,32 +453,34 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const commitRecord = useCallback(
     (updater: (prev: MindWorkspaceRecord) => MindWorkspaceRecord, pushToCloud = true) => {
-      setRecord((prev) => {
-        const now = new Date().toISOString();
-        const next = updater(prev);
-        const stamped: MindWorkspaceRecord = {
-          ...next,
-          profile: {
-            ...next.profile,
-            updatedAt: now,
-          },
+      const prev = recordRef.current;
+      const next = updater(prev);
+      if (next === prev) {
+        return;
+      }
+      const now = new Date().toISOString();
+      const stamped: MindWorkspaceRecord = {
+        ...next,
+        profile: {
+          ...next.profile,
           updatedAt: now,
-        };
-        saveLocalMindWorkspace(scopeRef.current, stamped);
-        recordRef.current = stamped;
-        if (pushToCloud) {
-          dirtyRef.current = true;
-          saveLocalMindSyncMeta(scopeRef.current, {
-            pendingSync: true,
-            lastSyncedHash: lastSyncedHashRef.current,
-            lastSyncedAt: loadLocalMindSyncMeta(scopeRef.current).lastSyncedAt,
-            quotaCooldownUntil:
-              quotaBlockedUntilRef.current > Date.now() ? quotaBlockedUntilRef.current : null,
-          });
-          scheduleCloudPush(stamped);
-        }
-        return stamped;
-      });
+        },
+        updatedAt: now,
+      };
+      recordRef.current = stamped;
+      saveLocalMindWorkspace(scopeRef.current, stamped);
+      setRecord(stamped);
+      if (pushToCloud) {
+        dirtyRef.current = true;
+        saveLocalMindSyncMeta(scopeRef.current, {
+          pendingSync: true,
+          lastSyncedHash: lastSyncedHashRef.current,
+          lastSyncedAt: loadLocalMindSyncMeta(scopeRef.current).lastSyncedAt,
+          quotaCooldownUntil:
+            quotaBlockedUntilRef.current > Date.now() ? quotaBlockedUntilRef.current : null,
+        });
+        scheduleCloudPush(stamped);
+      }
     },
     [scheduleCloudPush]
   );

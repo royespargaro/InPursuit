@@ -1,0 +1,344 @@
+.ip-scrub-figure {
+  --ip-sig-yaw: 0deg;
+  --ip-sig-shift: 0px;
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: #f5f5f3;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0, #000 10%, #000 90%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 8%, #000 100%);
+  mask-image:
+    linear-gradient(to right, transparent 0, #000 10%, #000 90%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 8%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.ip-scrub-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 48%;
+  display: block;
+  transform-origin: 50% 100%;
+  transition: filter 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+
+/* Chromatic lighting rig: shifts the figure into InPursuit's lime / solar orange / cobalt palette */
+.ip-scrub-grade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 0.3s ease, background 0.3s ease;
+}
+
+/* Light stone canvas (#f2f0ea): smoked alabaster sculpture tinted with warm amber & cobalt */
+.ip-scrub-figure--light {
+  color: #121418;
+  background: var(--hero-bg, #f2f0ea);
+}
+
+.ip-scrub-figure--light .ip-scrub-video {
+  filter: grayscale(0.62) sepia(0.16) brightness(1.14) contrast(1.12);
+  mix-blend-mode: multiply;
+  opacity: 0.9;
+}
+
+.ip-scrub-figure--light .ip-scrub-grade {
+  background:
+    radial-gradient(48% 42% at 50% 24%, rgba(164, 198, 22, 0.24), transparent 72%),
+    radial-gradient(56% 52% at 22% 76%, rgba(255, 106, 0, 0.2), transparent 70%),
+    radial-gradient(52% 48% at 80% 34%, rgba(35, 77, 204, 0.22), transparent 70%);
+  mix-blend-mode: multiply;
+}
+
+.ip-scrub-figure--light.ip-scrub-figure--exp-soft .ip-scrub-video {
+  filter: grayscale(0.72) sepia(0.12) brightness(1.22) contrast(0.98);
+  opacity: 0.72;
+}
+
+.ip-scrub-figure--light.ip-scrub-figure--exp-vivid .ip-scrub-video {
+  filter: grayscale(0.45) sepia(0.18) brightness(1.12) contrast(1.22);
+  opacity: 0.98;
+}
+
+/* Dark obsidian canvas (#050608): smoked obsidian-glass figure lit by lime, solar orange & cobalt */
+.ip-scrub-figure--dark {
+  background: transparent;
+}
+
+.ip-scrub-figure--dark .ip-scrub-video {
+  filter: grayscale(0.72) brightness(1.1) invert(1) hue-rotate(180deg) contrast(1.24);
+  mix-blend-mode: screen;
+  opacity: 0.88;
+}
+
+.ip-scrub-figure--dark .ip-scrub-grade {
+  background:
+    radial-gradient(42% 38% at 50% 26%, rgba(212, 255, 58, 0.42), transparent 70%),
+    radial-gradient(54% 52% at 18% 82%, rgba(255, 106, 0, 0.56), transparent 68%),
+    radial-gradient(52% 50% at 84% 28%, rgba(35, 77, 204, 0.62), transparent 70%);
+  mix-blend-mode: color;
+  opacity: 0.92;
+}
+
+.ip-scrub-figure--dark.ip-scrub-figure--exp-soft .ip-scrub-video {
+  filter: grayscale(0.78) brightness(1.06) invert(1) hue-rotate(180deg) contrast(1.12);
+  opacity: 0.62;
+}
+
+.ip-scrub-figure--dark.ip-scrub-figure--exp-soft .ip-scrub-grade {
+  opacity: 0.68;
+}
+
+.ip-scrub-figure--dark.ip-scrub-figure--exp-vivid .ip-scrub-video {
+  filter: grayscale(0.56) brightness(1.16) invert(1) hue-rotate(180deg) contrast(1.3);
+  opacity: 1;
+}
+
+.ip-scrub-figure--dark.ip-scrub-figure--exp-vivid .ip-scrub-grade {
+  opacity: 1;
+}
+
+/* Mind Architecture dark obsidian masthead variant: calm four-edge fade */
+.ip-scrub-figure--mind-intro {
+  background: transparent;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0, #000 18%, #000 84%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);
+  mask-image:
+    linear-gradient(to right, transparent 0, #000 18%, #000 84%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);
+}
+
+.ip-scrub-figure--mind-intro .ip-scrub-video {
+  object-position: 50% 34%;
+  filter: grayscale(0.68) brightness(1.14) invert(1) hue-rotate(180deg) contrast(1.22);
+  mix-blend-mode: screen;
+  opacity: 0.54;
+}
+
+.ip-scrub-figure--mind-intro .ip-scrub-grade {
+  background:
+    radial-gradient(46% 42% at 52% 24%, rgba(212, 255, 58, 0.44), transparent 72%),
+    radial-gradient(56% 52% at 18% 82%, rgba(255, 106, 0, 0.48), transparent 70%),
+    radial-gradient(52% 52% at 84% 26%, rgba(35, 77, 204, 0.58), transparent 70%);
+  mix-blend-mode: color;
+  opacity: 0.85;
+}
+
+/* Authentic InPursuit Signature Overlay (orbital crown + interlocking emblem crest) */
+.ip-scrub-signature {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  perspective: 900px;
+}
+
+.ip-scrub-orbit {
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  width: min(86%, 470px);
+  height: auto;
+  overflow: visible;
+  transform: translate3d(calc(-50% + var(--ip-sig-shift)), 0, 0) rotateY(var(--ip-sig-yaw));
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  filter: drop-shadow(0 0 18px rgba(212, 255, 58, 0.2));
+}
+
+.ip-scrub-figure--light .ip-scrub-orbit {
+  filter: none;
+  opacity: 0.72;
+}
+
+.ip-scrub-figure--mind-intro .ip-scrub-orbit {
+  top: 6%;
+  width: min(88%, 340px);
+  opacity: 0.78;
+}
+
+.ip-orbit-ring-primary {
+  transform-origin: 210px 126px;
+}
+
+.ip-orbit-ring-secondary {
+  transform-origin: 210px 126px;
+  animation: ipOrbitDash 28s linear infinite;
+}
+
+.ip-orbit-node {
+  filter: drop-shadow(0 0 6px currentColor);
+}
+
+@keyframes ipOrbitDash {
+  to {
+    stroke-dashoffset: -176;
+  }
+}
+
+/* Real InPursuit interlocking emblem seated cleanly at the solar apex above the crown */
+.ip-scrub-crest {
+  position: absolute;
+  left: 50%;
+  top: 10.5%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(212, 255, 58, 0.5);
+  background: radial-gradient(circle at 50% 35%, rgba(212, 255, 58, 0.16), rgba(8, 10, 14, 0.78) 72%);
+  box-shadow:
+    0 0 28px -4px rgba(212, 255, 58, 0.42),
+    0 0 18px -6px rgba(255, 106, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transform: translate3d(calc(-50% + var(--ip-sig-shift) * 1.15), 0, 0) rotateY(calc(var(--ip-sig-yaw) * 0.7));
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ip-scrub-crest-mark {
+  width: 24px;
+  height: 24px;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px rgba(212, 255, 58, 0.28));
+}
+
+.ip-scrub-figure--light .ip-scrub-crest {
+  border-color: rgba(13, 15, 18, 0.28);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.92), rgba(235, 232, 224, 0.88) 76%);
+  box-shadow: 0 8px 24px -10px rgba(13, 15, 18, 0.24);
+}
+
+.ip-scrub-figure--light .ip-scrub-crest-mark {
+  filter: contrast(1.15);
+}
+
+.ip-scrub-figure--mind-intro .ip-scrub-crest {
+  top: 12%;
+  width: 34px;
+  height: 34px;
+  opacity: 0.9;
+}
+
+.ip-scrub-figure--mind-intro .ip-scrub-crest-mark {
+  width: 19px;
+  height: 19px;
+}
+
+/* Subtle vertical axis hairline + engraved OS stamp at lower chest on hero */
+.ip-scrub-axis {
+  position: absolute;
+  left: 50%;
+  bottom: 9.5%;
+  width: 1px;
+  height: clamp(44px, 8vh, 88px);
+  transform: translateX(-50%);
+  background: linear-gradient(to bottom, rgba(212, 255, 58, 0), rgba(212, 255, 58, 0.55));
+}
+
+.ip-scrub-figure--light .ip-scrub-axis {
+  background: linear-gradient(to bottom, rgba(13, 15, 18, 0), rgba(13, 15, 18, 0.34));
+}
+
+.ip-scrub-stamp {
+  position: absolute;
+  left: 50%;
+  bottom: 5.5%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(6, 7, 10, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: rgba(245, 245, 243, 0.84);
+  white-space: nowrap;
+}
+
+.ip-scrub-stamp-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #d4ff3a;
+  box-shadow: 0 0 8px rgba(212, 255, 58, 0.8);
+}
+
+.ip-scrub-figure--light .ip-scrub-stamp {
+  border-color: rgba(13, 15, 18, 0.18);
+  background: rgba(242, 240, 234, 0.78);
+  color: rgba(13, 15, 18, 0.78);
+}
+
+.ip-scrub-figure--light .ip-scrub-stamp-dot {
+  background: #4e6300;
+  box-shadow: none;
+}
+
+/* Keep Mind Architecture masthead calm without bottom axis/stamp clutter */
+.ip-scrub-figure--mind-intro .ip-scrub-axis,
+.ip-scrub-figure--mind-intro .ip-scrub-stamp {
+  display: none;
+}
+
+/* Graceful fallback aura if external video is unavailable */
+.ip-scrub-fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(48% 58% at 50% 56%, rgba(212, 255, 58, 0.18), rgba(35, 77, 204, 0.22) 44%, transparent 74%),
+    radial-gradient(56% 48% at 24% 80%, rgba(255, 106, 0, 0.22), transparent 70%);
+}
+
+.ip-scrub-figure--light .ip-scrub-fallback {
+  background:
+    radial-gradient(50% 60% at 50% 56%, rgba(164, 198, 22, 0.22), rgba(35, 77, 204, 0.14) 48%, transparent 76%),
+    radial-gradient(48% 48% at 24% 82%, rgba(255, 106, 0, 0.18), transparent 72%);
+}
+
+@media (max-width: 600px) {
+  .ip-scrub-orbit {
+    top: 8%;
+    width: min(74%, 290px);
+  }
+
+  .ip-scrub-crest {
+    top: 5.5%;
+    width: 34px;
+    height: 34px;
+  }
+
+  .ip-scrub-crest-mark {
+    width: 19px;
+    height: 19px;
+  }
+
+  .ip-scrub-axis,
+  .ip-scrub-stamp {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ip-orbit-ring-secondary {
+    animation: none;
+  }
+
+  .ip-scrub-orbit,
+  .ip-scrub-crest {
+    transform: translate3d(-50%, 0, 0);
+  }
+}

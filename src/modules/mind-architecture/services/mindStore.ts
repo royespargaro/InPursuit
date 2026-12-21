@@ -345,10 +345,12 @@ export function saveLocalMindWorkspace(
       mindStorageKeyForScope(scope),
       JSON.stringify(sanitized)
     );
-    window.localStorage.setItem(
-      LEGACY_HYPOTHESES_KEY,
-      JSON.stringify(sanitized.hypothesisDecisions)
-    );
+    if (scope === 'guest') {
+      window.localStorage.setItem(
+        LEGACY_HYPOTHESES_KEY,
+        JSON.stringify(sanitized.hypothesisDecisions)
+      );
+    }
   } catch {
     // Ignore storage quota restrictions gracefully
   }

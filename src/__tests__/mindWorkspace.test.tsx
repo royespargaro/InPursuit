@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import React, { useEffect } from 'react';
+import { act, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultData } from '../services/appStore';
 import {
   addMindEdge,
@@ -12,23 +14,87 @@ import {
   upsertMindNode,
 } from '../modules/mind-architecture/services/mindBuilder';
 import {
+  loadLocalMindSyncMeta,
   loadLocalMindWorkspace,
+  mindStorageKeyForScope,
   prepareFirestoreMindPayload,
   sanitizeMindWorkspaceRecord,
   saveLocalMindWorkspace,
 } from '../modules/mind-architecture/services/mindStore';
+import {
+  MindWorkspaceProvider,
+  useMindWorkspaceOptional,
+  type MindWorkspaceContextValue,
+} from '../modules/mind-architecture/context/MindWorkspaceContext';
+import { HabitContext } from '../context/HabitContext';
 import { indexDataset } from '../modules/mind-architecture/utils/dataset';
 import { handleExtractMindHttp } from '../../api/_lib/mindExtract';
 import { resetRateLimitStore } from '../../api/_lib/importAuth';
 
+const mockPushMind = vi.fn<
+  (uid: string, record: unknown) => Promise<void>
+>(async () => {});
+const mockSubscribeMind = vi.fn<
+  (
+    uid: string,
+    ownerName: string | undefined,
+    onData: (event: { record: unknown; fromCache: boolean; hasPendingWrites: boolean }) => void,
+    onError: (err: Error) => void,
+  ) => () => void
+>(() => () => {});
+
+vi.mock('../modules/mind-architecture/services/mindSyncService', () => ({
+  MIND_DOC_ID: 'default',
+  classifySyncError: () => ({ kind: 'unknown', userMessage: 'Cloud sync failed — saved locally.' }),
+  clearProjectQuotaCooldown: vi.fn(),
+  isOfflineError: () => false,
+  isQuotaExceededError: () => false,
+  pushMindWorkspaceToFirestore: (uid: string, record: unknown) => mockPushMind(uid, record),
+  readProjectQuotaCooldownUntil: () => 0,
+  recordProjectQuotaCooldown: () => Date.now() + 60_000,
+  subscribeToMindWorkspace: (
+    uid: string,
+    ownerName: string | undefined,
+    onData: (event: { record: unknown; fromCache: boolean; hasPendingWrites: boolean }) => void,
+    onError: (err: Error) => void,
+  ) => mockSubscribeMind(uid, ownerName, onData, onError),
+}));
+
+vi.mock('../modules/mind-architecture/utils/datasetCache', () => ({
+  DEFAULT_MIND_DATASET_URL: '/mock-mind.json',
+  getCachedMindBundle: () => null,
+  loadMindBundle: async () => null,
+}));
+
+const LEGACY_HYPOTHESES_KEY = 'architecture_of_my_mind_v3_hypotheses';
+
+function WorkspaceProbe({ onReady }: { onReady: (ctx: MindWorkspaceContextValue) => void }) {
+  const ctx = useMindWorkspaceOptional();
+  useEffect(() => {
+    if (ctx) onReady(ctx);
+  }, [ctx, onReady]);
+  return null;
+}
+
 describe('Multi-user Mind Architecture workspace store & builder', () => {
+  const originalOnLine = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+
   beforeEach(() => {
     window.localStorage.clear();
     resetRateLimitStore();
+    mockPushMind.mockReset();
+    mockPushMind.mockResolvedValue(undefined);
+    mockSubscribeMind.mockReset();
+    mockSubscribeMind.mockReturnValue(() => {});
   });
 
   afterEach(() => {
     window.localStorage.clear();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    if (originalOnLine) {
+      Object.defineProperty(window.navigator, 'onLine', originalOnLine);
+    }
   });
 
   it('isolates Mind Architecture workspaces cleanly across user IDs and guests', () => {
@@ -223,5 +289,157 @@ describe('Multi-user Mind Architecture workspace store & builder', () => {
     });
     expect(ok.status).toBe(200);
     expect((ok.body as { nodes: unknown[] }).nodes).toHaveLength(1);
+  });
+
+  it('mirrors legacy hypothesis decisions only for guest scope and recovers corrupted storage', () => {
+    const guestRecord = loadLocalMindWorkspace('guest');
+    saveLocalMindWorkspace('guest', {
+      ...guestRecord,
+      hypothesisDecisions: { edge_guest: 'confirmed' },
+    });
+    expect(JSON.parse(window.localStorage.getItem(LEGACY_HYPOTHESES_KEY) ?? '{}')).toEqual({
+      edge_guest: 'confirmed',
+    });
+
+    const userRecord = loadLocalMindWorkspace('user_alpha', 'Alpha');
+    saveLocalMindWorkspace('user_alpha', {
+      ...userRecord,
+      hypothesisDecisions: { edge_alpha: 'rejected' },
+    });
+    // Legacy global key must remain untouched by signed-in users
+    expect(JSON.parse(window.localStorage.getItem(LEGACY_HYPOTHESES_KEY) ?? '{}')).toEqual({
+      edge_guest: 'confirmed',
+    });
+
+    // Corrupted JSON recovers cleanly to safe defaults
+    window.localStorage.setItem(mindStorageKeyForScope('user_alpha'), '{broken-json');
+    const recovered = loadLocalMindWorkspace('user_alpha', 'Alpha');
+    expect(recovered.profile.mode).toBe('sample');
+    expect(recovered.customDataset).toBeNull();
+    expect(recovered.hypothesisDecisions).toEqual({});
+  });
+
+  it('writes once per commit under React StrictMode and treats sample removeNode as a no-op', async () => {
+    const ctxRef: { current: MindWorkspaceContextValue | null } = { current: null };
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    render(
+      <React.StrictMode>
+        <HabitContext.Provider value={{ user: null, authReady: true, data: null } as never}>
+          <MindWorkspaceProvider>
+            <WorkspaceProbe
+              onReady={(ctx) => {
+                ctxRef.current = ctx;
+              }}
+            />
+          </MindWorkspaceProvider>
+        </HabitContext.Provider>
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => expect(ctxRef.current).not.toBeNull());
+    setItemSpy.mockClear();
+
+    act(() => {
+      ctxRef.current?.removeNode('missing-node');
+    });
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      ctxRef.current?.updateProfile({ title: 'StrictMode Verified Mind' });
+    });
+    const workspaceWrites = setItemSpy.mock.calls.filter(
+      ([key]) => key === mindStorageKeyForScope('guest'),
+    );
+    expect(workspaceWrites).toHaveLength(1);
+    expect(ctxRef.current?.record.profile.title).toBe('StrictMode Verified Mind');
+
+    let createdId = '';
+    act(() => {
+      createdId =
+        ctxRef.current?.upsertNode({
+          title: 'Sync Return Node',
+          type: 'Concept',
+          domains: ['Systems'],
+          description: 'Verifies synchronous return id from commitRecord.',
+          evidence_grade: 'Q3',
+        }) ?? '';
+    });
+    expect(createdId.length).toBeGreaterThan(0);
+    expect(ctxRef.current?.record.customDataset?.nodes.some((n) => n.id === createdId)).toBe(true);
+  });
+
+  it('preserves pendingSync while offline and reschedules cloud push after a mid-flight edit', async () => {
+    vi.useFakeTimers();
+    const user = {
+      uid: 'user_sync',
+      displayName: 'Sync Tester',
+      email: 'sync@example.com',
+      emailVerified: true,
+    };
+
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+
+    const ctxRef: { current: MindWorkspaceContextValue | null } = { current: null };
+    render(
+      <HabitContext.Provider value={{ user, authReady: true, data: null } as never}>
+        <MindWorkspaceProvider>
+          <WorkspaceProbe
+            onReady={(ctx) => {
+              ctxRef.current = ctx;
+            }}
+          />
+        </MindWorkspaceProvider>
+      </HabitContext.Provider>,
+    );
+
+    await act(async () => {});
+    expect(ctxRef.current).not.toBeNull();
+
+    act(() => {
+      ctxRef.current?.updateProfile({ title: 'Offline Draft' });
+    });
+    expect(ctxRef.current?.syncState).toBe('offline');
+    expect(loadLocalMindSyncMeta('user_sync').pendingSync).toBe(true);
+    expect(mockPushMind).not.toHaveBeenCalled();
+
+    // Go back online and test mid-flight edit race
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
+    let resolveFirstPush: (() => void) | null = null;
+    mockPushMind.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirstPush = resolve;
+        }),
+    );
+
+    act(() => {
+      ctxRef.current?.updateProfile({ title: 'First Online Edit' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(mockPushMind).toHaveBeenCalledTimes(1);
+
+    // Edit again while the first cloud write is still in flight
+    act(() => {
+      ctxRef.current?.updateProfile({ title: 'Second Mid-Flight Edit' });
+    });
+    await act(async () => {
+      resolveFirstPush?.();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(loadLocalMindSyncMeta('user_sync').pendingSync).toBe(true);
+
+    // Follow-up debounced push persists the second edit and clears pendingSync
+    await act(async () => {
+      vi.advanceTimersByTime(900);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockPushMind).toHaveBeenCalledTimes(2);
+    expect(loadLocalMindSyncMeta('user_sync').pendingSync).toBe(false);
+    expect(ctxRef.current?.syncState).toBe('synced');
   });
 });

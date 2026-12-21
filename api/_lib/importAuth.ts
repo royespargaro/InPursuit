@@ -135,6 +135,121 @@ export function checkUserRateLimit(
   };
 }
 
+export type SharedRateLimitFetcher = (
+  url: string,
+  init: RequestInit,
+) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+const SHARED_RL_TIMEOUT_MS = 2000;
+
+function sanitizeRateLimitSegment(raw: string): string {
+  return raw.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128) || 'anon';
+}
+
+function isAllowedRedisEndpoint(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:') return true;
+    return parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shared multi-instance rate limiter backed by an optional Upstash-compatible Redis REST endpoint.
+ * Falls back cleanly to bounded in-memory checkUserRateLimit when unconfigured or unreachable.
+ */
+export async function checkSharedUserRateLimit(
+  uid: string,
+  nowMs = Date.now(),
+  config: RateLimitConfig = DEFAULT_IMPORT_RATE_LIMIT,
+  fetchImpl: SharedRateLimitFetcher = globalThis.fetch,
+): Promise<RateLimitDecision> {
+  const baseUrl = process.env.RATE_LIMIT_REDIS_URL?.trim().replace(/\/+$/, '') ?? '';
+  const token = process.env.RATE_LIMIT_REDIS_TOKEN?.trim() ?? '';
+
+  if (!baseUrl || !token || !isAllowedRedisEndpoint(baseUrl) || typeof fetchImpl !== 'function') {
+    return checkUserRateLimit(uid, nowMs, config);
+  }
+
+  const safeUid = sanitizeRateLimitSegment(uid);
+  const scope = sanitizeRateLimitSegment(config.scope ?? 'default');
+  const windowSeconds = Math.max(1, Math.ceil(config.windowMs / 1000));
+  const windowBucket = Math.floor(nowMs / config.windowMs);
+  const windowKey = `inpursuit:rl:${scope}:${safeUid}:${windowBucket}`;
+  const windowResetSec = Math.max(1, Math.ceil(((windowBucket + 1) * config.windowMs - nowMs) / 1000));
+
+  const dailyCap = typeof config.dailyMaxRequests === 'number' && config.dailyMaxRequests > 0
+    ? config.dailyMaxRequests
+    : 0;
+  const utcDayKey = new Date(nowMs).toISOString().slice(0, 10);
+  const dailyKey = `inpursuit:rl:daily:${safeUid}:${utcDayKey}`;
+  const nextUtcMidnightMs = Date.parse(`${utcDayKey}T00:00:00.000Z`) + DAY_WINDOW_MS;
+  const dailyResetSec = Math.max(1, Math.ceil((nextUtcMidnightMs - nowMs) / 1000));
+
+  const pipeline: Array<Array<string | number>> = [
+    ['INCR', windowKey],
+    ['EXPIRE', windowKey, windowSeconds, 'NX'],
+  ];
+  if (dailyCap > 0) {
+    pipeline.push(['INCR', dailyKey], ['EXPIRE', dailyKey, 86400, 'NX']);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SHARED_RL_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(`${baseUrl}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(pipeline),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return checkUserRateLimit(uid, nowMs, config);
+    }
+    const payload = await res.json();
+    if (!Array.isArray(payload) || payload.length < 1) {
+      return checkUserRateLimit(uid, nowMs, config);
+    }
+    const windowResult = Number((payload[0] as { result?: unknown } | undefined)?.result);
+    if (!Number.isFinite(windowResult)) {
+      return checkUserRateLimit(uid, nowMs, config);
+    }
+    if (windowResult > config.maxRequests) {
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds: windowResetSec,
+        reason: 'window',
+      };
+    }
+    if (dailyCap > 0 && payload.length >= 3) {
+      const dailyResult = Number((payload[2] as { result?: unknown } | undefined)?.result);
+      if (Number.isFinite(dailyResult) && dailyResult > dailyCap) {
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds: dailyResetSec,
+          reason: 'daily',
+        };
+      }
+    }
+    return {
+      allowed: true,
+      remaining: Math.max(0, config.maxRequests - windowResult),
+      retryAfterSeconds: 0,
+    };
+  } catch {
+    return checkUserRateLimit(uid, nowMs, config);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type TokenVerifier = (idToken: string) => Promise<AuthenticatedImportUser>;
 
 async function defaultVerifyToken(idToken: string): Promise<AuthenticatedImportUser> {
@@ -210,7 +325,7 @@ export interface HandleImportPlanParams {
   nowMs?: number;
   verifyToken?: TokenVerifier;
   verifyAppCheck?: AppCheckVerifier;
-  rateLimiter?: (uid: string, nowMs: number) => RateLimitDecision;
+  rateLimiter?: (uid: string, nowMs: number) => RateLimitDecision | Promise<RateLimitDecision>;
   extractPlan?: (
     planText: string,
     options?: Pick<PlanImportServiceOptions, 'deepCheck' | 'currentDraft'>,
@@ -269,10 +384,10 @@ export async function handleImportPlanHttp(params: HandleImportPlanParams): Prom
   }
 
   const nowMs = params.nowMs ?? Date.now();
-  const limitDecision = (
+  const limitDecision = await (
     params.rateLimiter ??
     ((uid, ts) =>
-      checkUserRateLimit(uid, ts, {
+      checkSharedUserRateLimit(uid, ts, {
         ...DEFAULT_IMPORT_RATE_LIMIT,
         scope: 'import-plan',
         dailyMaxRequests: resolveDailyAiLimit(),

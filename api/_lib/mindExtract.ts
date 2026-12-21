@@ -1,7 +1,7 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import {
-  checkUserRateLimit,
+  checkSharedUserRateLimit,
   DEFAULT_IMPORT_RATE_LIMIT,
   ImportHttpError,
   MAX_IMPORT_REQUEST_BYTES,
@@ -228,7 +228,7 @@ export interface HandleExtractMindParams {
   nowMs?: number;
   verifyToken?: TokenVerifier;
   verifyAppCheck?: AppCheckVerifier;
-  rateLimiter?: (uid: string, nowMs: number) => RateLimitDecision;
+  rateLimiter?: (uid: string, nowMs: number) => RateLimitDecision | Promise<RateLimitDecision>;
   extractor?: (notesText: string, sourceLabel?: string) => Promise<ExtractedMindOutput>;
 }
 
@@ -274,10 +274,10 @@ export async function handleExtractMindHttp(
   }
 
   const nowMs = params.nowMs ?? Date.now();
-  const limitDecision = (
+  const limitDecision = await (
     params.rateLimiter ??
     ((uid, ts) =>
-      checkUserRateLimit(uid, ts, {
+      checkSharedUserRateLimit(uid, ts, {
         ...DEFAULT_IMPORT_RATE_LIMIT,
         scope: 'extract-mind',
         dailyMaxRequests: resolveDailyAiLimit(),

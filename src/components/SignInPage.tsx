@@ -1,31 +1,32 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react';
 import { useHabits } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getReadableAuthError } from '../utils/authErrors';
-import alpineLandscape from '../assets/images/alpine_meadow_sky_1794511898838.jpg';
 import { LanguageToggle } from './LanguageToggle';
 import { LegalModal } from './LegalModal';
+import { ScrubFigure, type ScrubFigureExposure } from './ScrubFigure';
 import './sign-in.css';
 
 type SignInPageProps = {
   onContinueLocal: () => void;
 };
 
-function TrainPanorama() {
-  return (
-    <div className="train-panorama" aria-hidden="true">
-      <div className="sky-fallback" />
-      <img
-        src={alpineLandscape}
-        alt=""
-        className="panorama-img"
-        decoding="async"
-        referrerPolicy="no-referrer"
-      />
-      <div className="panorama-atmosphere" />
-    </div>
-  );
+type HeroTheme = 'light' | 'dark';
+type PillarId = 'vision' | 'execution' | 'mind';
+
+const HERO_THEME_KEY = 'inpursuit:hero-theme-v2';
+const EXPOSURE_CYCLE: ScrubFigureExposure[] = ['standard', 'soft', 'vivid'];
+
+function readInitialHeroTheme(): HeroTheme {
+  if (typeof window === 'undefined') return 'dark';
+  try {
+    const stored = window.localStorage.getItem(HERO_THEME_KEY);
+    if (stored === 'dark' || stored === 'light') return stored;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'dark';
 }
 
 function GoogleMark() {
@@ -51,22 +52,155 @@ function GoogleMark() {
   );
 }
 
+function AppearanceRingIcon() {
+  return (
+    <svg viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M19 .25A18.75 18.75 0 1 1 19 37.75 18.75 18.75 0 1 1 19 .25ZM19 13A6 6 0 1 0 19 25 6 6 0 1 0 19 13Z"
+      />
+    </svg>
+  );
+}
+
+function ExposureDialIcon() {
+  return (
+    <svg viewBox="0 0 26 26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="13" cy="13" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" />
+      <g fill="currentColor">
+        <circle cx="13.000" cy="1.200" r="1.3" />
+        <circle cx="18.900" cy="2.781" r="1.3" />
+        <circle cx="23.219" cy="7.100" r="1.3" />
+        <circle cx="24.800" cy="13.000" r="1.3" />
+        <circle cx="23.219" cy="18.900" r="1.3" />
+        <circle cx="18.900" cy="23.219" r="1.3" />
+        <circle cx="13.000" cy="24.800" r="1.3" />
+        <circle cx="7.100" cy="23.219" r="1.3" />
+        <circle cx="2.781" cy="18.900" r="1.3" />
+        <circle cx="1.200" cy="13.000" r="1.3" />
+        <circle cx="2.781" cy="7.100" r="1.3" />
+        <circle cx="7.100" cy="2.781" r="1.3" />
+      </g>
+    </svg>
+  );
+}
+
 export function SignInPage({ onContinueLocal }: SignInPageProps) {
   const { signIn, authNotice, accountNotice, clearAccountNotice } = useHabits();
   const { l } = useLanguage();
   const [googleBusy, setGoogleBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
+  const [heroTheme, setHeroTheme] = useState<HeroTheme>(() => readInitialHeroTheme());
+  const [exposureIdx, setExposureIdx] = useState(0);
+  const [activePillar, setActivePillar] = useState<PillarId>('vision');
 
-  const hour = new Date().getHours();
-  const timeGreeting =
-    hour < 12
-      ? l('Good morning', 'Selamat pagi')
-      : hour < 15
-        ? l('Good afternoon', 'Selamat siang')
-        : hour < 18
-          ? l('Good afternoon', 'Selamat sore')
-          : l('Good evening', 'Selamat malam');
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const mediaReadyRef = useRef<(() => void) | null>(null);
+
+  const exposure = EXPOSURE_CYCLE[exposureIdx] ?? 'standard';
+
+  const handleToggleTheme = () => {
+    setHeroTheme((prev) => {
+      const next: HeroTheme = prev === 'light' ? 'dark' : 'light';
+      try {
+        window.localStorage.setItem(HERO_THEME_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleCycleExposure = () => {
+    setExposureIdx((prev) => (prev + 1) % EXPOSURE_CYCLE.length);
+  };
+
+  const handleMediaReady = useCallback(() => {
+    mediaReadyRef.current?.();
+  }, []);
+
+  // Gentle Web Animations entrance gated on fonts + figure frame (with reduced-motion bypass)
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (typeof Element === 'undefined' || !('animate' in Element.prototype)) return;
+    try {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    } catch {
+      return;
+    }
+
+    let fired = false;
+    const animations: Animation[] = [];
+
+    const run = () => {
+      if (fired) return;
+      fired = true;
+      const HERO = 'cubic-bezier(.16, 1, .3, 1)';
+      const TYPE = 'cubic-bezier(.3, .7, .55, 1)';
+
+      const figure = stage.querySelector<HTMLElement>('.ip-hero-figure-slot');
+      if (figure) {
+        animations.push(
+          figure.animate(
+            [
+              { opacity: 0, transform: 'translate3d(-50%, 0, 0) scale(1.03)' },
+              { opacity: 1, transform: 'translate3d(-50%, 0, 0) scale(1)' },
+            ],
+            { duration: 950, delay: 40, easing: HERO, fill: 'both' },
+          ),
+        );
+      }
+
+      const headerItems = stage.querySelectorAll<HTMLElement>('[data-anim="header"]');
+      headerItems.forEach((el, i) => {
+        animations.push(
+          el.animate(
+            [
+              { opacity: 0, transform: 'translate3d(0, -10px, 0)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ],
+            { duration: 480, delay: 100 + i * 50, easing: TYPE, fill: 'both' },
+          ),
+        );
+      });
+
+      const bodyItems = stage.querySelectorAll<HTMLElement>('[data-anim="copy"]');
+      bodyItems.forEach((el, i) => {
+        animations.push(
+          el.animate(
+            [
+              { opacity: 0, transform: 'translate3d(0, 14px, 0)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ],
+            { duration: 600, delay: 160 + i * 70, easing: HERO, fill: 'both' },
+          ),
+        );
+      });
+    };
+
+    const mediaPromise = new Promise<void>((resolve) => {
+      mediaReadyRef.current = resolve;
+    });
+    const fontsReady =
+      typeof document !== 'undefined' && document.fonts?.ready
+        ? document.fonts.ready.then(() => undefined).catch(() => undefined)
+        : Promise.resolve();
+
+    const floorTimer = window.setTimeout(run, 420);
+    Promise.all([fontsReady, mediaPromise]).then(() => {
+      window.clearTimeout(floorTimer);
+      window.requestAnimationFrame(run);
+    });
+
+    return () => {
+      window.clearTimeout(floorTimer);
+      mediaReadyRef.current = null;
+      animations.forEach((anim) => anim.cancel());
+    };
+  }, []);
 
   const handleGoogleSignIn = async () => {
     setAuthError('');
@@ -80,130 +214,222 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
     }
   };
 
+  const pillars: ReadonlyArray<{ id: PillarId; label: string; copy: string; highlight: string }> = [
+    {
+      id: 'vision',
+      label: l('Vision', 'Visi'),
+      highlight: l('cognitive', 'kognitif'),
+      copy: l(
+        'InPursuit is a personal execution system that turns long-term priorities into focused daily action — guided by a living map of your goals.',
+        'InPursuit adalah sistem eksekusi pribadi yang mengubah prioritas jangka panjang menjadi aksi harian terfokus — dipandu oleh peta tujuan yang hidup.',
+      ),
+    },
+    {
+      id: 'execution',
+      label: l('Execution', 'Eksekusi'),
+      highlight: l('deliberate', 'terukur'),
+      copy: l(
+        'Protect three essential priorities each day, track sustainable habits, and close every evening with an honest review that compounds over time.',
+        'Jaga tiga prioritas utama setiap hari, lacak kebiasaan berkelanjutan, dan tutup setiap malam dengan refleksi jujur yang terus bertumbuh.',
+      ),
+    },
+    {
+      id: 'mind',
+      label: l('Mind', 'Pikiran'),
+      highlight: l('connected', 'terhubung'),
+      copy: l(
+        'Mind Architecture links your principles, decisions, projects, and reflections so every daily step reinforces what matters most.',
+        'Mind Architecture menghubungkan prinsip, keputusan, proyek, dan refleksi Anda agar setiap langkah harian memperkuat hal terpenting.',
+      ),
+    },
+  ];
+
+  const currentPillar = pillars.find((p) => p.id === activePillar) ?? pillars[0];
+
+  const exposureLabel =
+    exposure === 'soft'
+      ? l('Figure lighting: Soft', 'Pencahayaan figur: Lembut')
+      : exposure === 'vivid'
+        ? l('Figure lighting: Vivid', 'Pencahayaan figur: Kuat')
+        : l('Figure lighting: Standard', 'Pencahayaan figur: Standar');
+
   return (
-    <div className="train-auth-shell">
-      <header className="carriage-topbar">
-        <a href="#top" className="carriage-brand" onClick={e => e.preventDefault()}>
-          <img className="carriage-brand-mark" src="/inpursuit-mark.svg" alt="" />
-          <span className="carriage-brand-name">InPursuit</span>
+    <div
+      ref={stageRef}
+      className="ip-hero-shell"
+      data-hero-theme={heroTheme}
+    >
+      {/* Background interactive 3D scrub figure */}
+      <div className="ip-hero-figure-slot" aria-hidden="true">
+        <ScrubFigure
+          variant={heroTheme}
+          exposure={exposure}
+          className="ip-hero-figure"
+          ariaLabel={l(
+            'Translucent iridescent figure responding to pointer movement',
+            'Figur transparan berwarna-warni yang bergerak mengikuti kursor',
+          )}
+          onMediaReady={handleMediaReady}
+        />
+      </div>
+
+      {/* Calm 3-zone top navigation */}
+      <header className="ip-hero-header">
+        <a
+          href="#top"
+          className="ip-hero-brand"
+          data-anim="header"
+          onClick={(e) => e.preventDefault()}
+        >
+          <img className="ip-hero-brand-mark" src="/inpursuit-mark.svg" alt="" />
+          <span className="ip-hero-brand-name">InPursuit</span>
         </a>
 
-        <div className="carriage-top-actions">
+        <div className="ip-hero-header-actions" data-anim="header">
           <LanguageToggle />
-          <button type="button" className="carriage-top-link" onClick={onContinueLocal}>
-            {l('Local workspace', 'Ruang kerja lokal')}
+          <button
+            type="button"
+            className="ip-hero-icon-btn"
+            onClick={handleToggleTheme}
+            aria-label={
+              heroTheme === 'light'
+                ? l('Switch to dark appearance', 'Ganti ke tampilan gelap')
+                : l('Switch to light appearance', 'Ganti ke tampilan terang')
+            }
+            title={
+              heroTheme === 'light'
+                ? l('Dark appearance', 'Tampilan gelap')
+                : l('Light appearance', 'Tampilan terang')
+            }
+          >
+            <AppearanceRingIcon />
           </button>
         </div>
       </header>
 
-      <main className="carriage-stage">
-        <div className="carriage-windows">
-          <TrainPanorama />
-
-          <div className="train-window side-window side-left" aria-hidden="true">
-            <div className="window-glass-sheen" />
-            <div className="window-rubber-seal" />
-            <div className="window-bezel" />
+      {/* Main focal stage */}
+      <main className="ip-hero-main">
+        <section className="ip-hero-left" aria-labelledby="signin-heading">
+          <div className="ip-hero-eyebrow" data-anim="copy">
+            <span className="ip-hero-eyebrow-dot" aria-hidden="true" />
+            <span>{l('Personal Execution OS', 'Sistem Eksekusi Pribadi')}</span>
           </div>
+          <h1 id="signin-heading" className="ip-hero-headline" data-anim="copy">
+            <span>{l('Where Your Vision', 'Tempat Visi Anda')}</span>
+            <span>
+              {l('Meets Daily ', 'Bertemu ')}{' '}
+              <b>{l('Execution', 'Eksekusi')}</b>
+            </span>
+          </h1>
 
-          <div className="carriage-pillar pillar-left" aria-hidden="true" />
+          <p className="ip-hero-mobile-blurb" data-anim="copy">
+            {currentPillar.copy}
+          </p>
 
-          <section className="train-window main-window" aria-labelledby="signin-heading">
-            <div className="window-scrim" aria-hidden="true" />
-            <div className="window-glass-sheen" aria-hidden="true" />
-            <div className="window-rubber-seal" aria-hidden="true" />
-            <div className="window-bezel" aria-hidden="true" />
-
-            <div className="signin-frame-content">
-              <div className="signin-badge">{timeGreeting}</div>
-
-              <h1 id="signin-heading" className="signin-heading">
-                {l('Direction, then action.', 'Arah jelas, lalu aksi.')}
-              </h1>
-
-              <p className="signin-subtitle">
-                {l(
-                  'Sign in with Google to keep your goals, projects, habits, and daily reviews synced across devices.',
-                  'Masuk dengan Google agar tujuan, proyek, kebiasaan, dan evaluasi harian Anda tersinkron di semua perangkat.',
-                )}
-              </p>
-
-              <button
-                type="button"
-                className="signin-btn-google"
-                disabled={googleBusy}
-                onClick={handleGoogleSignIn}
-              >
-                {googleBusy ? (
-                  <>
-                    <LoaderCircle size={16} className="signin-spin" aria-hidden="true" />
-                    <span>{l('Connecting to Google…', 'Menghubungkan ke Google…')}</span>
-                  </>
-                ) : (
-                  <>
-                    <GoogleMark />
-                    <span>{l('Continue with Google', 'Lanjutkan dengan Google')}</span>
-                    <ArrowRight size={15} className="signin-arrow" aria-hidden="true" />
-                  </>
-                )}
-              </button>
-
-              {accountNotice && !authError && !authNotice && (
-                <div className="signin-auth-success" role="status">
-                  <CheckCircle2 size={15} aria-hidden="true" />
-                  <span>{accountNotice}</span>
-                  <button type="button" className="signin-notice-link" onClick={clearAccountNotice}>
-                    {l('Dismiss', 'Tutup')}
-                  </button>
-                </div>
+          <div className="ip-hero-actions" data-anim="copy">
+            <button
+              type="button"
+              className="ip-hero-btn-primary"
+              disabled={googleBusy}
+              onClick={handleGoogleSignIn}
+            >
+              {googleBusy ? (
+                <>
+                  <LoaderCircle size={16} className="ip-hero-spin" aria-hidden="true" />
+                  <span>{l('Connecting to Google…', 'Menghubungkan ke Google…')}</span>
+                </>
+              ) : (
+                <>
+                  <GoogleMark />
+                  <span>{l('Continue with Google', 'Lanjutkan dengan Google')}</span>
+                  <ArrowRight size={15} className="ip-hero-arrow" aria-hidden="true" />
+                </>
               )}
+            </button>
 
-              {(authError || authNotice) && (
-                <div className="signin-auth-error" role="alert">
-                  <AlertCircle size={15} aria-hidden="true" />
-                  <span>{authError || authNotice}</span>
-                </div>
-              )}
+            <button
+              type="button"
+              className="ip-hero-btn-secondary"
+              disabled={googleBusy}
+              onClick={onContinueLocal}
+            >
+              <span>{l('Continue locally on this device', 'Lanjutkan secara lokal di perangkat ini')}</span>
+            </button>
 
-              <div className="signin-divider" role="separator" aria-label={l('or', 'atau')}>
-                <span>{l('or', 'atau')}</span>
+            {accountNotice && !authError && !authNotice && (
+              <div className="ip-hero-notice ip-hero-notice--success" role="status">
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>{accountNotice}</span>
+                <button
+                  type="button"
+                  className="ip-hero-notice-dismiss"
+                  onClick={clearAccountNotice}
+                >
+                  {l('Dismiss', 'Tutup')}
+                </button>
               </div>
+            )}
 
-              <button
-                type="button"
-                className="signin-btn-primary"
-                disabled={googleBusy}
-                onClick={onContinueLocal}
-              >
-                <span>{l('Continue locally on this device', 'Lanjutkan secara lokal di perangkat ini')}</span>
+            {(authError || authNotice) && (
+              <div className="ip-hero-notice ip-hero-notice--error" role="alert">
+                <AlertCircle size={15} aria-hidden="true" />
+                <span>{authError || authNotice}</span>
+              </div>
+            )}
+
+            <p className="ip-hero-legal">
+              {l(
+                'Local workspaces stay in this browser and can sync anytime.',
+                'Ruang kerja lokal tersimpan di browser ini dan dapat disinkronkan kapan saja.',
+              )}{' '}
+              <button type="button" className="ip-hero-link" onClick={() => setLegalDoc('privacy')}>
+                {l('Privacy', 'Privasi')}
               </button>
-
-              <p className="signin-footer">
-                {l(
-                  'Local workspaces stay in this browser and can be backed up or synced anytime.',
-                  'Ruang kerja lokal tersimpan di browser ini dan dapat dicadangkan atau disinkronkan kapan saja.',
-                )}{' '}
-                <button type="button" className="text-link" onClick={() => setLegalDoc('privacy')}>{l('Privacy', 'Privasi')}</button>
-                {' · '}
-                <button type="button" className="text-link" onClick={() => setLegalDoc('terms')}>{l('Terms', 'Ketentuan')}</button>
-              </p>
-            </div>
-          </section>
-
-          <div className="carriage-pillar pillar-right" aria-hidden="true" />
-
-          <div className="train-window side-window side-right" aria-hidden="true">
-            <div className="window-glass-sheen" />
-            <div className="window-rubber-seal" />
-            <div className="window-bezel" />
+              {' · '}
+              <button type="button" className="ip-hero-link" onClick={() => setLegalDoc('terms')}>
+                {l('Terms', 'Ketentuan')}
+              </button>
+            </p>
           </div>
-        </div>
+        </section>
 
-        <div className="carriage-sill" aria-hidden="true" />
-        <div className="carriage-lower-panel" aria-hidden="true" />
-        <div className="carriage-seat carriage-seat-left" aria-hidden="true" />
-        <div className="carriage-seat carriage-seat-right" aria-hidden="true" />
+        <aside className="ip-hero-right" data-anim="copy" aria-live="polite">
+          <p className="ip-hero-blurb">
+            {currentPillar.copy}
+          </p>
+        </aside>
       </main>
+
+      {/* Bottom instruments bar */}
+      <footer className="ip-hero-footer" data-anim="copy">
+        <button
+          type="button"
+          className="ip-hero-exposure-btn"
+          onClick={handleCycleExposure}
+          aria-label={exposureLabel}
+          title={exposureLabel}
+        >
+          <ExposureDialIcon />
+        </button>
+
+        <div className="ip-hero-pillars" role="tablist" aria-label={l('InPursuit pillars', 'Pilar InPursuit')}>
+          {pillars.map((pillar) => {
+            const active = pillar.id === activePillar;
+            return (
+              <button
+                key={pillar.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`ip-hero-pillar-btn ${active ? 'is-active' : ''}`}
+                onClick={() => setActivePillar(pillar.id)}
+              >
+                {pillar.label}
+              </button>
+            );
+          })}
+        </div>
+      </footer>
 
       {legalDoc && <LegalModal section={legalDoc} onClose={() => setLegalDoc(null)} />}
     </div>

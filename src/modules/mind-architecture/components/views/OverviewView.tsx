@@ -26,6 +26,7 @@ import type { MindSyncState } from '../../context/MindWorkspaceContext';
 import { CognitiveArchitecturePanel } from '../CognitiveArchitecturePanel';
 import { ContextualRetrievalPanel } from '../ContextualRetrievalPanel';
 import { ExecutionIntelligencePanel } from '../ExecutionIntelligencePanel';
+import { ScrubFigure } from '../../../../components/ScrubFigure';
 import { computeMindInsights } from '../../services/mindBuilder';
 import type {
   ConstellationLens,
@@ -690,9 +691,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
-      {/* 1. Calm Editorial Masthead */}
+      {/* 1. Calm Editorial Masthead with interactive Mind intro figure */}
       <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.08] bg-[#0a0c11] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 max-w-2xl">
+        <ScrubFigure
+          variant="mind-intro"
+          className="mind-masthead-figure"
+          ariaLabel="Translucent Mind Architecture sculpture"
+        />
+        <div className="mind-masthead-scrim" aria-hidden="true" />
+        <div className="relative z-10 min-w-0 max-w-2xl">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] tracking-[0.04em] text-[#9ba3b0]">
             <span className="text-[#d4ff3a]">Mind Architecture</span>
             <span aria-hidden="true">·</span>
@@ -712,7 +719,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
+        <div className="relative z-10 flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
           <button
             type="button"
             onClick={() => onOpenCustomize('setup')}

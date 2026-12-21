@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  checkSharedUserRateLimit,
   checkUserRateLimit,
   handleImportPlanHttp,
   ImportHttpError,
   MAX_IMPORT_REQUEST_BYTES,
+  resetRateLimitStore,
   verifyOptionalAppCheck,
 } from '../../api/_lib/importAuth';
 import {
@@ -15,12 +17,19 @@ import { wrapUntrustedInput } from '../../api/_lib/planImport';
 describe('AI endpoint security hardening', () => {
   const originalEnforce = process.env.FIREBASE_APP_CHECK_ENFORCE;
   const originalSa = process.env.FIREBASE_SERVICE_ACCOUNT;
+  const originalRedisUrl = process.env.RATE_LIMIT_REDIS_URL;
+  const originalRedisToken = process.env.RATE_LIMIT_REDIS_TOKEN;
 
   afterEach(() => {
+    resetRateLimitStore();
     if (originalEnforce === undefined) delete process.env.FIREBASE_APP_CHECK_ENFORCE;
     else process.env.FIREBASE_APP_CHECK_ENFORCE = originalEnforce;
     if (originalSa === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT;
     else process.env.FIREBASE_SERVICE_ACCOUNT = originalSa;
+    if (originalRedisUrl === undefined) delete process.env.RATE_LIMIT_REDIS_URL;
+    else process.env.RATE_LIMIT_REDIS_URL = originalRedisUrl;
+    if (originalRedisToken === undefined) delete process.env.RATE_LIMIT_REDIS_TOKEN;
+    else process.env.RATE_LIMIT_REDIS_TOKEN = originalRedisToken;
   });
 
   it('wraps untrusted text and neutralizes delimiter breakout tags', () => {
@@ -173,5 +182,116 @@ describe('AI endpoint security hardening', () => {
     expect(mindRes.status).toBe(405);
     expect(mindRes.headers.Allow).toBe('POST');
     expect(mindRes.headers['X-Content-Type-Options']).toBe('nosniff');
+  });
+
+  it('enforces shared Redis pipeline window and daily limits when configured', async () => {
+    process.env.RATE_LIMIT_REDIS_URL = 'https://redis.example.test/';
+    process.env.RATE_LIMIT_REDIS_TOKEN = 'test-token';
+    const baseMs = 1_765_000_000_000;
+
+    const okFetch = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://redis.example.test/pipeline');
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-token');
+      const body = JSON.parse(String(init.body)) as Array<Array<string | number>>;
+      expect(body[0]?.[0]).toBe('INCR');
+      expect(body[2]?.[0]).toBe('INCR');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [{ result: 1 }, { result: 1 }, { result: 1 }, { result: 1 }],
+      };
+    });
+    const allowed = await checkSharedUserRateLimit(
+      'uid-shared',
+      baseMs,
+      { maxRequests: 2, windowMs: 60_000, scope: 'import-plan', dailyMaxRequests: 5 },
+      okFetch,
+    );
+    expect(allowed).toEqual({ allowed: true, remaining: 1, retryAfterSeconds: 0 });
+
+    const windowFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [{ result: 3 }, { result: 0 }, { result: 3 }, { result: 0 }],
+    }));
+    const windowBlocked = await checkSharedUserRateLimit(
+      'uid-shared',
+      baseMs,
+      { maxRequests: 2, windowMs: 60_000, scope: 'import-plan', dailyMaxRequests: 5 },
+      windowFetch,
+    );
+    expect(windowBlocked.allowed).toBe(false);
+    expect(windowBlocked.reason).toBe('window');
+    expect(windowBlocked.retryAfterSeconds).toBeGreaterThan(0);
+
+    const dailyFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [{ result: 1 }, { result: 1 }, { result: 6 }, { result: 0 }],
+    }));
+    const dailyBlocked = await checkSharedUserRateLimit(
+      'uid-shared',
+      baseMs,
+      { maxRequests: 2, windowMs: 60_000, scope: 'extract-mind', dailyMaxRequests: 5 },
+      dailyFetch,
+    );
+    expect(dailyBlocked.allowed).toBe(false);
+    expect(dailyBlocked.reason).toBe('daily');
+    expect(dailyBlocked.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('rejects non-HTTPS non-localhost Redis URLs and falls back cleanly to in-memory limiter', async () => {
+    process.env.RATE_LIMIT_REDIS_URL = 'http://insecure.example.test';
+    process.env.RATE_LIMIT_REDIS_TOKEN = 'test-token';
+    const fetchSpy = vi.fn();
+
+    const first = await checkSharedUserRateLimit(
+      'uid-insecure',
+      1_765_000_000_000,
+      { maxRequests: 1, windowMs: 60_000, scope: 'import-plan' },
+      fetchSpy,
+    );
+    const second = await checkSharedUserRateLimit(
+      'uid-insecure',
+      1_765_000_001_000,
+      { maxRequests: 1, windowMs: 60_000, scope: 'import-plan' },
+      fetchSpy,
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(first.allowed).toBe(true);
+    expect(second.allowed).toBe(false);
+    expect(second.reason).toBe('window');
+  });
+
+  it('falls back to in-memory limiter on HTTP 500 or thrown fetch errors', async () => {
+    process.env.RATE_LIMIT_REDIS_URL = 'https://redis.example.test';
+    process.env.RATE_LIMIT_REDIS_TOKEN = 'test-token';
+
+    const failing500 = vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'boom' }),
+    }));
+    const throwingFetch = vi.fn(async () => {
+      throw new Error('network down');
+    });
+
+    const first = await checkSharedUserRateLimit(
+      'uid-fallback',
+      1_765_000_000_000,
+      { maxRequests: 1, windowMs: 60_000, scope: 'extract-mind' },
+      failing500,
+    );
+    const second = await checkSharedUserRateLimit(
+      'uid-fallback',
+      1_765_000_001_000,
+      { maxRequests: 1, windowMs: 60_000, scope: 'extract-mind' },
+      throwingFetch,
+    );
+    expect(failing500).toHaveBeenCalledTimes(1);
+    expect(throwingFetch).toHaveBeenCalledTimes(1);
+    expect(first.allowed).toBe(true);
+    expect(second.allowed).toBe(false);
+    expect(second.reason).toBe('window');
   });
 });
