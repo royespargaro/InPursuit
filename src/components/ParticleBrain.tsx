@@ -1,17 +1,21 @@
 import { useEffect, useRef } from 'react';
 
-const VS = `attribute vec4 p;uniform float t,a,asp,px;uniform vec2 m;varying float s,d;
+const VS = \`attribute vec4 p;uniform float t,a,asp,px,k;attribute vec4 q;uniform vec2 m;varying float s,d;
+vec2 rot(vec2 v,float a){return mat2(cos(a),sin(a),-sin(a),cos(a))*v;}
 void main(){vec3 v=p.xyz;s=p.w;v*=1.+.025*sin(t*2.-v.x*4.+v.y*2.);
-float c=cos(a),n=sin(a);v.xz=mat2(c,n,-n,c)*v.xz;d=v.z;float f=3.5/(3.5-v.z);
+vec3 g3=q.xyz;
+if(q.w<2.5){g3.yz=rot(g3.yz,1.+q.w*1.05+t*(.25+q.w*.14));g3.xy=rot(g3.xy,q.w*1.05);}
+v=mix(v,g3,k)+sin(k*3.14159)*.35*sin(vec3(s*40.,s*71.,s*97.));
+v.xz=rot(v.xz,a);d=v.z;float f=3.5/(3.5-v.z);
 vec2 o=v.xy*f*min(.55,asp*.55)*vec2(1./asp,1.);vec2 g=(o-m)*vec2(asp,1.);
 o+=normalize(g+.0001)*smoothstep(.3,0.,length(g))*.1*(.4+s)*vec2(1./asp,1.);
-gl_Position=vec4(o,0,1);gl_PointSize=px*f*(.6+s*.8);}`;
+gl_Position=vec4(o,0,1);gl_PointSize=px*f*(.6+s*.8);}\`;
 
-const FS = `precision mediump float;uniform float light;varying float s,d;
+const FS = \`precision mediump float;uniform float light;varying float s,d;
 void main(){vec2 u=gl_PointCoord*2.-1.;float e=max(abs(u.x)*.866+u.y*.5,-u.y);
 float al=smoothstep(.55,.45,e)*smoothstep(.2,.32,e);
 vec3 col=mix(vec3(.84,1.,.26),vec3(.95,1.,.82),s*s);col*=mix(1.,.45,light);
-al*=clamp(.55+d*.4,.15,1.)*.6;gl_FragColor=vec4(col*al,al);}`;
+al*=clamp(.55+d*.4,.15,1.)*.6;gl_FragColor=vec4(col*al,al);}\`;
 
 function buildBrain(count: number) {
   const P: number[] = [];
@@ -39,7 +43,26 @@ function buildBrain(count: number) {
   return new Float32Array(P);
 }
 
-export function ParticleBrain({ theme }: { theme: 'light' | 'dark' }) {
+// One ring position per brain point: three priority rings and a small core.
+function buildRings(count: number) {
+  const P = new Float32Array(count * 4);
+  const j = () => (Math.random() - 0.5) * 0.07;
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * 6.2832;
+    if (i % 12 === 0) {
+      const z = Math.random() * 2 - 1, h = Math.sqrt(1 - z * z) * 0.2;
+      P.set([h * Math.cos(a), h * Math.sin(a), z * 0.2, 3], i * 4);
+    } else {
+      const ring = i % 3, rad = 1.3 - ring * 0.3;
+      P.set([rad * Math.cos(a) + j(), rad * Math.sin(a) + j(), j(), ring], i * 4);
+    }
+  }
+  return P;
+}
+
+export function ParticleBrain({ theme, mode }: { theme: 'light' | 'dark'; mode: 'execution' | 'mind' }) {
+  const target = useRef(0);
+  target.current = mode === 'execution' ? 1 : 0;
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -68,15 +91,29 @@ export function ParticleBrain({ theme }: { theme: 'light' | 'dark' }) {
     const loc = gl.getAttribLocation(program, 'p');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0);
+    const ringBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, ringBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, buildRings(points.length / 4), gl.STATIC_DRAW);
+    const qLoc = gl.getAttribLocation(program, 'q');
+    gl.enableVertexAttribArray(qLoc);
+    gl.vertexAttribPointer(qLoc, 4, gl.FLOAT, false, 0, 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, theme === 'light' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
 
     const u = (name: string) => gl.getUniformLocation(program, name);
-    const uT = u('t'), uA = u('a'), uAsp = u('asp'), uPx = u('px'), uM = u('m');
+    const uT = u('t'), uA = u('a'), uAsp = u('asp'), uPx = u('px'), uM = u('m'), uK = u('k');
+    let k = target.current;
     gl.uniform1f(u('light'), theme === 'light' ? 1 : 0);
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let mx = 9, my = 9, frame = 0;
+    const move = (e: PointerEvent) => {
+      const r = cv.getBoundingClientRect();
+      mx = ((e.clientX - r.left) / r.width) * 2 - 1;
+      my = 1 - ((e.clientY - r.top) / r.height) * 2;
+    };
+    window.addEventListener('pointermove', move);
+
     let spin = 0;
     let lastX: number | null = null;
     const down = (e: PointerEvent) => {
@@ -89,15 +126,8 @@ export function ParticleBrain({ theme }: { theme: 'light' | 'dark' }) {
     };
     const up = () => { lastX = null; };
     const wheel = (e: WheelEvent) => { spin += e.deltaY * 0.002; };
-    const events = [['pointerdown', down], ['pointermove', drag],
-      ['pointerup', up], ['pointercancel', up], ['wheel', wheel]] as const;
+    const events = [['pointerdown', down], ['pointermove', drag], ['pointerup', up], ['pointercancel', up], ['wheel', wheel]] as const;
     events.forEach(([n, f]) => window.addEventListener(n, f as EventListener));
-    const move = (e: PointerEvent) => {
-      const r = cv.getBoundingClientRect();
-      mx = ((e.clientX - r.left) / r.width) * 2 - 1;
-      my = 1 - ((e.clientY - r.top) / r.height) * 2;
-    };
-    window.addEventListener('pointermove', move);
 
     const draw = (ms: number) => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -109,6 +139,8 @@ export function ParticleBrain({ theme }: { theme: 'light' | 'dark' }) {
       }
       const t = still ? 0 : ms * 0.001;
       gl.uniform1f(uT, t);
+      k = still ? target.current : k + (target.current - k) * 0.05;
+      gl.uniform1f(uK, k);
       gl.uniform1f(uA, 0.35 + t * 0.18 + spin);
       gl.uniform1f(uAsp, w / h || 1);
       gl.uniform1f(uPx, (small ? 4 : 5) * dpr);
@@ -123,6 +155,7 @@ export function ParticleBrain({ theme }: { theme: 'light' | 'dark' }) {
       window.removeEventListener('pointermove', move);
       events.forEach(([n, f]) => window.removeEventListener(n, f as EventListener));
       gl.deleteBuffer(buffer);
+      gl.deleteBuffer(ringBuffer);
       gl.deleteProgram(program);
     };
   }, [theme]);
