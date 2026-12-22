@@ -1,23 +1,30 @@
 import { useEffect, useRef } from 'react';
+import { SCRUB_FIGURE_VIDEO_URL } from './ScrubFigure';
 
-const VS = `attribute vec4 p;uniform float t,a,asp,px,k,h,spin;attribute vec4 q;attribute vec3 b;uniform vec2 m;varying float s,d;
+const VS = `attribute vec4 p;uniform float t,a,asp,px,k,h,spin;attribute vec4 q;attribute vec3 b;uniform vec2 m;varying float s,d;varying vec3 w;varying float tall;
 vec2 rot(vec2 v,float a){return mat2(cos(a),sin(a),-sin(a),cos(a))*v;}
 void main(){vec3 v=p.xyz;s=p.w;v*=1.+.025*sin(t*2.-v.x*4.+v.y*2.);
 vec3 g3=q.xyz;
 if(q.w<2.5){g3.yz=rot(g3.yz,1.+q.w*1.05+t*(.25+q.w*.14));g3.xy=rot(g3.xy,q.w*1.05);}
 v.xz=rot(v.xz,a);g3.xz=rot(g3.xz,a);
-vec3 man=b;man.xz=rot(man.xz,sin(t*.4)*.35);
+vec3 man=b;
 float base=1.-k-h;
 v=v*base+g3*k+man*h+(1.-max(base,max(k,h)))*.7*sin(vec3(s*40.,s*71.,s*97.));
-v.xz=rot(v.xz,spin);d=v.z;float f=3.5/(3.5-v.z);
+v.xz=rot(v.xz,spin);w=v;tall=h;d=v.z;float f=3.5/(3.5-v.z);
 vec2 o=v.xy*f*min(.55,asp*.55)*vec2(1./asp,1.);vec2 g=(o-m)*vec2(asp,1.);
 o+=normalize(g+.0001)*smoothstep(.3,0.,length(g))*.1*(.4+s)*vec2(1./asp,1.);
 gl_Position=vec4(o,0,1);gl_PointSize=px*f*(.6+s*.8);}`;
 
-const FS = `precision mediump float;uniform float light;varying float s,d;
+const FS = `precision mediump float;uniform float light;varying float s,d;varying vec3 w;varying float tall;
 void main(){vec2 u=gl_PointCoord*2.-1.;float e=max(abs(u.x)*.866+u.y*.5,-u.y);
 float al=smoothstep(.55,.45,e)*smoothstep(.2,.32,e);
-vec3 col=mix(vec3(.84,1.,.26),vec3(.95,1.,.82),s*s);col*=mix(1.,.45,light);
+vec3 col=mix(vec3(.545,.361,.965),vec3(.659,.333,.969),s);
+col=mix(col,mix(vec3(.925,.282,.6),vec3(.851,.275,.937),s),smoothstep(-.35,-1.,w.x+w.y*.4));
+col=mix(col,mix(vec3(1.),vec3(.886,.91,.941),s),smoothstep(.85,.2,length(w.xy-vec2(.35,.3))+s*.25));
+float rim=length(w.xy/mix(vec2(1.3,.85),vec2(.9,1.6),tall));
+float gold=max(smoothstep(.72,.98,rim+s*.12),max(smoothstep(.55,.8,w.y),smoothstep(-.35,-.6,w.y))*(1.-tall));
+col=mix(col,mix(vec3(.961,.722,0.),vec3(1.,.824,.247),s),gold);
+if(fract(s*13.)<.07)col=mix(vec3(.078,.722,.651),vec3(.176,.831,.749),s);col*=mix(1.,.45,light);
 al*=clamp(.55+d*.4,.15,1.)*.6;gl_FragColor=vec4(col*al,al);}`;
 
 function buildBrain(count: number) {
@@ -63,39 +70,9 @@ function buildRings(count: number) {
   return P;
 }
 
-// A standing figure with a small crown, built from tapered tubes.
-function buildFigure(count: number) {
-  // start x, start y, end x, end y, start radius, end radius
-  const parts = [[0, 0.83, 0, 0.66, 0.09, 0.1], [0, 0.6, 0, -0.15, 0.36, 0.23], [0, -0.15, 0, -0.38, 0.23, 0.25]];
-  for (const x of [-1, 1]) {
-    parts.push(
-      [x * 0.4, 0.54, x * 0.56, -0.02, 0.12, 0.085], [x * 0.56, -0.02, x * 0.62, -0.55, 0.085, 0.055],
-      [x * 0.14, -0.42, x * 0.19, -1.05, 0.155, 0.105], [x * 0.19, -1.05, x * 0.22, -1.68, 0.105, 0.065],
-    );
-  }
-  const weights = parts.map(([ax, ay, bx, by, r1, r2]) => Math.hypot(bx - ax, by - ay) * (r1 + r2));
-  const total = weights.reduce((x, y) => x + y, 0);
-  const P = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const a = Math.random() * 6.2832, pick = Math.random();
-    if (pick < 0.13) {
-      const z = Math.random() * 2 - 1, c = Math.sqrt(1 - z * z);
-      P.set([0.21 * c * Math.cos(a), 1.08 + 0.26 * z, 0.21 * c * Math.sin(a)], i * 3);
-    } else if (pick < 0.19) {
-      const spike = 1 - Math.abs(((a * 5) / 6.2832) % 1 * 2 - 1);
-      P.set([0.2 * Math.cos(a), 1.4 + Math.random() * (0.04 + 0.16 * spike), 0.2 * Math.sin(a)], i * 3);
-    } else {
-      let u = Math.random() * total, n = 0;
-      while (u > weights[n] && n < parts.length - 1) u -= weights[n++];
-      const [ax, ay, bx, by, r1, r2] = parts[n];
-      const m = Math.random(), rad = r1 + (r2 - r1) * m;
-      P.set([ax + (bx - ax) * m + rad * Math.cos(a), ay + (by - ay) * m, rad * 0.65 * Math.sin(a)], i * 3);
-    }
-  }
-  return P;
-}
+type Props = { theme: 'light' | 'dark'; mode: 'vision' | 'execution' | 'mind'; onFigureError: () => void };
 
-export function ParticleBrain({ theme, mode }: { theme: 'light' | 'dark'; mode: 'vision' | 'execution' | 'mind' }) {
+export function ParticleBrain({ theme, mode, onFigureError }: Props) {
   const target = useRef(0);
   target.current = mode === 'execution' ? 1 : 0;
   const person = useRef(0);
@@ -136,7 +113,10 @@ export function ParticleBrain({ theme, mode }: { theme: 'light' | 'dark'; mode: 
     gl.vertexAttribPointer(qLoc, 4, gl.FLOAT, false, 0, 0);
     const figureBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, figureBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, buildFigure(points.length / 4), gl.STATIC_DRAW);
+    const count = points.length / 4;
+    // Until the video loads, the figure is a loose cloud.
+    const figure = new Float32Array(count * 3).map(() => (Math.random() - 0.5) * 2.5);
+    gl.bufferData(gl.ARRAY_BUFFER, figure, gl.DYNAMIC_DRAW);
     const bLoc = gl.getAttribLocation(program, 'b');
     gl.enableVertexAttribArray(bLoc);
     gl.vertexAttribPointer(bLoc, 3, gl.FLOAT, false, 0, 0);
@@ -173,7 +153,64 @@ export function ParticleBrain({ theme, mode }: { theme: 'light' | 'dark'; mode: 
     const events = [['pointerdown', down], ['pointermove', drag], ['pointerup', up], ['pointercancel', up], ['wheel', wheel]] as const;
     events.forEach(([n, f]) => window.addEventListener(n, f as EventListener));
 
+    // The original figure video, rebuilt as triangles on every new frame.
+    const video = document.createElement('video');
+    video.crossOrigin = 'anonymous';
+    video.muted = video.loop = video.playsInline = true;
+    video.preload = 'auto';
+    video.onerror = onFigureError;
+    video.src = SCRUB_FIGURE_VIDEO_URL;
+    const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (!fine && !still) void video.play().catch(() => undefined);
+    let prevX: number | null = null;
+    const scrub = (e: MouseEvent) => {
+      if (!fine || still || !video.duration) return;
+      if (prevX !== null && !video.seeking) {
+        const next = video.currentTime + ((prevX - e.clientX) / window.innerWidth) * 0.8 * video.duration;
+        video.currentTime = Math.max(0.001, Math.min(video.duration, next));
+      }
+      if (!video.seeking) prevX = e.clientX;
+    };
+    window.addEventListener('mousemove', scrub);
+
+    const sample = document.createElement('canvas');
+    const ctx = sample.getContext('2d', { willReadFrequently: true })!;
+    let seen = -1;
+    const readFrame = () => {
+      if (video.readyState < 2 || video.currentTime === seen) return;
+      seen = video.currentTime;
+      const W = 180, H = Math.round((W * video.videoHeight) / video.videoWidth);
+      sample.width = W;
+      sample.height = H;
+      ctx.drawImage(video, 0, 0, W, H);
+      const px = ctx.getImageData(0, 0, W, H).data;
+      const lum = (i: number) => (px[i] + px[i + 1] + px[i + 2]) / 765;
+      const back = lum(0);
+      const found: number[] = [];
+      for (let i = 0; i < W * H; i++) if (Math.abs(lum(i * 4) - back) > 0.09) found.push(i);
+      if (!found.length) return;
+      const scale = 3.2 / H;
+      const top = Math.floor(found[0] / W);
+      const head = found.filter(i => i < (top + H * 0.08) * W);
+      const headX = head.reduce((sum, i) => sum + (i % W), 0) / head.length;
+      const crownX = (headX - W / 2) * scale, crownY = (H / 2 - top - H * 0.04) * scale - 0.1;
+      for (let n = 0; n < count; n++) {
+        if (n % 16 === 0) {
+          // Orbital crown: two tilted rings around the head
+          const a = n * 0.618, outer = n % 32 === 0, tilt = outer ? 0.19 : -0.16;
+          const x = Math.cos(a) * (outer ? 0.75 : 0.59), y = Math.sin(a) * (outer ? 0.21 : 0.3);
+          figure.set([crownX + x * Math.cos(tilt) - y * Math.sin(tilt), crownY + x * Math.sin(tilt) + y * Math.cos(tilt), Math.sin(a) * 0.3], n * 3);
+        } else {
+          const i = found[Math.floor((n / count) * found.length)];
+          figure.set([((i % W) - W / 2) * scale, (H / 2 - Math.floor(i / W)) * scale - 0.1, (lum(i * 4) - 0.5) * 0.35], n * 3);
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, figureBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, figure);
+    };
+
     const draw = (ms: number) => {
+      readFrame();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
       if (cv.width !== w || cv.height !== h) {
@@ -199,6 +236,10 @@ export function ParticleBrain({ theme, mode }: { theme: 'light' | 'dark'; mode: 
 
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener('mousemove', scrub);
+      video.onerror = null;
+      video.removeAttribute('src');
+      video.load();
       window.removeEventListener('pointermove', move);
       events.forEach(([n, f]) => window.removeEventListener(n, f as EventListener));
       gl.deleteBuffer(buffer);
@@ -206,7 +247,7 @@ export function ParticleBrain({ theme, mode }: { theme: 'light' | 'dark'; mode: 
       gl.deleteBuffer(figureBuffer);
       gl.deleteProgram(program);
     };
-  }, [theme]);
+  }, [theme, onFigureError]);
 
   return <canvas ref={ref} style={{ width: '100%', height: '100%', display: 'block' }} />;
 }

@@ -667,3 +667,7 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Pure black stage for the neon triangles */
+.ip-hero-shell[data-hero-theme='dark'] { background: #000000; }
+.ip-hero-shell[data-hero-theme='dark']::before { display: none; }

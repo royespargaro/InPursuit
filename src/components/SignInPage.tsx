@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react';
 import { useHabits } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getReadableAuthError } from '../utils/authErrors';
 import { LanguageToggle } from './LanguageToggle';
 import { LegalModal } from './LegalModal';
-import type { ScrubFigureExposure } from './ScrubFigure';
+import { ScrubFigure, type ScrubFigureExposure } from './ScrubFigure';
 import { ParticleBrain } from './ParticleBrain';
 import './sign-in.css';
 
@@ -97,6 +97,9 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
   const [exposureIdx, setExposureIdx] = useState(0);
   const [activePillar, setActivePillar] = useState<PillarId>('vision');
 
+  const [figureFailed, setFigureFailed] = useState(false);
+  const handleFigureError = useCallback(() => setFigureFailed(true), []);
+  const showOriginal = figureFailed && activePillar === 'vision';
   const stageRef = useRef<HTMLDivElement | null>(null);
   const mediaReadyRef = useRef<(() => void) | null>(null);
 
@@ -258,8 +261,9 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
     >
       {/* One triangle cloud that reshapes for each pillar */}
       <div className="ip-hero-figure-slot" aria-hidden="true">
-        <div style={{ width: '100%', height: '100%', filter: `brightness(${exposure === 'soft' ? 0.7 : exposure === 'vivid' ? 1.35 : 1})` }}>
-          <ParticleBrain theme={heroTheme} mode={activePillar} />
+        {showOriginal && <ScrubFigure variant={heroTheme} exposure={exposure} className="ip-hero-figure" />}
+        <div style={{ width: '100%', height: '100%', display: showOriginal ? 'none' : 'block', filter: `brightness(${exposure === 'soft' ? 0.7 : exposure === 'vivid' ? 1.35 : 1})` }}>
+          <ParticleBrain theme={heroTheme} mode={activePillar} onFigureError={handleFigureError} />
         </div>
       </div>
 
