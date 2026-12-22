@@ -272,7 +272,7 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
       <div
         className="ip-hero-figure-slot"
         aria-hidden="true"
-        style={{ visibility: activePillar === 'mind' ? 'hidden' : 'visible' }}
+        style={{ visibility: activePillar === 'vision' ? 'visible' : 'hidden' }}
       >
         <ScrubFigure
           variant={heroTheme}
@@ -286,9 +286,9 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
         />
       </div>
 
-      {activePillar === 'mind' && (
+      {activePillar !== 'vision' && (
         <div className="ip-hero-figure-slot" aria-hidden="true">
-          <ParticleBrain theme={heroTheme} />
+          <ParticleBrain theme={heroTheme} mode={activePillar} />
         </div>
       )}
 
