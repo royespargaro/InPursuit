@@ -262,11 +262,13 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
       data-hero-theme={heroTheme}
     >
       {/* Ambient WebGL2 Energy Fibres canvas responding to theme, exposure & active pillar */}
-      <EnergyFibresBackdrop
-        theme={heroTheme}
-        exposure={exposure}
-        formation={activePillar}
-      />
+      {activePillar === 'vision' && (
+        <EnergyFibresBackdrop
+          theme={heroTheme}
+          exposure={exposure}
+          formation={activePillar}
+        />
+      )}
 
       {/* Interactive 3D scrub figure with authentic InPursuit crown signature */}
       <div
