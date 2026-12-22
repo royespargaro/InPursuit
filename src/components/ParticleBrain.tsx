@@ -70,13 +70,13 @@ function buildRings(count: number) {
   return P;
 }
 
-type Props = { theme: 'light' | 'dark'; mode: 'vision' | 'execution' | 'mind'; onFigureError: () => void };
+type Props = { theme: 'light' | 'dark'; mode: 'vision' | 'execution' | 'mind'; onFigureError: () => void; onModeChange: (mode: 'vision' | 'execution' | 'mind') => void };
 
-export function ParticleBrain({ theme, mode, onFigureError }: Props) {
-  const target = useRef(0);
-  target.current = mode === 'execution' ? 1 : 0;
-  const person = useRef(0);
-  person.current = mode === 'vision' ? 1 : 0;
+const MODES = ['vision', 'execution', 'mind'] as const;
+
+export function ParticleBrain({ theme, mode, onFigureError, onModeChange }: Props) {
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -125,8 +125,24 @@ export function ParticleBrain({ theme, mode, onFigureError }: Props) {
 
     const u = (name: string) => gl.getUniformLocation(program, name);
     const uT = u('t'), uA = u('a'), uAsp = u('asp'), uPx = u('px'), uM = u('m'), uK = u('k'), uH = u('h'), uSpin = u('spin');
-    let hh = person.current;
-    let k = target.current;
+    // Scroll position on a 0-2 timeline: person, rings, brain.
+    let goal: number = MODES.indexOf(modeRef.current), pos = goal, last = 0;
+    const scrollBy = (amount: number) => {
+      goal = Math.max(0, Math.min(2, goal + amount));
+      const next = MODES[Math.round(goal)];
+      if (next !== modeRef.current) {
+        modeRef.current = next;
+        onModeChange(next);
+      }
+    };
+    let touchY: number | null = null;
+    const touchStart = (e: TouchEvent) => { touchY = e.touches[0].clientY; };
+    const touchMove = (e: TouchEvent) => {
+      if (touchY !== null) scrollBy((touchY - e.touches[0].clientY) / 320);
+      touchY = e.touches[0].clientY;
+    };
+    window.addEventListener('touchstart', touchStart, { passive: true });
+    window.addEventListener('touchmove', touchMove, { passive: true });
     gl.uniform1f(u('light'), theme === 'light' ? 1 : 0);
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -149,7 +165,7 @@ export function ParticleBrain({ theme, mode, onFigureError }: Props) {
       lastX = e.clientX;
     };
     const up = () => { lastX = null; };
-    const wheel = (e: WheelEvent) => { spin += e.deltaY * 0.002; };
+    const wheel = (e: WheelEvent) => { scrollBy((e.deltaY * (e.deltaMode === 1 ? 33 : 1)) / 700); };
     const events = [['pointerdown', down], ['pointermove', drag], ['pointerup', up], ['pointercancel', up], ['wheel', wheel]] as const;
     events.forEach(([n, f]) => window.addEventListener(n, f as EventListener));
 
@@ -220,10 +236,13 @@ export function ParticleBrain({ theme, mode, onFigureError }: Props) {
       }
       const t = still ? 0 : ms * 0.001;
       gl.uniform1f(uT, t);
-      k = still ? target.current : k + (target.current - k) * 0.05;
-      gl.uniform1f(uK, k);
-      hh = still ? person.current : hh + (person.current - hh) * 0.05;
-      gl.uniform1f(uH, hh);
+      // A tab click moves the timeline; scrolling already keeps the two in step.
+      const tab = MODES.indexOf(modeRef.current);
+      if (Math.round(goal) !== tab) goal = tab;
+      pos = still ? goal : goal + (pos - goal) * Math.exp(-Math.min(64, ms - last) / 150);
+      last = ms;
+      gl.uniform1f(uK, Math.max(0, 1 - Math.abs(pos - 1)));
+      gl.uniform1f(uH, Math.max(0, 1 - pos));
       gl.uniform1f(uSpin, spin);
       gl.uniform1f(uA, 0.35 + t * 0.18);
       gl.uniform1f(uAsp, w / h || 1);
@@ -237,6 +256,8 @@ export function ParticleBrain({ theme, mode, onFigureError }: Props) {
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('mousemove', scrub);
+      window.removeEventListener('touchstart', touchStart);
+      window.removeEventListener('touchmove', touchMove);
       video.onerror = null;
       video.removeAttribute('src');
       video.load();
@@ -247,7 +268,7 @@ export function ParticleBrain({ theme, mode, onFigureError }: Props) {
       gl.deleteBuffer(figureBuffer);
       gl.deleteProgram(program);
     };
-  }, [theme, onFigureError]);
+  }, [theme, onFigureError, onModeChange]);
 
   return <canvas ref={ref} style={{ width: '100%', height: '100%', display: 'block' }} />;
 }

@@ -263,7 +263,7 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
       <div className="ip-hero-figure-slot" aria-hidden="true">
         {showOriginal && <ScrubFigure variant={heroTheme} exposure={exposure} className="ip-hero-figure" />}
         <div style={{ width: '100%', height: '100%', display: showOriginal ? 'none' : 'block', filter: `brightness(${exposure === 'soft' ? 0.7 : exposure === 'vivid' ? 1.35 : 1})` }}>
-          <ParticleBrain theme={heroTheme} mode={activePillar} onFigureError={handleFigureError} />
+          <ParticleBrain theme={heroTheme} mode={activePillar} onFigureError={handleFigureError} onModeChange={setActivePillar} />
         </div>
       </div>
 
