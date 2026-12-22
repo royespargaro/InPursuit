@@ -7,6 +7,7 @@ import { LanguageToggle } from './LanguageToggle';
 import { LegalModal } from './LegalModal';
 import { EnergyFibresBackdrop } from './EnergyFibresBackdrop';
 import { ScrubFigure, type ScrubFigureExposure } from './ScrubFigure';
+import { ParticleBrain } from './ParticleBrain';
 import './sign-in.css';
 
 type SignInPageProps = {
@@ -268,7 +269,11 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
       />
 
       {/* Interactive 3D scrub figure with authentic InPursuit crown signature */}
-      <div className="ip-hero-figure-slot" aria-hidden="true">
+      <div
+        className="ip-hero-figure-slot"
+        aria-hidden="true"
+        style={{ visibility: activePillar === 'mind' ? 'hidden' : 'visible' }}
+      >
         <ScrubFigure
           variant={heroTheme}
           exposure={exposure}
@@ -280,6 +285,12 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
           onMediaReady={handleMediaReady}
         />
       </div>
+
+      {activePillar === 'mind' && (
+        <div className="ip-hero-figure-slot" aria-hidden="true">
+          <ParticleBrain theme={heroTheme} />
+        </div>
+      )}
 
       {/* Calm 3-zone top navigation */}
       <header className="ip-hero-header">
