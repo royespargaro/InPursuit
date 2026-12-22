@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react';
 import { useHabits } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getReadableAuthError } from '../utils/authErrors';
 import { LanguageToggle } from './LanguageToggle';
 import { LegalModal } from './LegalModal';
-import { EnergyFibresBackdrop } from './EnergyFibresBackdrop';
-import { ScrubFigure, type ScrubFigureExposure } from './ScrubFigure';
+import type { ScrubFigureExposure } from './ScrubFigure';
+import { ParticleBrain } from './ParticleBrain';
 import './sign-in.css';
 
 type SignInPageProps = {
@@ -117,10 +117,6 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
   const handleCycleExposure = () => {
     setExposureIdx((prev) => (prev + 1) % EXPOSURE_CYCLE.length);
   };
-
-  const handleMediaReady = useCallback(() => {
-    mediaReadyRef.current?.();
-  }, []);
 
   // Gentle Web Animations entrance gated on fonts + figure frame (with reduced-motion bypass)
   useEffect(() => {
@@ -260,25 +256,11 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
       className="ip-hero-shell"
       data-hero-theme={heroTheme}
     >
-      {/* Ambient WebGL2 Energy Fibres canvas responding to theme, exposure & active pillar */}
-      <EnergyFibresBackdrop
-        theme={heroTheme}
-        exposure={exposure}
-        formation={activePillar}
-      />
-
-      {/* Interactive 3D scrub figure with authentic InPursuit crown signature */}
+      {/* One triangle cloud that reshapes for each pillar */}
       <div className="ip-hero-figure-slot" aria-hidden="true">
-        <ScrubFigure
-          variant={heroTheme}
-          exposure={exposure}
-          className="ip-hero-figure"
-          ariaLabel={l(
-            'Translucent iridescent figure responding to pointer movement',
-            'Figur transparan berwarna-warni yang bergerak mengikuti kursor',
-          )}
-          onMediaReady={handleMediaReady}
-        />
+        <div style={{ width: '100%', height: '100%', filter: `brightness(${exposure === 'soft' ? 0.7 : exposure === 'vivid' ? 1.35 : 1})` }}>
+          <ParticleBrain theme={heroTheme} mode={activePillar} />
+        </div>
       </div>
 
       {/* Calm 3-zone top navigation */}
