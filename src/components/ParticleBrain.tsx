@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-const VS = \`attribute vec4 p;uniform float t,a,asp,px,k;attribute vec4 q;uniform vec2 m;varying float s,d;
+const VS = `attribute vec4 p;uniform float t,a,asp,px,k;attribute vec4 q;uniform vec2 m;varying float s,d;
 vec2 rot(vec2 v,float a){return mat2(cos(a),sin(a),-sin(a),cos(a))*v;}
 void main(){vec3 v=p.xyz;s=p.w;v*=1.+.025*sin(t*2.-v.x*4.+v.y*2.);
 vec3 g3=q.xyz;
@@ -9,13 +9,13 @@ v=mix(v,g3,k)+sin(k*3.14159)*.35*sin(vec3(s*40.,s*71.,s*97.));
 v.xz=rot(v.xz,a);d=v.z;float f=3.5/(3.5-v.z);
 vec2 o=v.xy*f*min(.55,asp*.55)*vec2(1./asp,1.);vec2 g=(o-m)*vec2(asp,1.);
 o+=normalize(g+.0001)*smoothstep(.3,0.,length(g))*.1*(.4+s)*vec2(1./asp,1.);
-gl_Position=vec4(o,0,1);gl_PointSize=px*f*(.6+s*.8);}\`;
+gl_Position=vec4(o,0,1);gl_PointSize=px*f*(.6+s*.8);}`;
 
-const FS = \`precision mediump float;uniform float light;varying float s,d;
+const FS = `precision mediump float;uniform float light;varying float s,d;
 void main(){vec2 u=gl_PointCoord*2.-1.;float e=max(abs(u.x)*.866+u.y*.5,-u.y);
 float al=smoothstep(.55,.45,e)*smoothstep(.2,.32,e);
 vec3 col=mix(vec3(.84,1.,.26),vec3(.95,1.,.82),s*s);col*=mix(1.,.45,light);
-al*=clamp(.55+d*.4,.15,1.)*.6;gl_FragColor=vec4(col*al,al);}\`;
+al*=clamp(.55+d*.4,.15,1.)*.6;gl_FragColor=vec4(col*al,al);}`;
 
 function buildBrain(count: number) {
   const P: number[] = [];
