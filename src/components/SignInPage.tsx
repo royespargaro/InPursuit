@@ -98,8 +98,13 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
   const [activePillar, setActivePillar] = useState<PillarId>('vision');
 
   const [figureFailed, setFigureFailed] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(false);
   const handleFigureError = useCallback(() => setFigureFailed(true), []);
-  const showOriginal = figureFailed && activePillar === 'vision';
+  const handleWebGLUnavailable = useCallback(() => setWebglFailed(true), []);
+  const handleMediaReady = useCallback(() => {
+    mediaReadyRef.current?.();
+  }, []);
+  const showOriginal = webglFailed || (figureFailed && activePillar === 'vision');
   const stageRef = useRef<HTMLDivElement | null>(null);
   const mediaReadyRef = useRef<(() => void) | null>(null);
 
@@ -261,10 +266,26 @@ export function SignInPage({ onContinueLocal }: SignInPageProps) {
     >
       {/* One triangle cloud that reshapes for each pillar */}
       <div className="ip-hero-figure-slot" aria-hidden="true">
-        {showOriginal && <ScrubFigure variant={heroTheme} exposure={exposure} className="ip-hero-figure" />}
-        <div style={{ width: '100%', height: '100%', display: showOriginal ? 'none' : 'block', filter: `brightness(${exposure === 'soft' ? 0.7 : exposure === 'vivid' ? 1.35 : 1})` }}>
-          <ParticleBrain theme={heroTheme} mode={activePillar} onFigureError={handleFigureError} onModeChange={setActivePillar} />
-        </div>
+        {showOriginal && (
+          <ScrubFigure
+            variant={heroTheme}
+            exposure={exposure}
+            className="ip-hero-figure"
+            onMediaReady={handleMediaReady}
+          />
+        )}
+        {!webglFailed && (
+          <div style={{ width: '100%', height: '100%', display: showOriginal ? 'none' : 'block', filter: `brightness(${exposure === 'soft' ? 0.7 : exposure === 'vivid' ? 1.35 : 1})` }}>
+            <ParticleBrain
+              theme={heroTheme}
+              mode={activePillar}
+              onFigureError={handleFigureError}
+              onWebGLUnavailable={handleWebGLUnavailable}
+              onMediaReady={handleMediaReady}
+              onModeChange={setActivePillar}
+            />
+          </div>
+        )}
       </div>
 
       {/* Calm 3-zone top navigation */}

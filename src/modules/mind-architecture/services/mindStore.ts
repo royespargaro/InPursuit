@@ -40,7 +40,7 @@ export function mindStorageKeyForScope(scope: string): string {
 }
 
 export function createDefaultMindProfile(
-  mode: MindWorkspaceMode = 'sample',
+  mode: MindWorkspaceMode = 'custom',
   ownerName?: string
 ): MindWorkspaceProfile {
   const now = new Date().toISOString();
@@ -83,8 +83,8 @@ export function createDefaultMindWorkspaceRecord(
   return {
     schemaVersion: 2,
     model: createEmptyMindModel(now),
-    profile: createDefaultMindProfile('sample', ownerName),
-    customDataset: null,
+    profile: createDefaultMindProfile('custom', ownerName),
+    customDataset: createEmptyMindDataset('custom-1.0'),
     hypothesisDecisions: withLegacyDecisions ? loadLegacyHypotheses() : {},
     recentExplorations: [],
     updatedAt: now,
@@ -273,7 +273,7 @@ export function sanitizeMindWorkspaceRecord(
     obj.profile && typeof obj.profile === 'object' && !Array.isArray(obj.profile)
       ? (obj.profile as Record<string, unknown>)
       : {};
-  const mode: MindWorkspaceMode = rawProfile.mode === 'custom' ? 'custom' : 'sample';
+  const mode: MindWorkspaceMode = rawProfile.mode === 'sample' ? 'sample' : 'custom';
   const fallbackProfile = createDefaultMindProfile(mode, fallbackOwnerName);
 
   const profile: MindWorkspaceProfile = {

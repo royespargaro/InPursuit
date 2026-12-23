@@ -58,6 +58,7 @@ interface GraphViewProps {
   onUpdateHypothesis: (edgeId: string, decision: HypothesisDecision) => void;
   onNavigateView: (view: ViewId) => void;
   onEditNode?: (node: KnowledgeNode) => void;
+  onOpenCustomize?: (tab?: 'setup' | 'node' | 'edge' | 'notes') => void;
 }
 
 type ExplorationMode = 'progressive' | 'all' | 'q3';
@@ -168,6 +169,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
   onUpdateHypothesis,
   onNavigateView,
   onEditNode,
+  onOpenCustomize,
 }) => {
   const layout = useMemo(() => getLayoutForDataset(dataset), [dataset]);
   const spatial3DRef = useRef<SpatialConstellationHandle | null>(null);
@@ -1750,7 +1752,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ref={containerRef}
           className="mind-graph-stage relative flex-1 min-h-0 overflow-hidden select-none bg-[#07080c] will-change-transform"
         >
-          {renderMode === '3d' ? (
+          {renderMode === '3d' && dataset.raw.nodes.length > 0 ? (
             <Suspense
               fallback={
                 <div className="flex h-full w-full items-center justify-center bg-[#07080c] font-mono text-xs text-white/45">
@@ -1808,23 +1810,67 @@ export const GraphView: React.FC<GraphViewProps> = ({
           )}
 
           {/* Lightweight Translucent Neural Cathedral + Luminous Core Overlay */}
-          <BrainCoreOverlay
-            ref={brainOverlayRef}
-            lens={lens}
-            focusedDomain={focusedDomain}
-            activeNode={
-              hoveredNodeId
-                ? dataset.nodeById.get(hoveredNodeId) ?? null
-                : selectedNodeId
-                  ? dataset.nodeById.get(selectedNodeId) ?? null
-                  : null
-            }
-            explodedLayers={showLegend}
-            activeBasisFilter={basisVisible}
-            hoveredBasis={hoveredBasis}
-            domainWeather={domainWeatherMap}
-            showWeather={showWeather}
-          />
+          {dataset.raw.nodes.length > 0 && (
+            <BrainCoreOverlay
+              ref={brainOverlayRef}
+              lens={lens}
+              focusedDomain={focusedDomain}
+              activeNode={
+                hoveredNodeId
+                  ? dataset.nodeById.get(hoveredNodeId) ?? null
+                  : selectedNodeId
+                    ? dataset.nodeById.get(selectedNodeId) ?? null
+                    : null
+              }
+              explodedLayers={showLegend}
+              activeBasisFilter={basisVisible}
+              hoveredBasis={hoveredBasis}
+              domainWeather={domainWeatherMap}
+              showWeather={showWeather}
+            />
+          )}
+
+          {dataset.raw.nodes.length === 0 && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+              <div className="max-w-md text-center space-y-4">
+                <p className="font-mono text-[11px] tracking-[0.08em] text-[#d4ff3a]">
+                  Empty Personal Constellation
+                </p>
+                <h2 className="font-display text-lg font-semibold text-[#f5f5f3] text-balance">
+                  No nodes mapped yet
+                </h2>
+                <p className="text-xs leading-relaxed text-[#9ba3b0]">
+                  Add your first node, extract concepts from notes, or import a Mind JSON export to populate this graph.
+                </p>
+                {onOpenCustomize && (
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onOpenCustomize('node')}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/50 transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5 text-[#d4ff3a]" />
+                      <span>Add First Node</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenCustomize('notes')}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-white/40 transition-colors"
+                    >
+                      <span>Extract from Notes</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenCustomize('setup')}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-white/40 transition-colors"
+                    >
+                      <span>Import Mind JSON</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Left Vertical Epistemic Strata & Timeline Rail */}
           <aside

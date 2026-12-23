@@ -126,10 +126,27 @@ describe('Multi-user Mind Architecture workspace store & builder', () => {
     expect(loadedA.profile.title).toBe("Alpha's Mind");
     expect(loadedA.customDataset?.nodes.some((n) => n.title === 'Distributed Systems')).toBe(true);
 
-    expect(loadedB.profile.mode).toBe('sample');
-    expect(loadedB.customDataset).toBeNull();
-    expect(loadedGuest.profile.mode).toBe('sample');
-    expect(loadedGuest.customDataset).toBeNull();
+    expect(loadedB.profile.mode).toBe('custom');
+    expect(loadedB.customDataset?.nodes).toEqual([]);
+    expect(loadedB.customDataset?.edges).toEqual([]);
+    expect(loadedB.customDataset?.sources).toEqual([]);
+    expect(loadedGuest.profile.mode).toBe('custom');
+    expect(loadedGuest.customDataset?.nodes).toEqual([]);
+    expect(loadedGuest.customDataset?.edges).toEqual([]);
+    expect(loadedGuest.customDataset?.sources).toEqual([]);
+
+    const legacySample = sanitizeMindWorkspaceRecord({
+      profile: { title: 'Existing Sample', subtitle: 'Saved before empty default', mode: 'sample' },
+      customDataset: null,
+    });
+    expect(legacySample.profile.mode).toBe('sample');
+    expect(legacySample.customDataset).toBeNull();
+
+    const missingMode = sanitizeMindWorkspaceRecord({
+      profile: { title: 'No Mode Record', subtitle: 'Defaults safely to custom empty' },
+    });
+    expect(missingMode.profile.mode).toBe('custom');
+    expect(missingMode.customDataset?.nodes).toEqual([]);
   });
 
   it('sanitizes payloads and prepares Firestore-safe documents with no undefined values', () => {
@@ -314,8 +331,8 @@ describe('Multi-user Mind Architecture workspace store & builder', () => {
     // Corrupted JSON recovers cleanly to safe defaults
     window.localStorage.setItem(mindStorageKeyForScope('user_alpha'), '{broken-json');
     const recovered = loadLocalMindWorkspace('user_alpha', 'Alpha');
-    expect(recovered.profile.mode).toBe('sample');
-    expect(recovered.customDataset).toBeNull();
+    expect(recovered.profile.mode).toBe('custom');
+    expect(recovered.customDataset?.nodes).toEqual([]);
     expect(recovered.hypothesisDecisions).toEqual({});
   });
 

@@ -875,7 +875,13 @@ describe('batch workspace merge, planned phases, multi-log weekly_count, schedul
 
   it('creates or reuses LifeAreas case-insensitively from goal.life_area, preserves extracted task priority, and sanitizes task quantities', () => {
     const initial = createDefaultData();
-    const healthArea = initial.lifeAreas.find(a => a.name === 'Health')!;
+    const healthArea = {
+      id: 'area-health',
+      name: 'Health',
+      description: 'Physical and mental wellbeing.',
+      createdAt: '2026-11-10T00:00:00.000Z',
+    };
+    initial.lifeAreas.push(healthArea);
 
     const draft = ExtractionSchema.parse({
       goals: [

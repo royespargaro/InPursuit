@@ -6,8 +6,6 @@ import { useMindWorkspaceOptional } from '../modules/mind-architecture/context/M
 import type { KnowledgeDataset } from '../modules/mind-architecture/types/knowledge';
 import { computeCelestialLayout, indexDataset } from '../modules/mind-architecture/utils/dataset';
 
-const DEFAULT_DATASET_URL = '/assets/aistudio/knowledge_extraction_v3_2556cc71.json';
-
 let cachedDataset: KnowledgeDataset | null = null;
 
 interface MindDashboardCardProps {
@@ -18,7 +16,7 @@ interface MindDashboardCardProps {
 
 export function MindDashboardCard({
   onOpen,
-  datasetUrl = DEFAULT_DATASET_URL,
+  datasetUrl,
   initialData,
 }: MindDashboardCardProps) {
   const { l } = useLanguage();
@@ -41,7 +39,7 @@ export function MindDashboardCard({
       setRawData(cachedDataset);
       return;
     }
-    if (typeof fetch !== 'function') return;
+    if (!datasetUrl || typeof fetch !== 'function') return;
 
     let cancelled = false;
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -160,9 +158,9 @@ export function MindDashboardCard({
     }
   }, [indexed, layout]);
 
-  const nodeCount = indexed?.raw.nodes.length ?? 303;
-  const edgeCount = indexed?.raw.edges.length ?? 357;
-  const domainCount = indexed?.domainNodes.length ?? 12;
+  const nodeCount = indexed?.raw.nodes.length ?? 0;
+  const edgeCount = indexed?.raw.edges.length ?? 0;
+  const domainCount = indexed?.domainNodes.length ?? 0;
 
   return (
     <section
@@ -171,7 +169,7 @@ export function MindDashboardCard({
     >
       <div className="panel-head">
         <div>
-          <div className="eyebrow">{l('mind architecture · v3 archive', 'arsitektur pikiran · arsip v3')}</div>
+          <div className="eyebrow">{l('mind architecture', 'arsitektur pikiran')}</div>
           <h2>{l('The Architecture of My Mind', 'Arsitektur Pikiran')}</h2>
         </div>
         <Button variant="outline" onClick={onOpen}>
@@ -215,10 +213,15 @@ export function MindDashboardCard({
 
         <div className="md:col-span-7 flex flex-col justify-between gap-3">
           <p className="text-xs leading-relaxed text-[#9ba3b0]">
-            {l(
-              'Explore your intellectual constellation, domain atlas, thinking patterns, and evidence ledger across 12 disciplines.',
-              'Jelajahi konstelasi intelektual, atlas domain, pola pikir, dan buku besar bukti di 12 disiplin ilmu.',
-            )}
+            {nodeCount === 0
+              ? l(
+                  'Your intellectual map is empty. Add nodes, extract from notes, or import a Mind JSON map to get started.',
+                  'Peta intelektual Anda masih kosong. Tambahkan simpul, ekstrak dari catatan, atau impor peta JSON untuk memulai.',
+                )
+              : l(
+                  `Explore your intellectual constellation, domain atlas, thinking patterns, and evidence ledger across ${domainCount} disciplines.`,
+                  `Jelajahi konstelasi intelektual, atlas domain, pola pikir, dan buku besar bukti di ${domainCount} disiplin ilmu.`,
+                )}
           </p>
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#c2c8d2]">
             <span className="border border-white/10 bg-white/[0.03] px-2.5 py-1 rounded-full">

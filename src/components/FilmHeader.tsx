@@ -4,7 +4,6 @@ import { useMindWorkspaceOptional } from '../modules/mind-architecture/context/M
 import type { IndexedDataset, KnowledgeDataset } from '../modules/mind-architecture/types/knowledge';
 import type { CelestialLayout } from '../modules/mind-architecture/utils/dataset';
 import {
-  DEFAULT_MIND_DATASET_URL,
   getCachedMindBundle,
   loadMindBundle,
 } from '../modules/mind-architecture/utils/datasetCache';
@@ -74,7 +73,7 @@ export const FilmHeader = ({
   subtitle,
   scene,
   goals = [],
-  datasetUrl = DEFAULT_MIND_DATASET_URL,
+  datasetUrl,
   initialData,
   onReview,
   onAddTask,
@@ -95,6 +94,7 @@ export const FilmHeader = ({
     indexed: IndexedDataset;
     layout: CelestialLayout;
   } | null>(() => {
+    if (!datasetUrl && !initialData) return null;
     const cached = getCachedMindBundle(datasetUrl, initialData);
     return cached ? { indexed: cached.indexed, layout: cached.layout } : null;
   });
@@ -105,11 +105,16 @@ export const FilmHeader = ({
 
   useEffect(() => {
     if (hasSharedWorkspace) return;
+    if (!datasetUrl && !initialData) {
+      setFallbackBundle(null);
+      return;
+    }
     const existing = getCachedMindBundle(datasetUrl, initialData);
     if (existing) {
       setFallbackBundle({ indexed: existing.indexed, layout: existing.layout });
       return;
     }
+    if (!datasetUrl) return;
 
     let cancelled = false;
     void loadMindBundle(datasetUrl)
@@ -436,8 +441,8 @@ export const FilmHeader = ({
     else onOpenGoals?.();
   };
 
-  const nodeCount = bundle?.indexed.raw.nodes.length ?? 303;
-  const edgeCount = bundle?.indexed.raw.edges.length ?? 357;
+  const nodeCount = bundle?.indexed.raw.nodes.length ?? 0;
+  const edgeCount = bundle?.indexed.raw.edges.length ?? 0;
 
   return (
     <div className="fh-root" ref={rootRef}>

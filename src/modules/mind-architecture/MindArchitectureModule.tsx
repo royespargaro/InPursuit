@@ -361,6 +361,9 @@ export function MindArchitectureModule({
             onEditNode={(node) =>
               setEditorState({ isOpen: true, tab: 'node', editingNode: node })
             }
+            onOpenCustomize={(tab = 'setup') =>
+              setEditorState({ isOpen: true, tab, editingNode: null })
+            }
           />
         )}
 

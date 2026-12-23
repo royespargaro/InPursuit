@@ -1054,6 +1054,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   >
                     <span>Extract from Notes</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCustomize('setup')}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.06] px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-white/40 transition-colors"
+                  >
+                    <span>Import Mind JSON</span>
+                  </button>
                 </div>
               </div>
             </div>

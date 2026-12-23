@@ -64,15 +64,6 @@ export const WORKSPACE_LIMITS = {
   dailyReviews: 1000,
 } as const;
 
-const STARTER_HABIT_NAMES = [
-  'Wake up on time',
-  'Plan top priorities',
-  'Move my body',
-  'Focused deep work',
-  'Read or learn',
-  'Evening wind-down',
-] as const;
-
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const id = () => globalThis.crypto?.randomUUID?.() ?? `hl-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -111,21 +102,13 @@ function createDefaultLifeAreas(): LifeArea[] {
 }
 
 export function createDefaultData(): AppData {
-  const now = new Date().toISOString();
-  const starterHabits: Habit[] = STARTER_HABIT_NAMES.map(name => ({
-    id: id(),
-    name,
-    frequency: 'daily',
-    active: true,
-    createdAt: now,
-  }));
   return {
     schemaVersion: 3,
-    lifeAreas: createDefaultLifeAreas(),
+    lifeAreas: [],
     goals: [],
     projects: [],
     tasks: [],
-    habits: starterHabits,
+    habits: [],
     habitLogs: [],
     dailyPlans: [],
     dailyReviews: [],
@@ -1113,10 +1096,12 @@ export function summarizeWorkspace(data: AppData): WorkspaceSummary {
 
 export function hasMeaningfulWorkspaceData(data: AppData): boolean {
   const personalOS = data.personalOS;
-  if (
+  return (
+    data.lifeAreas.length > 0 ||
     data.goals.length > 0 ||
     data.projects.length > 0 ||
     data.tasks.length > 0 ||
+    data.habits.length > 0 ||
     data.habitLogs.length > 0 ||
     data.dailyPlans.length > 0 ||
     data.dailyReviews.length > 0 ||
@@ -1129,12 +1114,7 @@ export function hasMeaningfulWorkspaceData(data: AppData): boolean {
       personalOS.capacity.focusMinutes !== 90 ||
       Object.keys(personalOS.capacity.taskEstimates).length > 0
     ))
-  ) {
-    return true;
-  }
-  const starterSet = new Set<string>(STARTER_HABIT_NAMES);
-  if (data.habits.length !== starterSet.size) return true;
-  return data.habits.some(h => !starterSet.has(h.name));
+  );
 }
 
 function mergeTombstoneMaps(

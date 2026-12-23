@@ -8,6 +8,7 @@ import {
   computeWorkspaceHash,
   consumeLoadWarning,
   createDefaultData,
+  hasMeaningfulWorkspaceData,
   importData,
   inspectBackupText,
   loadAccountData,
@@ -95,7 +96,7 @@ describe('app store schema migration & backup integrity', () => {
     const data = loadData();
 
     expect(data.goals).toEqual([]);
-    expect(data.lifeAreas).toHaveLength(5);
+    expect(data.lifeAreas).toEqual([]);
   });
 
   it('rejects imported backups containing malformed task records', async () => {
@@ -123,12 +124,12 @@ describe('app store schema migration & backup integrity', () => {
     expect(consumeLoadWarning()).toContain('recovery copy was preserved');
   });
 
-  it('keeps starter habits when the legacy record contains no valid habits', () => {
+  it('starts with empty habits when the legacy record contains no valid habits', () => {
     store[LEGACY_KEY] = JSON.stringify({ habits: null, checks: {} });
 
     const data = loadData();
 
-    expect(data.habits).toHaveLength(6);
+    expect(data.habits).toEqual([]);
     expect(data.habitLogs).toEqual([]);
   });
 
@@ -146,6 +147,12 @@ describe('app store schema migration & backup integrity', () => {
 
   it('builds and validates versioned backup envelopes with summary metadata', () => {
     const sample = createDefaultData();
+    sample.lifeAreas.push({
+      id: 'area-1',
+      name: 'Education',
+      description: 'Learning and research',
+      createdAt: '2026-11-10T00:00:00.000Z',
+    });
     sample.goals.push({
       id: 'g1',
       lifeAreaId: sample.lifeAreas[0].id,
@@ -304,10 +311,26 @@ describe('app store schema migration & backup integrity', () => {
     expect(clean.dailyReviews[0].notes).toHaveLength(4000);
   });
 
-  it('uses culturally neutral starter habits without hardcoded religious assumptions', () => {
+  it('starts new workspaces completely empty with no default life areas or starter habits', () => {
     const defaults = createDefaultData();
-    expect(defaults.habits).toHaveLength(6);
-    expect(defaults.habits.some(h => /prayer/i.test(h.name))).toBe(false);
+    expect(defaults.lifeAreas).toEqual([]);
+    expect(defaults.habits).toEqual([]);
+    expect(defaults.goals).toEqual([]);
+    expect(defaults.projects).toEqual([]);
+    expect(defaults.tasks).toEqual([]);
+    expect(hasMeaningfulWorkspaceData(defaults)).toBe(false);
+    expect(
+      hasMeaningfulWorkspaceData({
+        ...defaults,
+        lifeAreas: [{ id: 'a1', name: 'Health', description: '', createdAt: '2026-11-10T00:00:00.000Z' }],
+      }),
+    ).toBe(true);
+    expect(
+      hasMeaningfulWorkspaceData({
+        ...defaults,
+        habits: [{ id: 'h1', name: 'Wake up on time', frequency: 'daily', active: true, createdAt: '2026-11-10T00:00:00.000Z' }],
+      }),
+    ).toBe(true);
   });
 
   it('enforces MAX_ACTIVE_PROJECTS = 3 on backup inspect and workspace merge without discarding projects', () => {

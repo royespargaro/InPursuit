@@ -182,8 +182,9 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
   }, []);
 
   useEffect(() => {
+    if (record.profile.mode !== 'sample') return;
     void fetchSampleArchive();
-  }, [fetchSampleArchive]);
+  }, [fetchSampleArchive, record.profile.mode]);
 
   // Reload per-user local cache & durable sync meta on account switch
   useEffect(() => {
@@ -552,23 +553,49 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
   );
 
   const cloneSampleToCustom = useCallback(() => {
-    if (!sampleDataset) return;
-    commitRecord((prev) => {
-      const customProfile = createDefaultMindProfile('custom', ownerName);
-      return {
-        ...prev,
-        profile: {
-          ...customProfile,
-          title:
-            prev.profile.mode === 'custom'
-              ? prev.profile.title
-              : ownerName
-                ? `${ownerName.split(' ')[0]}'s Mind Architecture`
-                : 'My Mind Architecture (Custom)',
-        },
-        customDataset: cloneDatasetForCustomization(sampleDataset),
-      };
-    });
+    const applyClone = (sourceDataset: KnowledgeDataset) => {
+      commitRecord((prev) => {
+        const customProfile = createDefaultMindProfile('custom', ownerName);
+        return {
+          ...prev,
+          profile: {
+            ...customProfile,
+            title:
+              prev.profile.mode === 'custom'
+                ? prev.profile.title
+                : ownerName
+                  ? `${ownerName.split(' ')[0]}'s Mind Architecture`
+                  : 'My Mind Architecture (Custom)',
+          },
+          customDataset: cloneDatasetForCustomization(sourceDataset),
+        };
+      });
+    };
+
+    if (sampleDataset) {
+      applyClone(sampleDataset);
+      return;
+    }
+
+    setIsLoadingSample(true);
+    setLoadError(null);
+    void loadMindBundle(DEFAULT_MIND_DATASET_URL)
+      .then((loaded) => {
+        if (loaded) {
+          setSampleDataset(loaded.raw);
+          applyClone(loaded.raw);
+        } else {
+          setLoadError('Unable to load reference intellectual archive.');
+        }
+      })
+      .catch((err) => {
+        setLoadError(
+          err instanceof Error ? err.message : 'Unable to load reference intellectual archive.'
+        );
+      })
+      .finally(() => {
+        setIsLoadingSample(false);
+      });
   }, [commitRecord, ownerName, sampleDataset]);
 
   const canSeedFromGoals = Boolean(
@@ -622,6 +649,7 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
     (nodeId: string) => {
       commitRecord((prev) => {
         if (prev.profile.mode !== 'custom' || !prev.customDataset) return prev;
+        if (!prev.customDataset.nodes.some((n) => n.id === nodeId)) return prev;
         return {
           ...prev,
           customDataset: deleteMindNode(prev.customDataset, nodeId),
@@ -780,9 +808,10 @@ export function MindWorkspaceProvider({ children }: { children: React.ReactNode 
   }, [commitRecord]);
 
   const activeDataset = useMemo<KnowledgeDataset | null>(() => {
-    const baseDataset = record.profile.mode === 'custom' && record.customDataset
-      ? record.customDataset
-      : sampleDataset;
+    const baseDataset =
+      record.profile.mode === 'custom'
+        ? (record.customDataset ?? createEmptyMindDataset('custom-1.0'))
+        : sampleDataset;
     // Execution entities are always a live derived layer, in both sample and custom modes.
     // This makes newly created goals visible in the constellation without a manual sync action.
     return baseDataset && appData
