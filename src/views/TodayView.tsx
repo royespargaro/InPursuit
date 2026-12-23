@@ -8,7 +8,6 @@ import { Button, cx, Empty, prettyDate, Progress, shortDate } from '../component
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
-import { getGoalProgress } from '../utils/intelligence';
 import { MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
 import { buildTodaySchedule } from '../utils/todayScheduler';
 import { buildDailyBriefing } from '../utils/dailyBriefing';
