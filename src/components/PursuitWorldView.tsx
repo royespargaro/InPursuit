@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowDownRight, ArrowUpRight, Compass, Flag, Mountain, Plus, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Compass, Flag, Mountain, Plus, Sparkles } from 'lucide-react';
 import type { AppData } from '../types';
 import { getGoalProgress, getHabitConsistency } from '../utils/intelligence';
 import { useLanguage } from '../context/LanguageContext';
