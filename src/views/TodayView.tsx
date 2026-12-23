@@ -4,7 +4,7 @@ import { OnboardingCard, type StarterTemplateOption } from '../components/Onboar
 import {
   Activity, ArrowDown, ArrowUp, ArrowUpRight, Check, Flag, FolderKanban, Plus, RotateCcw, Sparkles, Target, X,
 } from '../components/Icon';
-import { Button, cx, Empty, prettyDate, Progress, shortDate } from '../components/ui';
+import { Button, cx, Empty, Progress, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
