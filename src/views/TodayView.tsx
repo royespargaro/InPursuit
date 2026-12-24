@@ -331,6 +331,7 @@ export function TodayView({
         onOpenGoals={onOpenGoals}
         onOpenGoal={onEditGoal}
         onAddGoal={onAddGoal}
+        onToggleHabit={onToggleHabit}
         onOpenMindArchitecture={onOpenMindArchitecture}
       />
       <section className="capacity-signal" aria-label={l('Planned workload capacity', 'Kapasitas beban rencana')}>
