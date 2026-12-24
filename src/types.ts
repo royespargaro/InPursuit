@@ -57,6 +57,7 @@ export interface Goal {
   status: Status;
   createdAt: string;
   pillarWeightPct?: number;
+  isMainSummit?: boolean;
   successCriteria?: SuccessCriterion[];
   principles?: PlanPrinciple[];
   importId?: string;

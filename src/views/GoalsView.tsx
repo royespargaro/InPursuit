@@ -66,6 +66,7 @@ export function GoalsView({
                   <span className="tag-label">
                     {lifeArea?.name ?? l('UNASSIGNED AREA', 'AREA BELUM DITETAPKAN')}
                     {typeof goal.pillarWeightPct === 'number' ? ` · ${goal.pillarWeightPct}%` : ''}
+                    {goal.isMainSummit ? ` · ${l('MAIN SUMMIT', 'PUNCAK UTAMA')}` : ''}
                   </span>
                   <div className="project-actions">
                     <button type="button" className="icon-btn" title={l('Edit goal', 'Ubah tujuan')} aria-label={l(`Edit goal ${goal.title}`, `Ubah tujuan ${goal.title}`)} onClick={() => onEdit(goal.id)}>

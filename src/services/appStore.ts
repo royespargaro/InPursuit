@@ -500,6 +500,12 @@ export function sanitizeAppData(data: AppData): AppData {
       } else {
         delete cleanGoal.pillarWeightPct;
       }
+      if (typeof goal.isMainSummit === 'boolean') {
+        if (goal.isMainSummit) cleanGoal.isMainSummit = true;
+        else delete cleanGoal.isMainSummit;
+      } else {
+        delete cleanGoal.isMainSummit;
+      }
       if (Array.isArray(goal.successCriteria)) {
         cleanGoal.successCriteria = goal.successCriteria
           .filter(c => isRecord(c) && isString(c.id) && isString(c.text))

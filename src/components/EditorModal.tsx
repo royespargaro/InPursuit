@@ -83,6 +83,7 @@ export function EditorModal({
   const [addingArea, setAddingArea] = useState(false);
   const [status, setStatus] = useState(existingTask?.status ?? 'todo');
   const [goalStatus, setGoalStatus] = useState<Status>(existingGoal?.status ?? 'active');
+  const [isMainSummit, setIsMainSummit] = useState<boolean>(Boolean(existingGoal?.isMainSummit));
   const [projectStatus, setProjectStatus] = useState<Project['status']>(existingProject?.status ?? 'active');
   const [formError, setFormError] = useState('');
   const [frequency, setFrequency] = useState<Habit['frequency']>(existingHabit?.frequency ?? 'daily');
@@ -259,6 +260,7 @@ export function EditorModal({
         targetDate: dueDate,
         status: goalStatus,
         createdAt: existingGoal?.createdAt ?? now,
+        isMainSummit: isMainSummit || undefined,
         successCriteria: nextCriteria,
       });
     }
@@ -440,6 +442,15 @@ export function EditorModal({
                 <option value="archived">{l('Archived', 'Diarsipkan')}</option>
               </select>
             </Field>
+            <label className="flex cursor-pointer items-center gap-2.5 py-1.5 text-[13px] text-[#f5f5f3]">
+              <input
+                type="checkbox"
+                checked={isMainSummit}
+                onChange={e => setIsMainSummit(e.target.checked)}
+                className="h-4 w-4 accent-[#d4ff3a]"
+              />
+              <span>{l('Pin as main summit', 'Sematkan sebagai puncak utama')}</span>
+            </label>
           </>
         )}
 

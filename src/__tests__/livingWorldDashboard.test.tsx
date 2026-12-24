@@ -62,35 +62,36 @@ describe('Living World mountain dashboard experience', () => {
     expect(onAddGoal).toHaveBeenCalledTimes(1);
   });
 
-  it('makes summit goal, project milestones, habit orbs, next step, and daily rhythm drawer interactive with real data', () => {
+  it('keeps peaks fixed on focus switch, uses tappable project/habit dots with one inspector card, and displays pace marker', () => {
     const today = '2026-12-23';
     const data: AppData = {
       schemaVersion: 3,
       lifeAreas: [{ id: 'a1', name: 'Craft', description: '', createdAt: '2026-12-01T00:00:00.000Z' }],
       goals: [
         {
-          id: 'g-primary',
+          id: 'g-second',
           lifeAreaId: 'a1',
-          title: 'Launch Studio v2',
-          outcome: 'Public release',
-          targetDate: '2027-01-15',
+          title: 'Write Essays',
+          outcome: 'Publish four essays',
+          targetDate: '2027-01-05',
           status: 'active',
           createdAt: '2026-12-01T00:00:00.000Z',
         },
         {
-          id: 'g-second',
+          id: 'g-main',
           lifeAreaId: 'a1',
-          title: 'Write Essays',
-          outcome: 'Publish 4 pieces',
-          targetDate: '2027-03-01',
+          title: 'Launch Studio v2',
+          outcome: 'Public release',
+          targetDate: '2027-02-01',
           status: 'active',
-          createdAt: '2026-12-02T00:00:00.000Z',
+          isMainSummit: true,
+          createdAt: '2026-12-01T00:00:00.000Z',
         },
       ],
       projects: [
         {
           id: 'p1',
-          goalId: 'g-primary',
+          goalId: 'g-main',
           title: 'Core Onboarding',
           description: '',
           dueDate: '2027-01-05',
@@ -126,7 +127,16 @@ describe('Living World mountain dashboard experience', () => {
           name: 'Morning Walk',
           frequency: 'daily',
           active: true,
-          createdAt: '2026-12-01T00:00:00.000Z',
+          goalId: 'g-main',
+          createdAt: '2026-12-23T00:00:00.000Z',
+        },
+        {
+          id: 'h-core',
+          name: 'Hydrate',
+          frequency: 'daily',
+          active: true,
+          goalId: null,
+          createdAt: '2026-12-23T00:00:00.000Z',
         },
       ],
       habitLogs: [{ id: 'l1', habitId: 'h1', date: today, status: 'done' }],
@@ -150,7 +160,7 @@ describe('Living World mountain dashboard experience', () => {
         completedHabitIds={new Set(['h1'])}
         skippedHabitIds={new Set()}
         doneHabits={1}
-        scheduledHabitsCount={1}
+        scheduledHabitsCount={2}
         priorityTasks={[]}
         priorityIds={[]}
         showOnboarding={false}
@@ -174,41 +184,52 @@ describe('Living World mountain dashboard experience', () => {
     );
 
     const world = screen.getByLabelText('Your journey');
-    expect(world.textContent).toContain('Launch Studio v2');
-    expect(world.textContent).toContain('23 DAYS LEFT');
-    expect(world.textContent).toContain('23D DISTANCE');
-    expect(world.textContent).toContain('50%');
-    expect(world.textContent).toContain('Core Onboarding');
-    expect(world.textContent).toContain('50% complete');
-    expect(world.textContent).toContain('Test mobile layout');
-    expect(world.textContent).toContain('01/01');
+    // Main summit pin puts Launch Studio v2 on peak 0 even though Write Essays has an earlier deadline
+    expect(world.textContent).toContain('MAIN SUMMIT');
+    expect(screen.getByRole('heading', { name: /Launch Studio v2/i })).toBeTruthy();
+    expect(screen.getByLabelText(/Pace marker at/i)).toBeTruthy();
 
-    // Clicking the summit goal card opens the goal editor
-    fireEvent.click(screen.getByRole('button', { name: /Open summit goal: Launch Studio v2/i }));
-    expect(onEditGoal).toHaveBeenCalledWith('g-primary');
+    const mainBtnBefore = screen.getByRole('button', { name: /Open summit goal: Launch Studio v2/i });
+    const leftBtnBefore = screen.getByRole('button', { name: /Focus summit goal: Write Essays/i });
+    const mainPosBefore = mainBtnBefore.style.left;
+    const leftPosBefore = leftBtnBefore.style.left;
 
-    // Clicking the project milestone opens projects
-    fireEvent.click(screen.getByRole('button', { name: /Open project Core Onboarding, 50% complete/i }));
+    // Select the project dot -> compact inspector card displays its details
+    fireEvent.click(screen.getByRole('button', { name: /Select project Core Onboarding, 50% complete/i }));
+    expect(world.textContent).toContain('PROJECT ON PATH');
+    expect(world.textContent).toContain('50% complete · 1/2 tasks');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Open$/i }));
     expect(onOpenProjects).toHaveBeenCalledTimes(1);
 
-    // Clicking the habit orb on the mountain toggles the habit
+    // Click linked habit orb on Today's ridge -> toggles habit & updates inspector card
     fireEvent.click(screen.getByRole('button', { name: /Uncheck habit Morning Walk/i }));
     expect(onToggleHabit).toHaveBeenCalledWith(data.habits[0]);
+    expect(world.textContent).toContain("TODAY'S RIDGE STEP");
 
-    // Clicking the NEXT STEP bar opens the task editor
+    // Core unlinked habit is NOT on Today's ridge
+    expect(screen.queryByRole('button', { name: /Complete habit Hydrate/i })).toBeNull();
+
+    // Tap secondary peak -> focus switches to Write Essays, peaks DO NOT move!
+    fireEvent.click(leftBtnBefore);
+    expect(screen.getByRole('heading', { name: /Write Essays/i })).toBeTruthy();
+    const mainBtnAfter = screen.getByRole('button', { name: /Focus summit goal: Launch Studio v2/i });
+    const leftBtnAfter = screen.getByRole('button', { name: /Open summit goal: Write Essays/i });
+    expect(mainBtnAfter.style.left).toBe(mainPosBefore);
+    expect(leftBtnAfter.style.left).toBe(leftPosBefore);
+
+    // Tapping the already-focused peak opens the goal editor
+    fireEvent.click(leftBtnAfter);
+    expect(onEditGoal).toHaveBeenCalledWith('g-second');
+
+    // NEXT STEP bar & Mind Architecture stay interactive
     fireEvent.click(screen.getByRole('button', { name: /NEXT STEP/i }));
     expect(onEditTask).toHaveBeenCalledWith('t2');
-
-    // Expanding Daily Rhythm reveals scheduled habits drawer
-    fireEvent.click(screen.getByRole('button', { name: /DAILY RHYTHM/i }));
-    expect(screen.getByRole('group', { name: /Today scheduled habits/i }).textContent).toContain('Morning Walk');
-
-    // Mind Architecture link remains discoverable
     fireEvent.click(screen.getByRole('button', { name: /Open Mind Architecture/i }));
     expect(onOpenMindArchitecture).toHaveBeenCalledTimes(1);
   });
 
-  it('moves the hiker forward every time a scheduled habit is checked', () => {
+  it('moves the hiker forward only for linked habits and hides pace marker when goal has no deadline', () => {
     const today = '2026-12-23';
     const baseData: AppData = {
       schemaVersion: 3,
@@ -227,25 +248,30 @@ describe('Living World mountain dashboard experience', () => {
       projects: [],
       tasks: [],
       habits: [
-        { id: 'h1', name: 'Read', frequency: 'daily', active: true, createdAt: '2026-12-01T00:00:00.000Z' },
-        { id: 'h2', name: 'Walk', frequency: 'daily', active: true, createdAt: '2026-12-01T00:00:00.000Z' },
+        { id: 'h1', name: 'Read', frequency: 'daily', active: true, goalId: 'g1', createdAt: '2026-12-23T00:00:00.000Z' },
+        { id: 'h2', name: 'Walk', frequency: 'daily', active: true, goalId: 'g1', createdAt: '2026-12-23T00:00:00.000Z' },
+        { id: 'h-core', name: 'Core Stretch', frequency: 'daily', active: true, goalId: null, createdAt: '2026-12-23T00:00:00.000Z' },
       ],
       habitLogs: [],
       dailyPlans: [],
       dailyReviews: [],
     };
 
-    const renderView = (habitLogs: AppData['habitLogs'], doneCount: number) => (
+    const renderView = (goalTargetDate: string, habitLogs: AppData['habitLogs']) => (
       <TodayView
-        data={{ ...baseData, habitLogs }}
+        data={{
+          ...baseData,
+          goals: [{ ...baseData.goals[0], targetDate: goalTargetDate }],
+          habitLogs,
+        }}
         today={today}
         todayTasks={[]}
         overdueTasks={[]}
         activeHabits={baseData.habits}
         completedHabitIds={new Set(habitLogs.map(log => log.habitId))}
         skippedHabitIds={new Set()}
-        doneHabits={doneCount}
-        scheduledHabitsCount={2}
+        doneHabits={habitLogs.length}
+        scheduledHabitsCount={3}
         priorityTasks={[]}
         priorityIds={[]}
         showOnboarding={false}
@@ -266,36 +292,36 @@ describe('Living World mountain dashboard experience', () => {
       />
     );
 
-    const { rerender } = render(renderView([], 0));
-    const hiker0 = screen.getByLabelText(/Current position:/i);
-    const left0 = Number.parseFloat(hiker0.style.left);
-    const top0 = Number.parseFloat(hiker0.style.top);
-    expect(hiker0.getAttribute('data-step-count')).toBe('0');
+    const { rerender } = render(renderView('2027-01-22', []));
+    const pos0 = Number.parseFloat(screen.getByLabelText(/Current position:/i).getAttribute('data-position')!);
+    expect(pos0).toBe(0);
 
-    // Check first habit -> hiker moves forward uphill
-    rerender(renderView([{ id: 'l1', habitId: 'h1', date: today, status: 'done' }], 1));
-    const hiker1 = screen.getByLabelText(/Current position:/i);
-    const left1 = Number.parseFloat(hiker1.style.left);
-    const top1 = Number.parseFloat(hiker1.style.top);
-    expect(hiker1.getAttribute('data-step-count')).toBe('1');
-    expect(left1).toBeGreaterThan(left0);
-    expect(top1).toBeLessThan(top0);
+    // Core unlinked habit does NOT move the hiker
+    rerender(renderView('2027-01-22', [{ id: 'lc', habitId: 'h-core', date: today, status: 'done' }]));
+    expect(Number.parseFloat(screen.getByLabelText(/Current position:/i).getAttribute('data-position')!)).toBe(0);
 
-    // Check second habit -> hiker advances to the summit
+    // Linked habits move the hiker forward
+    rerender(renderView('2027-01-22', [{ id: 'l1', habitId: 'h1', date: today, status: 'done' }]));
+    const pos1 = Number.parseFloat(screen.getByLabelText(/Current position:/i).getAttribute('data-position')!);
+    expect(pos1).toBeGreaterThan(pos0);
+
     rerender(
-      renderView(
-        [
-          { id: 'l1', habitId: 'h1', date: today, status: 'done' },
-          { id: 'l2', habitId: 'h2', date: today, status: 'done' },
-        ],
-        2,
-      ),
+      renderView('2027-01-22', [
+        { id: 'l1', habitId: 'h1', date: today, status: 'done' },
+        { id: 'l2', habitId: 'h2', date: today, status: 'done' },
+      ]),
     );
-    const hiker2 = screen.getByLabelText(/Current position:/i);
-    const left2 = Number.parseFloat(hiker2.style.left);
-    const top2 = Number.parseFloat(hiker2.style.top);
-    expect(hiker2.getAttribute('data-step-count')).toBe('2');
-    expect(left2).toBeGreaterThan(left1);
-    expect(top2).toBeLessThan(top1);
+    const pos2 = Number.parseFloat(screen.getByLabelText(/Current position:/i).getAttribute('data-position')!);
+    expect(pos2).toBeGreaterThan(pos1);
+
+    // Without deadline: pace marker hidden and habit-only hiker stays at base camp
+    rerender(
+      renderView('', [
+        { id: 'l1', habitId: 'h1', date: today, status: 'done' },
+        { id: 'l2', habitId: 'h2', date: today, status: 'done' },
+      ]),
+    );
+    expect(screen.queryByLabelText(/Pace marker at/i)).toBeNull();
+    expect(Number.parseFloat(screen.getByLabelText(/Current position:/i).getAttribute('data-position')!)).toBe(0);
   });
 });

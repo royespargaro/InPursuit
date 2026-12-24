@@ -1186,9 +1186,13 @@ export default function App() {
                 }
                 if (kind === 'goal') {
                   const item = value as Goal;
+                  const exists = current.goals.some(x => x.id === item.id);
+                  const nextGoals = exists ? current.goals.map(x => (x.id === item.id ? item : x)) : [...current.goals, item];
                   return {
                     ...current,
-                    goals: current.goals.some(x => x.id === item.id) ? current.goals.map(x => (x.id === item.id ? item : x)) : [...current.goals, item],
+                    goals: item.isMainSummit
+                      ? nextGoals.map(g => (g.id === item.id ? g : { ...g, isMainSummit: undefined }))
+                      : nextGoals,
                   };
                 }
                 if (kind === 'habit') {
