@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { ArrowUpRight, Compass, Flag, Mountain, Plus, Sparkles } from 'lucide-react';
-import type { AppData } from '../types';
-import { getGoalProgress, getHabitConsistency } from '../utils/intelligence';
+import { ArrowUpRight, Check, Compass, Flag, Plus, Sparkles } from 'lucide-react';
+import type { AppData, Habit } from '../types';
+import { getGoalProgress } from '../utils/intelligence';
+import { isHabitScheduledOnDate } from '../utils/habitUtils';
 import { useLanguage } from '../context/LanguageContext';
 import './pursuit-world.css';
 
@@ -13,10 +14,19 @@ interface PursuitWorldViewProps {
   onOpenGoals: () => void;
   onOpenGoal: (id: string) => void;
   onAddGoal: () => void;
+  onToggleHabit: (habit: Habit) => void;
   onOpenMindArchitecture?: () => void;
 }
 
-export function PursuitWorldView({ data, today, onReview, onAddTask, onOpenGoals, onOpenGoal, onAddGoal, onOpenMindArchitecture }: PursuitWorldViewProps) {
+const ROUTE_LAYOUT = [
+  { y: 330, endY: 170, bend: -38 },
+  { y: 390, endY: 250, bend: 42 },
+  { y: 450, endY: 330, bend: -18 },
+];
+
+export function PursuitWorldView({
+  data, today, onReview, onAddTask, onOpenGoals, onOpenGoal, onAddGoal, onToggleHabit, onOpenMindArchitecture,
+}: PursuitWorldViewProps) {
   const { l } = useLanguage();
   const activeGoals = useMemo(() => data.goals.filter(goal => goal.status === 'active').sort((a, b) => {
     if (a.targetDate && b.targetDate) return a.targetDate.localeCompare(b.targetDate);
@@ -26,84 +36,105 @@ export function PursuitWorldView({ data, today, onReview, onAddTask, onOpenGoals
   }), [data.goals]);
   const primaryGoal = activeGoals[0] ?? null;
   const progress = primaryGoal ? getGoalProgress(primaryGoal, data.projects, data.tasks) : null;
-  const linkedProjects = primaryGoal ? data.projects.filter(p => p.goalId === primaryGoal.id && p.status !== 'archived') : [];
-  const currentProject = linkedProjects.find(p => p.status === 'active') ?? linkedProjects.find(p => p.status === 'planned') ?? null;
-  const projectTasks = currentProject ? data.tasks.filter(t => t.projectId === currentProject.id && t.status !== 'skipped') : [];
-  const projectDone = projectTasks.filter(t => t.status === 'done').length;
-  const openTasks = data.tasks.filter(t => t.status === 'todo');
-  const activeHabits = data.habits.filter(h => h.active);
-  const habitRate = activeHabits.length ? Math.round(activeHabits.reduce((sum, habit) => sum + getHabitConsistency(habit, data.habitLogs, 30).rate, 0) / activeHabits.length) : 0;
-  const completedToday = data.tasks.filter(t => t.status === 'done' && t.completedAt?.slice(0, 10) === today).length;
+  const projects = data.projects.filter(p => p.status === 'active' && (!primaryGoal || p.goalId === primaryGoal.id)).slice(0, 3);
+  const routes = projects.map((project, index) => {
+    const tasks = data.tasks.filter(task => task.projectId === project.id && task.status !== 'skipped');
+    const done = tasks.filter(task => task.status === 'done').length;
+    const layout = ROUTE_LAYOUT[index];
+    return { project, tasks, done, percent: tasks.length ? done / tasks.length : 0, ...layout };
+  });
+  const nextTask = data.tasks
+    .filter(task => task.status === 'todo' && (!primaryGoal || !task.projectId || projects.some(project => project.id === task.projectId)))
+    .sort((a, b) => {
+      if (a.priority !== b.priority) return a.priority === 'high' ? -1 : b.priority === 'high' ? 1 : 0;
+      if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+      if (a.dueDate) return -1;
+      if (b.dueDate) return 1;
+      return a.createdAt.localeCompare(b.createdAt);
+    })[0] ?? null;
+  const scheduledHabits = data.habits.filter(habit => habit.active && isHabitScheduledOnDate(habit, today));
+  const completedHabitIds = useMemo(() => new Set(data.habitLogs.filter(log => log.date === today && log.status === 'done').map(log => log.habitId)), [data.habitLogs, today]);
+  const doneHabits = scheduledHabits.filter(habit => completedHabitIds.has(habit.id)).length;
+  const openTasks = data.tasks.filter(task => task.status === 'todo').length;
+  const completedToday = data.tasks.filter(task => task.status === 'done' && task.completedAt?.slice(0, 10) === today).length;
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${today}T12:00:00`));
+  const journeyProgress = routes.length ? Math.round(routes.reduce((sum, route) => sum + route.percent, 0) / routes.length * 100) : progress?.percent ?? 0;
 
   return (
-    <section className="pursuit-world" aria-label={l('The Pursuit world', 'Dunia The Pursuit')}>
+    <section className="pursuit-world" aria-label={l('Your journey', 'Perjalananmu')}>
       <div className="pw-topline">
-        <div><span className="pw-kicker"><span className="pw-live-dot" /> {l('YOUR WORLD · YOUR DIRECTION', 'DUNIAMU · ARAHMU')}</span><span className="pw-date">{dateLabel}</span></div>
-        {onOpenMindArchitecture && <button className="pw-mind-link" type="button" onClick={onOpenMindArchitecture}>{l('Mind Architecture', 'Arsitektur Pikiran')} <ArrowUpRight size={14} /></button>}
+        <div className="pw-brandline"><span className="pw-brandmark">i<span>.</span></span><span className="pw-kicker">{l('A PERSONAL SYSTEM FOR DELIBERATE PROGRESS', 'SISTEM PRIBADI UNTUK KEMAJUAN YANG DISENGAJA')}</span></div>
+        <div className="pw-top-actions"><span className="pw-date">{dateLabel}</span>{onOpenMindArchitecture && <button className="pw-mind-link" type="button" onClick={onOpenMindArchitecture}>{l('Mind Architecture', 'Arsitektur Pikiran')} <ArrowUpRight size={14} /></button>}</div>
       </div>
 
-      <div className="pw-scene">
-        <div className="pw-scene-grain" />
-        <div className="pw-sky-orbit" aria-hidden="true"><i /><i /><i /></div>
-        <svg className="pw-landscape" viewBox="0 0 1440 620" preserveAspectRatio="xMidYMid slice" role="img" aria-label={l('A winding trail climbing toward a mountain summit at dawn', 'Jalur berliku menuju puncak gunung saat fajar')}>
-          <defs>
-            <linearGradient id="pw-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#101b2b"/><stop offset=".5" stopColor="#6d625d"/><stop offset="1" stopColor="#d69a65"/></linearGradient>
-            <radialGradient id="pw-sun"><stop offset="0" stopColor="#ffe2b0" stopOpacity=".95"/><stop offset=".3" stopColor="#ffc17c" stopOpacity=".35"/><stop offset="1" stopColor="#ffc17c" stopOpacity="0"/></radialGradient>
-            <linearGradient id="pw-back" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#526071"/><stop offset="1" stopColor="#202b38"/></linearGradient>
-            <linearGradient id="pw-mid" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#354354"/><stop offset="1" stopColor="#151d29"/></linearGradient>
-            <linearGradient id="pw-front" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#26313a"/><stop offset="1" stopColor="#080d12"/></linearGradient>
-            <linearGradient id="pw-path" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#d9ad7e"/><stop offset="1" stopColor="#6c5141"/></linearGradient>
-            <filter id="pw-blur"><feGaussianBlur stdDeviation="28"/></filter>
-          </defs>
-          <rect width="1440" height="620" fill="url(#pw-sky)"/>
-          <circle cx="1050" cy="185" r="190" fill="url(#pw-sun)"/>
-          <circle cx="1050" cy="185" r="43" fill="#f5c38e" opacity=".72"/>
-          <path d="M0 335 L165 242 260 285 420 128 545 245 690 105 855 264 1010 147 1175 280 1320 204 1440 295 V620 H0Z" fill="url(#pw-back)" opacity=".78"/>
-          <path d="M0 372 L175 294 290 344 480 190 605 300 770 156 915 300 1090 205 1260 325 1395 255 1440 280 V620 H0Z" fill="#87909a" opacity=".18"/>
-          <path d="M0 418 L180 320 320 390 515 236 650 370 815 215 980 385 1135 270 1290 385 1440 310 V620 H0Z" fill="url(#pw-mid)"/>
-          <path d="M0 450 Q170 350 310 430 T610 410 Q780 330 940 420 T1240 410 L1440 360 V620 H0Z" fill="#303b43"/>
-          <path d="M0 500 Q190 390 370 490 Q530 560 700 435 Q890 310 1035 420 Q1190 520 1440 400 V620 H0Z" fill="url(#pw-front)"/>
-          <path d="M620 620 C690 540 770 520 810 465 C840 424 805 408 840 378 C865 355 925 356 952 325" fill="none" stroke="#e0b58b" strokeOpacity=".22" strokeWidth="38"/>
-          <path d="M620 620 C690 540 770 520 810 465 C840 424 805 408 840 378 C865 355 925 356 952 325" fill="none" stroke="url(#pw-path)" strokeWidth="2.5" strokeDasharray="5 10" opacity=".92"/>
-          <path d="M0 545 Q210 500 370 560 T720 540 Q960 490 1120 555 T1440 520 V620 H0Z" fill="#080d11" opacity=".75"/>
-          <g fill="#0b1117" opacity=".85"><path d="M140 510 l28 -90 28 90z M170 530 l35 -120 35 120z M1190 475 l30 -105 30 105z M1230 500 l40 -130 40 130z M1320 475 l25 -88 25 88z"/></g>
-          <g fill="#e5c39f" opacity=".7"><circle cx="950" cy="326" r="3"/><circle cx="840" cy="378" r="2"/><circle cx="810" cy="465" r="2"/></g>
-        </svg>
-        <div className="pw-scene-vignette" />
-        <div className="pw-scene-copy">
-          <span className="pw-overline">{l('THE PURSUIT', 'PERJALANAN')}</span>
+      <div className="pw-world">
+        <div className="pw-world-copy">
+          <span className="pw-overline"><span className="pw-live-dot" /> {l('YOUR DIRECTION', 'ARAH TUJUANMU')}</span>
           {primaryGoal ? <>
             <h1>{primaryGoal.title}<span>.</span></h1>
             <p>{primaryGoal.outcome || l('A direction worth moving toward.', 'Arah yang layak diperjuangkan.')}</p>
-            <div className="pw-progress-row"><div className="pw-progress-track"><i style={{ width: `${progress?.percent ?? 0}%` }} /></div><strong>{progress?.percent ?? 0}%</strong><small>{l('execution', 'eksekusi')}</small></div>
-            <div className="pw-scene-actions">
-              <button type="button" className="pw-primary-action" onClick={() => onOpenGoal(primaryGoal.id)}>{l('Continue the journey', 'Lanjutkan perjalanan')} <ArrowUpRight size={15} /></button>
-              <button type="button" className="pw-secondary-action" onClick={onOpenGoals}>{l('All destinations', 'Semua tujuan')}</button>
-            </div>
+            <div className="pw-goal-progress"><div><span>{l('EXECUTION PROGRESS', 'PROGRES EKSEKUSI')}</span><b>{progress?.percent ?? 0}%</b></div><i><span style={{ width: `${progress?.percent ?? 0}%` }} /></i></div>
+            <button type="button" className="pw-text-action" onClick={() => onOpenGoal(primaryGoal.id)}>{l('Explore this destination', 'Lihat tujuan ini')} <ArrowUpRight size={15} /></button>
           </> : <>
-            <h1>{l('Every journey begins.', 'Setiap perjalanan dimulai.')}</h1>
-            <p>{l('Give your effort a direction. Choose a destination worth moving toward.', 'Berikan arah pada usahamu. Tentukan tujuan yang layak diperjuangkan.')}</p>
-            <div className="pw-scene-actions"><button type="button" className="pw-primary-action" onClick={onAddGoal}>{l('Set your first destination', 'Tetapkan tujuan pertama')} <ArrowUpRight size={15} /></button></div>
+            <h1>{l('Give your effort a direction', 'Berikan arah pada usahamu')}<span>.</span></h1>
+            <p>{l('A meaningful journey begins with a destination worth pursuing.', 'Perjalanan bermakna dimulai dari tujuan yang layak diperjuangkan.')}</p>
+            <button type="button" className="pw-text-action" onClick={onAddGoal}>{l('Set your first goal', 'Tetapkan tujuan pertamamu')} <ArrowUpRight size={15} /></button>
           </>}
+          <div className="pw-world-note"><Compass size={14}/><span>{l('THE DISTANCE IS BUILT ONE DELIBERATE STEP AT A TIME.', 'JARAK DITEMPUH SATU LANGKAH YANG DISENGAJA.')}</span></div>
         </div>
-        <div className="pw-summit-marker"><span /><b>{l('THE SUMMIT', 'PUNCAK')}</b></div>
-        <div className="pw-scene-index">01 <span>/</span> 04</div>
+
+        <div className="pw-map" aria-label={l('Interactive project routes toward your goal', 'Jalur proyek menuju tujuanmu')}>
+          <div className="pw-map-grid" />
+          <div className="pw-contours pw-contours-one" /><div className="pw-contours pw-contours-two" />
+          <div className="pw-origin"><span className="pw-origin-dot" /><span>{l('YOU ARE HERE', 'KAMU DI SINI')}</span></div>
+          <svg className="pw-routes" viewBox="0 0 720 520" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="pw-route-gradient" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#c7f36b" stopOpacity=".12"/><stop offset=".62" stopColor="#c7f36b" stopOpacity=".92"/><stop offset="1" stopColor="#c7f36b" stopOpacity=".3"/></linearGradient>
+              <filter id="pw-route-glow"><feGaussianBlur stdDeviation="5" /></filter>
+            </defs>
+            {routes.map((route, index) => {
+              const d = `M 42 ${route.y} C 170 ${route.y + route.bend}, 230 ${route.endY + 75}, 390 ${route.endY + 35} S 570 ${route.endY + 15}, 650 ${route.endY}`;
+              const length = 660;
+              return <g key={route.project.id}>
+                <path d={d} fill="none" stroke="#d7e0d7" strokeOpacity=".12" strokeWidth="2" />
+                <path d={d} fill="none" stroke="#c7f36b" strokeOpacity=".16" strokeWidth="9" filter="url(#pw-route-glow)" />
+                <path d={d} fill="none" stroke="url(#pw-route-gradient)" strokeWidth="2.2" strokeDasharray={length} strokeDashoffset={length * (1 - route.percent)} className="pw-route-progress" />
+                <circle cx="42" cy={route.y} r="4" fill="#c7f36b" opacity=".9" />
+                <circle cx="650" cy={route.endY} r="5" fill={index === 0 ? "#c7f36b" : "#87958b"} />
+                <circle cx="650" cy={route.endY} r="12" fill="none" stroke="#c7f36b" strokeOpacity=".2" />
+              </g>;
+            })}
+            {!routes.length && <path d="M 42 390 C 210 390 250 280 390 260 S 570 180 650 150" fill="none" stroke="#c7f36b" strokeOpacity=".4" strokeWidth="2" strokeDasharray="5 9" />}
+            <path d="M 42 390 C 210 390 250 280 390 260 S 570 180 650 150" fill="none" stroke="#c7f36b" strokeOpacity=".18" strokeWidth="1" strokeDasharray="2 12" className="pw-ambient-route" />
+          </svg>
+          <div className="pw-destination"><span className="pw-destination-halo" /><Flag size={15}/><span>{l('DESTINATION', 'TUJUAN')}</span><b>{primaryGoal ? primaryGoal.title : l('Your next chapter', 'Bab berikutnya')}</b></div>
+          <div className="pw-route-labels">
+            {routes.map((route, index) => <button key={route.project.id} type="button" className="pw-route-label" style={{ top: `${28 + index * 22}%` }} onClick={() => route.project.goalId ? onOpenGoal(route.project.goalId) : onOpenGoals()}>
+              <span className="pw-route-index">0{index + 1}</span><span className="pw-route-name">{route.project.title}</span><span className="pw-route-count">{route.done}/{route.tasks.length}</span>
+            </button>)}
+          </div>
+          <div className="pw-map-caption">{l('PROJECTS ARE THE PATHS. COMPLETED WORK LIGHTS THE WAY.', 'PROYEK ADALAH JALURNYA. PEKERJAAN SELESAI MENERANGI ARAH.')}</div>
+        </div>
+
+        <div className="pw-world-bottom">
+          <div className="pw-next-action"><span className="pw-section-label">{l('YOUR NEXT STEP', 'LANGKAH BERIKUTNYA')}</span><div><span className="pw-next-marker"><ArrowUpRight size={15}/></span><b>{nextTask?.title ?? l('Choose one meaningful action to move forward.', 'Pilih satu tindakan bermakna untuk bergerak maju.')}</b></div></div>
+          <div className="pw-world-stats"><span>{String(activeGoals.length).padStart(2, '0')} <small>{l('GOALS', 'TUJUAN')}</small></span><span>{String(data.projects.filter(p => p.status === 'active').length).padStart(2, '0')} <small>{l('PROJECTS', 'PROYEK')}</small></span><span>{String(openTasks).padStart(2, '0')} <small>{l('OPEN TASKS', 'TUGAS TERBUKA')}</small></span></div>
+        </div>
       </div>
 
-      <div className="pw-world-footer">
-        <div className="pw-world-caption"><Compass size={14}/><span>{currentProject ? l('CURRENT EXPEDITION', 'EKSPEDISI SAAT INI') : l('YOUR EXPEDITION', 'EKSPEDISIMU')}</span><b>{currentProject?.title ?? l('Choose a project to shape the route', 'Pilih proyek untuk membentuk jalur')}</b></div>
-        <div className="pw-stage-progress"><span>{l('STAGE', 'TAHAP')}</span><b>{currentProject ? `${projectDone} / ${projectTasks.length}` : '—'}</b><div><i style={{ width: `${projectTasks.length ? (projectDone / projectTasks.length) * 100 : 0}%` }} /></div></div>
+      <div className="pw-rhythm">
+        <div className="pw-rhythm-heading"><div><span className="pw-section-label">{l('THE DAILY RHYTHM', 'RITME HARIAN')}</span><h2>{l('Every habit is a step forward.', 'Setiap kebiasaan adalah satu langkah maju.')}</h2><p>{l('Small repeated actions create the distance between intention and achievement.', 'Tindakan kecil yang diulang menciptakan jarak antara niat dan pencapaian.')}</p></div><div className="pw-rhythm-score"><b>{doneHabits.toString().padStart(2, '0')}<span>/{scheduledHabits.length.toString().padStart(2, '0')}</span></b><small>{l('STEPS TAKEN TODAY', 'LANGKAH HARI INI')}</small></div></div>
+        <div className="pw-habit-track" role="group" aria-label={l('Today scheduled habits', 'Kebiasaan terjadwal hari ini')}>
+          {scheduledHabits.length ? scheduledHabits.map((habit, index) => {
+            const done = completedHabitIds.has(habit.id);
+            return <button type="button" key={habit.id} className={`pw-habit-step ${done ? 'is-done' : ''}`} onClick={() => onToggleHabit(habit)} aria-pressed={done} aria-label={`${done ? l('Mark incomplete', 'Batalkan selesai') : l('Complete habit', 'Selesaikan kebiasaan')}: ${habit.name}`}>
+              <span className="pw-step-stone"><span className="pw-step-check"><Check size={14}/></span><span className="pw-step-number">{String(index + 1).padStart(2, '0')}</span></span>
+              <span className="pw-habit-name">{habit.name}</span><span className="pw-habit-status">{done ? l('COMPLETED', 'SELESAI') : l('NEXT STEP', 'LANGKAH')}</span>
+            </button>;
+          }) : <div className="pw-habit-empty"><Sparkles size={16}/>{l('No habits scheduled today. Create a rhythm that supports your direction.', 'Tidak ada kebiasaan terjadwal hari ini. Bangun ritme yang mendukung arahmu.')}</div>}
+        </div>
+        <div className="pw-rhythm-foot"><span>{l('CONSISTENCY IS BUILT, NOT WISHED FOR.', 'KONSISTENSI DIBANGUN, BUKAN SEKADAR DIHARAPKAN.')}</span><button type="button" onClick={onAddTask}>{l('Add an action', 'Tambah tindakan')} <Plus size={14}/></button><span>{completedToday} {l('tasks completed today', 'tugas selesai hari ini')}</span></div>
       </div>
-
-      <div className="pw-metrics">
-        <button type="button" onClick={onOpenGoals} className="pw-metric"><span><Flag size={14}/>{l('DESTINATIONS', 'TUJUAN')}</span><strong>{String(activeGoals.length).padStart(2, '0')}</strong><small>{l('active goals', 'tujuan aktif')}</small></button>
-        <button type="button" onClick={onOpenGoals} className="pw-metric"><span><Mountain size={14}/>{l('EXPEDITIONS', 'EKSPEDISI')}</span><strong>{String(data.projects.filter(p => p.status === 'active').length).padStart(2, '0')}</strong><small>{l('active projects', 'proyek aktif')}</small></button>
-        <div className="pw-metric"><span><Sparkles size={14}/>{l('MOMENTUM', 'MOMENTUM')}</span><strong>{habitRate}<small>%</small></strong><small>{l('30-day habit consistency', 'konsistensi kebiasaan 30 hari')}</small></div>
-        <div className="pw-metric"><span>{l('OPEN ACTIONS', 'AKSI TERBUKA')}</span><strong>{String(openTasks.length).padStart(2, '0')}</strong><small>{l('across your workspace', 'di seluruh ruang kerja')}</small></div>
-      </div>
-
-      <div className="pw-bottom-line"><span>{l('A good day is built one deliberate action at a time.', 'Hari yang baik dibangun dari satu tindakan yang disengaja.')}</span><button type="button" onClick={onAddTask}>{l('Add an action', 'Tambah tindakan')} <Plus size={14}/></button><span className="pw-today-wins">{completedToday} {l('completed today', 'selesai hari ini')}</span></div>
     </section>
   );
 }
