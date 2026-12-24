@@ -58,7 +58,6 @@ export function PursuitWorldView({
   const openTasks = data.tasks.filter(task => task.status === 'todo').length;
   const completedToday = data.tasks.filter(task => task.status === 'done' && task.completedAt?.slice(0, 10) === today).length;
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${today}T12:00:00`));
-  const journeyProgress = routes.length ? Math.round(routes.reduce((sum, route) => sum + route.percent, 0) / routes.length * 100) : progress?.percent ?? 0;
 
   return (
     <section className="pursuit-world" aria-label={l('Your journey', 'Perjalananmu')}>
