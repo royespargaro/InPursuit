@@ -30,6 +30,17 @@ export function getActivePhaseProjects(projects: readonly Project[], today: stri
   );
 }
 
+/** Include manually selected Top-3 tasks even when they are undated or outside an active phase. */
+export function includePriorityTasks(
+  scheduledTasks: readonly Task[],
+  priorityTasks: readonly Task[],
+): Task[] {
+  const byId = new Map<string, Task>();
+  for (const task of scheduledTasks) byId.set(task.id, task);
+  for (const task of priorityTasks) byId.set(task.id, task);
+  return [...byId.values()];
+}
+
 export function buildTodaySchedule(data: AppData, today: string): TodaySchedule {
   const { weekStart, weekEnd } = getWeekBounds(today);
   const activePhaseProjects = getActivePhaseProjects(data.projects, today);
