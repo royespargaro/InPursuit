@@ -105,6 +105,20 @@ export function PursuitWorldView({
             })}
             {!routes.length && <path d="M 42 390 C 210 390 250 280 390 260 S 570 180 650 150" fill="none" stroke="#c7f36b" strokeOpacity=".4" strokeWidth="2" strokeDasharray="5 9" />}
             <path d="M 42 390 C 210 390 250 280 390 260 S 570 180 650 150" fill="none" stroke="#c7f36b" strokeOpacity=".18" strokeWidth="1" strokeDasharray="2 12" className="pw-ambient-route" />
+            <path d="M 62 468 C 190 500 280 455 390 470 S 560 490 660 450" fill="none" stroke="#c7f36b" strokeOpacity=".18" strokeWidth="1.5" strokeDasharray="3 8" />
+            {scheduledHabits.map((habit, index) => {
+              const x = scheduledHabits.length === 1 ? 360 : 70 + index * (580 / (scheduledHabits.length - 1));
+              const y = 468 + Math.sin(index * 1.25) * 17;
+              const done = completedHabitIds.has(habit.id);
+              return <g key={habit.id} className={done ? "pw-stone-done" : "pw-stone-waiting"}>
+                <circle cx={x} cy={y} r="9" fill={done ? "#c7f36b" : "#111a13"} stroke={done ? "#c7f36b" : "#788779"} strokeOpacity={done ? 1 : .55} strokeWidth="1.5" />
+                {done && <circle cx={x} cy={y} r="16" fill="none" stroke="#c7f36b" strokeOpacity=".35" />}
+              </g>;
+            })}
+            {scheduledHabits.length > 0 && <g className="pw-current-step" transform={`translate(${scheduledHabits.length === 1 ? 360 : 70 + Math.max(0, doneHabits - 1) * (580 / (scheduledHabits.length - 1))} ${468 + Math.sin(Math.max(0, doneHabits - 1) * 1.25) * 17})`}>
+              <circle r="18" fill="none" stroke="#c7f36b" strokeOpacity=".65" strokeWidth="1.2" />
+              <circle r="4" fill="#c7f36b" />
+            </g>}
           </svg>
           <div className="pw-destination"><span className="pw-destination-halo" /><Flag size={15}/><span>{l('DESTINATION', 'TUJUAN')}</span><b>{primaryGoal ? primaryGoal.title : l('Your next chapter', 'Bab berikutnya')}</b></div>
           <div className="pw-route-labels">
