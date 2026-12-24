@@ -15,6 +15,7 @@ import type {
   SyncErrorKind,
   SyncMeta,
   TaskStatus,
+  UltimateGoal,
   WeekdayKey,
   WorkspaceMetaV4,
   WorkspaceSummary,
@@ -471,6 +472,17 @@ export function recordWorkspaceTombstones(
   return sanitizeTombstones(merged);
 }
 
+function sanitizeUltimateGoal(value: unknown): UltimateGoal | undefined {
+  if (!isRecord(value)) return undefined;
+  const statement = isString(value.statement) ? clampStr(value.statement.trim(), 400) : '';
+  const pillars = Array.isArray(value.pillars)
+    ? [...new Set(value.pillars.filter(isString).map(p => clampStr(p.trim(), 40)).filter(Boolean))].slice(0, 6)
+    : [];
+  if (!statement && pillars.length === 0) return undefined;
+  const updatedAt = isString(value.updatedAt) ? clampStr(value.updatedAt, 40) : '';
+  return { statement, pillars, updatedAt };
+}
+
 export function sanitizeAppData(data: AppData): AppData {
   const lifeAreas = dedupeById(data.lifeAreas)
     .slice(0, WORKSPACE_LIMITS.lifeAreas)
@@ -500,11 +512,24 @@ export function sanitizeAppData(data: AppData): AppData {
       } else {
         delete cleanGoal.pillarWeightPct;
       }
+      if (typeof goal.startDate === 'string' && goal.startDate.trim()) {
+        cleanGoal.startDate = sanitizeOptionalDate(goal.startDate);
+        if (!cleanGoal.startDate) delete cleanGoal.startDate;
+      } else {
+        delete cleanGoal.startDate;
+      }
       if (typeof goal.isMainSummit === 'boolean') {
         if (goal.isMainSummit) cleanGoal.isMainSummit = true;
         else delete cleanGoal.isMainSummit;
       } else {
         delete cleanGoal.isMainSummit;
+      }
+      if (isString(goal.ultimateLink)) {
+        const cleanedLink = clampStr(goal.ultimateLink.trim(), 240);
+        if (cleanedLink) cleanGoal.ultimateLink = cleanedLink;
+        else delete cleanGoal.ultimateLink;
+      } else {
+        delete cleanGoal.ultimateLink;
       }
       if (Array.isArray(goal.successCriteria)) {
         cleanGoal.successCriteria = goal.successCriteria
@@ -720,6 +745,8 @@ export function sanitizeAppData(data: AppData): AppData {
     dailyReviews,
   };
   if (data.personalOS) normalized.personalOS = sanitizePersonalOS(data.personalOS);
+  const ultimateGoal = sanitizeUltimateGoal(data.ultimateGoal);
+  if (ultimateGoal) normalized.ultimateGoal = ultimateGoal;
   const tombstones = sanitizeTombstones(data.tombstones);
   if (tombstones) normalized.tombstones = tombstones;
   if (isString(data.lastModifiedByDevice) && data.lastModifiedByDevice.trim()) {
@@ -1111,6 +1138,7 @@ export function hasMeaningfulWorkspaceData(data: AppData): boolean {
     data.habitLogs.length > 0 ||
     data.dailyPlans.length > 0 ||
     data.dailyReviews.length > 0 ||
+    Boolean(data.ultimateGoal && (data.ultimateGoal.statement.trim() || data.ultimateGoal.pillars.length > 0)) ||
     Boolean(personalOS && (
       personalOS.principles.length > 0 ||
       personalOS.decisions.length > 0 ||
@@ -1371,6 +1399,18 @@ export function threeWayMergeWorkspaceDetailed(
   const uncappedActive = rawProjects.filter(p => p.status === 'active');
   const applied = applySelectedActiveProjects(rawProjects, selectedActiveProjectIds);
   const mergedTombstones = mergeWorkspaceTombstones(lt, rt);
+  const mergedUltimateGoal = (() => {
+    const b = base.ultimateGoal ? JSON.stringify(base.ultimateGoal) : null;
+    const l = local.ultimateGoal ? JSON.stringify(local.ultimateGoal) : null;
+    const r = remote.ultimateGoal ? JSON.stringify(remote.ultimateGoal) : null;
+    if (l === r) return remote.ultimateGoal;
+    if (l === b) return remote.ultimateGoal;
+    if (r === b) return local.ultimateGoal;
+    const lTs = local.ultimateGoal?.updatedAt ?? '';
+    const rTs = remote.ultimateGoal?.updatedAt ?? '';
+    if (lTs && rTs && lTs !== rTs) return lTs > rTs ? local.ultimateGoal : remote.ultimateGoal;
+    return preferLocalOnConflict ? local.ultimateGoal : remote.ultimateGoal;
+  })();
 
   const data = sanitizeAppData({
     schemaVersion: 3,
@@ -1385,6 +1425,7 @@ export function threeWayMergeWorkspaceDetailed(
     ...(local.personalOS || remote.personalOS
       ? { personalOS: mergePersonalOS(base.personalOS, local.personalOS, remote.personalOS, preferLocalOnConflict, lt, rt) }
       : {}),
+    ...(mergedUltimateGoal ? { ultimateGoal: mergedUltimateGoal } : {}),
     ...(mergedTombstones ? { tombstones: mergedTombstones } : {}),
     updatedAt: new Date().toISOString(),
   });
@@ -1639,6 +1680,13 @@ export function mergeWorkspaceDataDetailed(
   const applied = applySelectedActiveProjects(rawProjects, selectedActiveProjectIds);
 
   const mergedTombstones = mergeWorkspaceTombstones(lt, ct);
+  const mergedUltimateGoal = (() => {
+    if (!cloud.ultimateGoal) return local.ultimateGoal;
+    if (!local.ultimateGoal) return cloud.ultimateGoal;
+    return (local.ultimateGoal.updatedAt ?? '') > (cloud.ultimateGoal.updatedAt ?? '')
+      ? local.ultimateGoal
+      : cloud.ultimateGoal;
+  })();
   const data = sanitizeAppData({
     schemaVersion: 3,
     lifeAreas,
@@ -1652,6 +1700,7 @@ export function mergeWorkspaceDataDetailed(
     ...(cloud.personalOS || local.personalOS
       ? { personalOS: mergePersonalOS(undefined, local.personalOS, cloud.personalOS, true, lt, ct) }
       : {}),
+    ...(mergedUltimateGoal ? { ultimateGoal: mergedUltimateGoal } : {}),
     ...(mergedTombstones ? { tombstones: mergedTombstones } : {}),
     updatedAt: new Date().toISOString(),
   });

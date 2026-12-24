@@ -54,14 +54,22 @@ export interface Goal {
   title: string;
   outcome: string;
   targetDate: string;
+  startDate?: string;
   status: Status;
   createdAt: string;
   pillarWeightPct?: number;
   isMainSummit?: boolean;
+  ultimateLink?: string;
   successCriteria?: SuccessCriterion[];
   principles?: PlanPrinciple[];
   importId?: string;
   sourceQuote?: string;
+}
+
+export interface UltimateGoal {
+  statement: string;
+  pillars: string[];
+  updatedAt: string;
 }
 
 export interface Project {
@@ -222,6 +230,7 @@ export interface AppData {
   dailyPlans: DailyPlan[];
   dailyReviews: DailyReview[];
   personalOS?: PersonalOSData;
+  ultimateGoal?: UltimateGoal;
   tombstones?: WorkspaceTombstones;
   lastModifiedByDevice?: string;
   updatedAt?: string;

@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TodayView } from '../views/TodayView';
+import { UltimateGoalModal } from '../components/UltimateGoalModal';
+import { sanitizeAppData } from '../services/appStore';
 import type { AppData } from '../types';
 
 const emptyAppData = (): AppData => ({
@@ -146,8 +148,10 @@ describe('Living World mountain dashboard experience', () => {
 
     const onEditGoal = vi.fn();
     const onOpenProjects = vi.fn();
+    const onEditProject = vi.fn();
     const onToggleHabit = vi.fn();
     const onEditTask = vi.fn();
+    const onAddTask = vi.fn();
     const onOpenMindArchitecture = vi.fn();
 
     render(
@@ -172,11 +176,12 @@ describe('Living World mountain dashboard experience', () => {
         onRestoreTask={() => {}}
         onMoveToToday={() => {}}
         onPriorities={() => {}}
-        onAddTask={() => {}}
+        onAddTask={onAddTask}
         onEditTask={onEditTask}
         onReview={() => {}}
         onOpenGoals={() => {}}
         onOpenProjects={onOpenProjects}
+        onEditProject={onEditProject}
         onEditGoal={onEditGoal}
         onAddGoal={() => {}}
         onOpenMindArchitecture={onOpenMindArchitecture}
@@ -200,7 +205,12 @@ describe('Living World mountain dashboard experience', () => {
     expect(world.textContent).toContain('50% complete · 1/2 tasks');
 
     fireEvent.click(screen.getByRole('button', { name: /^Open$/i }));
-    expect(onOpenProjects).toHaveBeenCalledTimes(1);
+    expect(onEditProject).toHaveBeenCalledWith('p1');
+    expect(onOpenProjects).not.toHaveBeenCalled();
+
+    // Formula breakdown popover toggles on TRAIL POSITION header tap
+    fireEvent.click(screen.getByRole('button', { name: /Toggle trail position formula breakdown/i }));
+    expect(screen.getByRole('region', { name: /Trail position breakdown/i })).toBeTruthy();
 
     // Click linked habit orb on Today's ridge -> toggles habit & updates inspector card
     fireEvent.click(screen.getByRole('button', { name: /Uncheck habit Morning Walk/i }));
@@ -210,6 +220,10 @@ describe('Living World mountain dashboard experience', () => {
     // Core unlinked habit is NOT on Today's ridge
     expect(screen.queryByRole('button', { name: /Complete habit Hydrate/i })).toBeNull();
 
+    // NEXT STEP while focused on Launch Studio v2 opens its linked task
+    fireEvent.click(screen.getByRole('button', { name: /NEXT STEP/i }));
+    expect(onEditTask).toHaveBeenCalledWith('t2');
+
     // Tap secondary peak -> focus switches to Write Essays, peaks DO NOT move!
     fireEvent.click(leftBtnBefore);
     expect(screen.getByRole('heading', { name: /Write Essays/i })).toBeTruthy();
@@ -218,13 +232,17 @@ describe('Living World mountain dashboard experience', () => {
     expect(mainBtnAfter.style.left).toBe(mainPosBefore);
     expect(leftBtnAfter.style.left).toBe(leftPosBefore);
 
+    // Strict per-goal scoping: Write Essays has no linked tasks so it must NOT leak Launch Studio v2's task
+    const nextBarAfterSwitch = screen.getByRole('button', { name: /NEXT STEP/i });
+    expect(nextBarAfterSwitch.textContent).toContain('Add next step for Write Essays');
+    fireEvent.click(nextBarAfterSwitch);
+    expect(onAddTask).toHaveBeenCalledTimes(1);
+
     // Tapping the already-focused peak opens the goal editor
     fireEvent.click(leftBtnAfter);
     expect(onEditGoal).toHaveBeenCalledWith('g-second');
 
-    // NEXT STEP bar & Mind Architecture stay interactive
-    fireEvent.click(screen.getByRole('button', { name: /NEXT STEP/i }));
-    expect(onEditTask).toHaveBeenCalledWith('t2');
+    // Mind Architecture stays 1 tap away inside Today's focus queue header
     fireEvent.click(screen.getByRole('button', { name: /Open Mind Architecture/i }));
     expect(onOpenMindArchitecture).toHaveBeenCalledTimes(1);
   });
@@ -323,5 +341,182 @@ describe('Living World mountain dashboard experience', () => {
     );
     expect(screen.queryByLabelText(/Pace marker at/i)).toBeNull();
     expect(Number.parseFloat(screen.getByLabelText(/Current position:/i).getAttribute('data-position')!)).toBe(0);
+  });
+
+  it('shows +1 more indicator when more than three active goals exist', () => {
+    const today = '2026-12-23';
+    const data: AppData = {
+      ...emptyAppData(),
+      goals: ['Alpha', 'Beta', 'Gamma', 'Delta'].map((title, idx) => ({
+        id: `g-${idx}`,
+        lifeAreaId: '',
+        title,
+        outcome: '',
+        targetDate: `2027-0${idx + 1}-15`,
+        status: 'active',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      })),
+    };
+
+    render(
+      <TodayView
+        data={data}
+        today={today}
+        todayTasks={[]}
+        overdueTasks={[]}
+        activeHabits={[]}
+        completedHabitIds={new Set()}
+        skippedHabitIds={new Set()}
+        doneHabits={0}
+        scheduledHabitsCount={0}
+        priorityTasks={[]}
+        priorityIds={[]}
+        showOnboarding={false}
+        onDismissOnboarding={() => {}}
+        onApplyTemplate={() => {}}
+        onToggleHabit={() => {}}
+        onToggleSkipHabit={() => {}}
+        onToggleTask={() => {}}
+        onRestoreTask={() => {}}
+        onMoveToToday={() => {}}
+        onPriorities={() => {}}
+        onAddTask={() => {}}
+        onEditTask={() => {}}
+        onReview={() => {}}
+        onOpenGoals={() => {}}
+        onEditGoal={() => {}}
+        onAddGoal={() => {}}
+      />,
+    );
+
+    const world = screen.getByLabelText('Your journey');
+    expect(world.textContent).toContain('3 SUMMITS VISIBLE');
+    expect(world.textContent).toContain('+1 more');
+  });
+
+  it('supports user-defined Ultimate Goal horizon with zero hardcoded personal goals', () => {
+    const today = '2026-12-23';
+    const onOpenUltimateGoal = vi.fn();
+    const baseData: AppData = {
+      ...emptyAppData(),
+      goals: [
+        {
+          id: 'g1',
+          lifeAreaId: null,
+          title: 'Build Craft',
+          outcome: 'Ship consistently',
+          targetDate: '2027-02-01',
+          ultimateLink: 'Supports long-term independence',
+          status: 'active',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          id: 'g-done',
+          lifeAreaId: null,
+          title: 'Complete First Course',
+          outcome: 'Foundations mastered',
+          targetDate: '2026-12-10',
+          status: 'completed',
+          createdAt: '2026-10-01T00:00:00.000Z',
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <TodayView
+        data={baseData}
+        today={today}
+        todayTasks={[]}
+        overdueTasks={[]}
+        activeHabits={[]}
+        completedHabitIds={new Set()}
+        skippedHabitIds={new Set()}
+        doneHabits={0}
+        scheduledHabitsCount={0}
+        priorityTasks={[]}
+        priorityIds={[]}
+        showOnboarding={false}
+        onDismissOnboarding={() => {}}
+        onApplyTemplate={() => {}}
+        onToggleHabit={() => {}}
+        onToggleSkipHabit={() => {}}
+        onToggleTask={() => {}}
+        onRestoreTask={() => {}}
+        onMoveToToday={() => {}}
+        onPriorities={() => {}}
+        onAddTask={() => {}}
+        onEditTask={() => {}}
+        onReview={() => {}}
+        onOpenGoals={() => {}}
+        onEditGoal={() => {}}
+        onAddGoal={() => {}}
+        onOpenUltimateGoal={onOpenUltimateGoal}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Set your Ultimate Goal/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Set Ultimate Goal horizon/i }));
+    expect(onOpenUltimateGoal).toHaveBeenCalledTimes(2);
+
+    const sanitized = sanitizeAppData({
+      ...baseData,
+      ultimateGoal: {
+        statement: 'Live with integrity and creative autonomy',
+        pillars: ['Craft', 'Family', 'Health'],
+        updatedAt: '2026-12-23T08:00:00.000Z',
+      },
+    });
+    expect(sanitized.ultimateGoal?.pillars).toEqual(['Craft', 'Family', 'Health']);
+    expect(sanitized.goals[0].ultimateLink).toBe('Supports long-term independence');
+
+    rerender(
+      <TodayView
+        data={sanitized}
+        today={today}
+        todayTasks={[]}
+        overdueTasks={[]}
+        activeHabits={[]}
+        completedHabitIds={new Set()}
+        skippedHabitIds={new Set()}
+        doneHabits={0}
+        scheduledHabitsCount={0}
+        priorityTasks={[]}
+        priorityIds={[]}
+        showOnboarding={false}
+        onDismissOnboarding={() => {}}
+        onApplyTemplate={() => {}}
+        onToggleHabit={() => {}}
+        onToggleSkipHabit={() => {}}
+        onToggleTask={() => {}}
+        onRestoreTask={() => {}}
+        onMoveToToday={() => {}}
+        onPriorities={() => {}}
+        onAddTask={() => {}}
+        onEditTask={() => {}}
+        onReview={() => {}}
+        onOpenGoals={() => {}}
+        onEditGoal={() => {}}
+        onAddGoal={() => {}}
+        onOpenUltimateGoal={onOpenUltimateGoal}
+      />,
+    );
+
+    const world = screen.getByLabelText('Your journey');
+    expect(world.textContent).toContain('Craft · Family · Health');
+
+    const onSave = vi.fn();
+    render(
+      <UltimateGoalModal
+        ultimateGoal={sanitized.ultimateGoal}
+        goals={sanitized.goals}
+        onClose={() => {}}
+        onSave={onSave}
+        onEditGoal={() => {}}
+        onAddGoal={() => {}}
+      />,
+    );
+    expect(screen.getByText('Live with integrity and creative autonomy')).toBeTruthy();
+    expect(screen.getByText('Supports long-term independence')).toBeTruthy();
+    expect(screen.getByText('Complete First Course')).toBeTruthy();
   });
 });

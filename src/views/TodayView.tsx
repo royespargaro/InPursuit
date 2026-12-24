@@ -2,15 +2,13 @@ import { useMemo, useState } from 'react';
 import { PursuitWorldView } from '../components/PursuitWorldView';
 import { OnboardingCard, type StarterTemplateOption } from '../components/OnboardingCard';
 import {
-  Activity, ArrowDown, ArrowUp, ArrowUpRight, Check, Flag, FolderKanban, Plus, RotateCcw, Sparkles, Target, X,
+  ArrowDown, ArrowUp, ArrowUpRight, Check, Plus, RotateCcw, Sparkles, Target, X,
 } from '../components/Icon';
 import { Button, cx, Empty, Progress, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
-import { MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
 import { buildTodaySchedule } from '../utils/todayScheduler';
-import { buildDailyBriefing } from '../utils/dailyBriefing';
 
 const DAY_LABELS_ID: Record<string, string> = {
   mon: 'Sen',
@@ -53,10 +51,12 @@ interface TodayViewProps {
   onReview: () => void;
   onOpenGoals: () => void;
   onOpenProjects?: () => void;
+  onEditProject?: (id: string) => void;
   onEditGoal: (id: string) => void;
   onAddGoal: () => void;
   onOpenImportPlan?: () => void;
   onOpenMindArchitecture?: () => void;
+  onOpenUltimateGoal?: () => void;
   lastImportRecord?: PlanImportRecord | null;
   onUndoImport?: () => void;
 }
@@ -109,10 +109,12 @@ export function TodayView({
   onReview,
   onOpenGoals,
   onOpenProjects,
+  onEditProject,
   onEditGoal,
   onAddGoal,
   onOpenImportPlan,
   onOpenMindArchitecture,
+  onOpenUltimateGoal,
   lastImportRecord,
   onUndoImport,
 }: TodayViewProps) {
@@ -261,14 +263,6 @@ export function TodayView({
     () => dailyTaskPool.filter(t => t.status === 'done').length,
     [dailyTaskPool],
   );
-  const totalActions = scheduledHabitsCount + dailyTaskPool.length;
-  const doneActions = doneHabits + dailyTasksDone;
-  const completion = totalActions === 0 ? 0 : Math.round((doneActions / totalActions) * 100);
-
-  const briefing = useMemo(
-    () => buildDailyBriefing(data, priorityTasks, overdueTasks, doneHabits, scheduledHabitsCount),
-    [data, priorityTasks, overdueTasks, doneHabits, scheduledHabitsCount],
-  );
 
   const visibleTabTasks =
     taskTab === 'today'
@@ -325,10 +319,12 @@ export function TodayView({
         onEditTask={onEditTask}
         onOpenGoals={onOpenGoals}
         onOpenProjects={onOpenProjects}
+        onEditProject={onEditProject}
         onOpenGoal={onEditGoal}
         onAddGoal={onAddGoal}
         onToggleHabit={onToggleHabit}
         onOpenMindArchitecture={onOpenMindArchitecture}
+        onOpenUltimateGoal={onOpenUltimateGoal}
       />
       <section className="capacity-signal" aria-label={l('Planned workload capacity', 'Kapasitas beban rencana')}>
         <div className="capacity-signal-copy">
@@ -338,58 +334,6 @@ export function TodayView({
         </div>
         <div className="capacity-signal-track"><span className={capacityLoad > 100 ? 'over' : ''} style={{ width: `${Math.min(100, capacityLoad)}%` }} /></div>
         <strong className={capacityLoad > 100 ? 'over' : ''}>{capacityLoad}%</strong>
-      </section>
-
-      <section className="panel daily-briefing-panel" aria-label={l('Daily intelligence briefing', 'Ringkasan kecerdasan harian')}>
-        <div className="panel-head">
-          <div>
-            <div className="eyebrow">{l('daily intelligence · based on your plan', 'intelijen harian · berdasarkan rencanamu')}</div>
-            <h2>{l('What matters today', 'Apa yang penting hari ini')}</h2>
-          </div>
-          {onOpenMindArchitecture && (
-            <button type="button" className="text-action" onClick={onOpenMindArchitecture}>
-              {l('Open Mind Architecture', 'Buka Arsitektur Pikiran')} <ArrowUpRight size={13} />
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
-            <div className="eyebrow">{l('lead action', 'aksi utama')}</div>
-            <p className="mt-2 text-sm font-semibold text-[#f5f5f3]">
-              {briefing.focusTask?.title ?? l('Choose one meaningful priority', 'Pilih satu prioritas yang berarti')}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-[#9ba3b0]">
-              {briefing.goal
-                ? l(`Advances your goal: ${briefing.goal.title}`, `Memajukan tujuan: ${briefing.goal.title}`)
-                : briefing.project
-                  ? l(`Linked to project: ${briefing.project.title}`, `Terhubung ke proyek: ${briefing.project.title}`)
-                  : l('Based on the priorities you selected.', 'Berdasarkan prioritas yang kamu pilih.')}
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
-            <div className="eyebrow">{l('attention signal', 'sinyal perhatian')}</div>
-            <p className="mt-2 text-sm font-semibold text-[#f5f5f3]">
-              {briefing.overdueCount > 0
-                ? l(`${briefing.overdueCount} overdue tasks`, `${briefing.overdueCount} tugas terlambat`)
-                : l('No overdue tasks', 'Tidak ada tugas terlambat')}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-[#9ba3b0]">
-              {briefing.recommendation === 'resolve_overdue'
-                ? l('Review, reschedule or remove overdue work before adding more commitments.', 'Tinjau, jadwalkan ulang, atau hapus tugas terlambat sebelum menambah komitmen.')
-                : l('Keep the day focused; avoid adding work that does not support your priorities.', 'Jaga fokus hari ini; hindari menambah pekerjaan yang tidak mendukung prioritas.')}
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
-            <div className="eyebrow">{l('habit momentum', 'momentum kebiasaan')}</div>
-            <p className="mt-2 text-sm font-semibold text-[#f5f5f3]">
-              {briefing.completedHabits}/{briefing.scheduledHabits} {l('scheduled habits completed', 'kebiasaan terjadwal selesai')}
-            </p>
-            <div className="stat-mini mt-3"><span style={{ width: `${briefing.habitCompletion}%` }} /></div>
-            <p className="mt-1 text-xs leading-relaxed text-[#9ba3b0]">
-              {l('Consistency is a signal of execution, not proof of goal achievement.', 'Konsistensi adalah sinyal eksekusi, bukan bukti tercapainya tujuan.')}
-            </p>
-          </div>
-        </div>
       </section>
 
       {showOnboarding && (
@@ -414,27 +358,6 @@ export function TodayView({
         </div>
       )}
 
-      <div className="stat-grid">
-        <div className="stat-card">
-          <div className="stat-top"><span>{l('Daily progress', 'Progres harian')}</span><Activity size={16} /></div>
-          <div className="stat-value">{completion}<small>%</small></div>
-          <Progress value={completion} />
-          <div className="stat-foot">{l(`${doneActions} of ${totalActions} actions completed`, `${doneActions} dari ${totalActions} aksi selesai`)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-top"><span>{l('Priority wins', 'Kemenangan prioritas')}</span><Flag size={16} /></div>
-          <div className="stat-value">{priorityTasks.filter(t => t.status === 'done').length}<small>/{priorityTasks.length}</small></div>
-          <div className="stat-foot">{l('Your three most important outcomes', 'Tiga hasil terpenting Anda hari ini')}</div>
-          <div className="stat-mini"><span style={{ width: `${priorityTasks.length ? (priorityTasks.filter(t => t.status === 'done').length / priorityTasks.length) * 100 : 0}%` }} /></div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-top"><span>{l('Active projects', 'Proyek aktif')}</span><FolderKanban size={16} /></div>
-          <div className="stat-value">{data.projects.filter(p => p.status === 'active').length.toString().padStart(2, '0')}</div>
-          <div className="stat-foot">{l(`${data.tasks.filter(t => t.status === 'todo').length} open tasks across your projects`, `${data.tasks.filter(t => t.status === 'todo').length} tugas terbuka di semua proyek`)}</div>
-          <div className="stat-quiet"><span />{l(`Max ${MAX_ACTIVE_PROJECTS} active for focus`, `Maks ${MAX_ACTIVE_PROJECTS} aktif agar fokus`)}</div>
-        </div>
-      </div>
-
       <section className="panel today-queue-panel" aria-label={l("Today's execution queue", 'Antrean eksekusi hari ini')}>
         <div className="panel-head">
           <div>
@@ -442,6 +365,11 @@ export function TodayView({
             <h2>{l("Today's focus queue", 'Antrean fokus hari ini')}</h2>
           </div>
           <div className="project-title-actions">
+            {onOpenMindArchitecture && (
+              <button type="button" className="text-action" onClick={onOpenMindArchitecture}>
+                {l('Open Mind Architecture', 'Buka Arsitektur Pikiran')} <ArrowUpRight size={13} />
+              </button>
+            )}
             <button
               type="button"
               className={cx('rough-day-btn', roughDay && 'active')}

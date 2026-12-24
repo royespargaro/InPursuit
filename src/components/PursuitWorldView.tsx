@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Check, ChevronRight, Compass, Pin, Plus } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Compass, Pin, Plus } from 'lucide-react';
 import mountainBackdrop from '../assets/images/inpursuit_mountain_backdrop_1798132139104.jpg';
 import type { AppData, Goal, Habit, Task } from '../types';
 import { isHabitScheduledOnDate } from '../utils/habitUtils';
@@ -8,6 +8,9 @@ import {
   formatStepCount,
   getCoreHabits,
   getLinkedStepHabits,
+  JOURNEY_HABIT_WEIGHT,
+  JOURNEY_PRE_SUMMIT_CAP,
+  JOURNEY_TASK_WEIGHT,
   MAX_VISIBLE_SUMMITS,
   selectVisibleSummits,
 } from '../utils/journeyProgress';
@@ -22,10 +25,12 @@ interface PursuitWorldViewProps {
   onEditTask?: (id: string) => void;
   onOpenGoals: () => void;
   onOpenProjects?: () => void;
+  onEditProject?: (id: string) => void;
   onOpenGoal: (id: string) => void;
   onAddGoal: () => void;
   onToggleHabit: (habit: Habit) => void;
   onOpenMindArchitecture?: () => void;
+  onOpenUltimateGoal?: () => void;
 }
 
 interface Point {
@@ -33,12 +38,22 @@ interface Point {
   y: number;
 }
 
+interface CubicSeg {
+  p0: Point;
+  c1: Point;
+  c2: Point;
+  p3: Point;
+  len: number;
+  samples: Array<{ u: number; dist: number }>;
+}
+
 interface PeakSlot {
   id: 'main' | 'left' | 'right';
   summit: Point;
   waypoints: Point[];
   projectTs: number[];
-  labelAlign: 'left' | 'center' | 'right';
+  labelAlign: 'left' | 'center' | 'right' | 'below-right';
+  labelOffsetY: number;
 }
 
 // Three FIXED mountain peaks aligned to the 4:3 backdrop (1000x750).
@@ -59,7 +74,8 @@ const PEAK_SLOTS: readonly PeakSlot[] = [
       { x: 648, y: 180 },
     ],
     projectTs: [0.36, 0.56, 0.74],
-    labelAlign: 'right',
+    labelAlign: 'center',
+    labelOffsetY: -54,
   },
   {
     // Peak 1: prominent upper-left peak (2nd active goal by deadline)
@@ -75,9 +91,11 @@ const PEAK_SLOTS: readonly PeakSlot[] = [
     ],
     projectTs: [0.34, 0.56, 0.76],
     labelAlign: 'center',
+    labelOffsetY: -54,
   },
   {
     // Peak 2: sunlit right ridge crest (3rd active goal by deadline)
+    // Badge sits below-right of the peak crest so it never crowds Peak 0 on narrow phones.
     id: 'right',
     summit: { x: 782, y: 262 },
     waypoints: [
@@ -90,18 +108,20 @@ const PEAK_SLOTS: readonly PeakSlot[] = [
       { x: 782, y: 262 },
     ],
     projectTs: [0.38, 0.58, 0.78],
-    labelAlign: 'right',
+    labelAlign: 'below-right',
+    labelOffsetY: 16,
   },
 ];
 
-// Today's ridge: linked non-weekly_count habit orbs along the lower foreground flank
+// Today's ridge: linked non-weekly_count habit orbs sweeping cleanly along the lower foreground flank,
+// kept well below Peak 2's dim white trail so the two curves never tangle on mobile or desktop.
 const HABIT_PATH_SLOTS: Point[] = [
-  { x: 300, y: 505 },
-  { x: 402, y: 474 },
-  { x: 486, y: 446 },
-  { x: 572, y: 416 },
-  { x: 660, y: 390 },
-  { x: 742, y: 368 },
+  { x: 288, y: 548 },
+  { x: 374, y: 556 },
+  { x: 462, y: 552 },
+  { x: 550, y: 540 },
+  { x: 636, y: 524 },
+  { x: 720, y: 508 },
 ];
 
 type SelectedDot =
@@ -109,85 +129,145 @@ type SelectedDot =
   | { kind: 'habit'; id: string }
   | null;
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
+const BASE_CAMP: Point = { x: 175, y: 525 };
+const HORIZON_STAR: Point = { x: 434, y: 58 };
+const ARC_STEPS = 24;
+
+function evalCubic(seg: Pick<CubicSeg, 'p0' | 'c1' | 'c2' | 'p3'>, u: number): Point {
+  const m = 1 - u;
+  const m2 = m * m;
+  const u2 = u * u;
+  const b0 = m2 * m;
+  const b1 = 3 * m2 * u;
+  const b2 = 3 * m * u2;
+  const b3 = u2 * u;
+  return {
+    x: b0 * seg.p0.x + b1 * seg.c1.x + b2 * seg.c2.x + b3 * seg.p3.x,
+    y: b0 * seg.p0.y + b1 * seg.c1.y + b2 * seg.c2.y + b3 * seg.p3.y,
+  };
 }
 
-function samplePolyline(points: Point[], t: number): Point {
-  const clamped = Math.max(0, Math.min(1, t));
-  if (points.length === 0) return { x: 0, y: 0 };
-  if (points.length === 1 || clamped <= 0) return points[0];
-  if (clamped >= 1) return points[points.length - 1];
+function evalCubicTangent(seg: Pick<CubicSeg, 'p0' | 'c1' | 'c2' | 'p3'>, u: number): Point {
+  const m = 1 - u;
+  const b0 = 3 * m * m;
+  const b1 = 6 * m * u;
+  const b2 = 3 * u * u;
+  return {
+    x: b0 * (seg.c1.x - seg.p0.x) + b1 * (seg.c2.x - seg.c1.x) + b2 * (seg.p3.x - seg.c2.x),
+    y: b0 * (seg.c1.y - seg.p0.y) + b1 * (seg.c2.y - seg.c1.y) + b2 * (seg.p3.y - seg.c2.y),
+  };
+}
 
-  const lengths: number[] = [];
-  let total = 0;
+function lerpPt(a: Point, b: Point, t: number): Point {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/**
+ * Build exact Catmull-Rom cubic Bezier segments with arc-length lookup tables.
+ * Matches the SVG curve to the sub-pixel in both browsers and jsdom (no DOM getPointAtLength needed).
+ */
+function buildCubicChain(points: readonly Point[]): CubicSeg[] {
+  if (points.length < 2) return [];
+  const chain: CubicSeg[] = [];
   for (let i = 0; i < points.length - 1; i += 1) {
-    const len = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
-    lengths.push(len);
-    total += len;
-  }
+    const pm1 = points[i === 0 ? i : i - 1];
+    const p0 = points[i];
+    const p3 = points[i + 1];
+    const p4 = points[i + 2 < points.length ? i + 2 : i + 1];
 
-  let target = clamped * total;
-  for (let i = 0; i < lengths.length; i += 1) {
-    if (target <= lengths[i] || i === lengths.length - 1) {
-      const localT = lengths[i] > 0 ? target / lengths[i] : 0;
-      return {
-        x: lerp(points[i].x, points[i + 1].x, localT),
-        y: lerp(points[i].y, points[i + 1].y, localT),
-      };
+    const c1: Point = { x: p0.x + (p3.x - pm1.x) / 6, y: p0.y + (p3.y - pm1.y) / 6 };
+    const c2: Point = { x: p3.x - (p4.x - p0.x) / 6, y: p3.y - (p4.y - p0.y) / 6 };
+
+    const samples: Array<{ u: number; dist: number }> = [{ u: 0, dist: 0 }];
+    let prev = p0;
+    let dist = 0;
+    for (let s = 1; s <= ARC_STEPS; s += 1) {
+      const u = s / ARC_STEPS;
+      const pt = evalCubic({ p0, c1, c2, p3 }, u);
+      dist += Math.hypot(pt.x - prev.x, pt.y - prev.y);
+      samples.push({ u, dist });
+      prev = pt;
     }
-    target -= lengths[i];
+    chain.push({ p0, c1, c2, p3, len: dist, samples });
   }
-  return points[points.length - 1];
+  return chain;
 }
 
-function buildSmoothPath(points: Point[]): string {
-  if (points.length < 2) return '';
-  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[i === 0 ? i : i - 1];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
+function locateOnChain(chain: readonly CubicSeg[], t: number): { segIdx: number; u: number } {
+  const clamped = Math.max(0, Math.min(1, t));
+  if (chain.length === 0) return { segIdx: 0, u: 0 };
+  if (clamped <= 0) return { segIdx: 0, u: 0 };
+  if (clamped >= 1) return { segIdx: chain.length - 1, u: 1 };
 
-    const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
-    const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
-    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  const totalLen = chain.reduce((sum, seg) => sum + seg.len, 0);
+  if (totalLen <= 0) return { segIdx: 0, u: 0 };
+
+  let target = clamped * totalLen;
+  for (let i = 0; i < chain.length; i += 1) {
+    const seg = chain[i];
+    if (target <= seg.len || i === chain.length - 1) {
+      for (let s = 1; s < seg.samples.length; s += 1) {
+        const a = seg.samples[s - 1];
+        const b = seg.samples[s];
+        if (target <= b.dist || s === seg.samples.length - 1) {
+          const span = b.dist - a.dist;
+          const frac = span > 0 ? (target - a.dist) / span : 0;
+          return { segIdx: i, u: a.u + (b.u - a.u) * frac };
+        }
+      }
+      return { segIdx: i, u: 1 };
+    }
+    target -= seg.len;
+  }
+  return { segIdx: chain.length - 1, u: 1 };
+}
+
+function sampleCubicChain(chain: readonly CubicSeg[], t: number): { point: Point; tangent: Point } {
+  if (chain.length === 0) return { point: { x: 0, y: 0 }, tangent: { x: 1, y: 0 } };
+  const { segIdx, u } = locateOnChain(chain, t);
+  const seg = chain[segIdx];
+  return {
+    point: evalCubic(seg, u),
+    tangent: evalCubicTangent(seg, u),
+  };
+}
+
+function buildFullCubicPath(chain: readonly CubicSeg[]): string {
+  if (chain.length === 0) return '';
+  let d = `M ${chain[0].p0.x.toFixed(2)} ${chain[0].p0.y.toFixed(2)}`;
+  for (const seg of chain) {
+    d += ` C ${seg.c1.x.toFixed(2)} ${seg.c1.y.toFixed(2)}, ${seg.c2.x.toFixed(2)} ${seg.c2.y.toFixed(2)}, ${seg.p3.x.toFixed(2)} ${seg.p3.y.toFixed(2)}`;
   }
   return d;
 }
 
-function buildPartialPolylinePath(points: Point[], t: number): string {
+/** Exact de Casteljau subdivision so the completed lime path hugs the exact curve up to the hiker's boots. */
+function buildPartialCubicPath(chain: readonly CubicSeg[], t: number): string {
   const clamped = Math.max(0, Math.min(1, t));
-  if (points.length < 2 || clamped <= 0) return '';
-  if (clamped >= 1) return buildSmoothPath(points);
+  if (chain.length === 0 || clamped <= 0) return '';
+  if (clamped >= 1) return buildFullCubicPath(chain);
 
-  const lengths: number[] = [];
-  let total = 0;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const len = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
-    lengths.push(len);
-    total += len;
+  const { segIdx, u } = locateOnChain(chain, clamped);
+  let d = `M ${chain[0].p0.x.toFixed(2)} ${chain[0].p0.y.toFixed(2)}`;
+  for (let i = 0; i < segIdx; i += 1) {
+    const seg = chain[i];
+    d += ` C ${seg.c1.x.toFixed(2)} ${seg.c1.y.toFixed(2)}, ${seg.c2.x.toFixed(2)} ${seg.c2.y.toFixed(2)}, ${seg.p3.x.toFixed(2)} ${seg.p3.y.toFixed(2)}`;
   }
-
-  let remaining = clamped * total;
-  const sub: Point[] = [points[0]];
-  for (let i = 0; i < lengths.length; i += 1) {
-    if (remaining <= lengths[i]) {
-      const localT = lengths[i] > 0 ? remaining / lengths[i] : 0;
-      sub.push({
-        x: lerp(points[i].x, points[i + 1].x, localT),
-        y: lerp(points[i].y, points[i + 1].y, localT),
-      });
-      break;
-    }
-    sub.push(points[i + 1]);
-    remaining -= lengths[i];
+  if (u > 0.0005) {
+    const seg = chain[segIdx];
+    const p01 = lerpPt(seg.p0, seg.c1, u);
+    const p12 = lerpPt(seg.c1, seg.c2, u);
+    const p23 = lerpPt(seg.c2, seg.p3, u);
+    const p012 = lerpPt(p01, p12, u);
+    const p123 = lerpPt(p12, p23, u);
+    const p0123 = lerpPt(p012, p123, u);
+    d += ` C ${p01.x.toFixed(2)} ${p01.y.toFixed(2)}, ${p012.x.toFixed(2)} ${p012.y.toFixed(2)}, ${p0123.x.toFixed(2)} ${p0123.y.toFixed(2)}`;
   }
-  return buildSmoothPath(sub);
+  return d;
 }
+
+const PEAK_CHAINS: readonly CubicSeg[][] = PEAK_SLOTS.map(slot => buildCubicChain(slot.waypoints));
+const PEAK_FULL_PATHS: readonly string[] = PEAK_CHAINS.map(chain => buildFullCubicPath(chain));
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -198,12 +278,15 @@ export function PursuitWorldView({
   onEditTask,
   onOpenGoals,
   onOpenProjects,
+  onEditProject,
   onOpenGoal,
   onAddGoal,
   onToggleHabit,
+  onOpenUltimateGoal,
 }: PursuitWorldViewProps) {
   const { l } = useLanguage();
   const [showHabitDrawer, setShowHabitDrawer] = useState(false);
+  const [showFormula, setShowFormula] = useState(false);
   const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
   const [selectedDot, setSelectedDot] = useState<SelectedDot>(null);
 
@@ -211,6 +294,7 @@ export function PursuitWorldView({
     () => data.goals.filter(goal => goal.status === 'active'),
     [data.goals],
   );
+  const hiddenGoalsCount = Math.max(0, allActiveGoals.length - MAX_VISIBLE_SUMMITS);
 
   // Up to MAX_VISIBLE_SUMMITS (3) goals pinned to fixed peaks (main summit first, then by deadline).
   const summits = useMemo(
@@ -218,6 +302,8 @@ export function PursuitWorldView({
       selectVisibleSummits(data.goals, MAX_VISIBLE_SUMMITS).map((goal, index) => ({
         goal,
         slot: PEAK_SLOTS[index],
+        chain: PEAK_CHAINS[index],
+        fullPath: PEAK_FULL_PATHS[index],
         isMainPeak: index === 0,
       })),
     [data.goals],
@@ -243,7 +329,13 @@ export function PursuitWorldView({
     [data.habitLogs, data.habits, data.projects, data.tasks, focusedGoal, today],
   );
 
-  // Real projects linked to the focused goal placed accurately along the focused peak's trail.
+  // All project IDs linked to the focused goal (for strict NEXT STEP scoping).
+  const focusedGoalProjectIds = useMemo(() => {
+    if (!focusedGoal) return new Set<string>();
+    return new Set(data.projects.filter(p => p.goalId === focusedGoal.id).map(p => p.id));
+  }, [data.projects, focusedGoal]);
+
+  // Real projects linked to the focused goal placed precisely on the cubic Bezier trail.
   const displayProjects = useMemo(() => {
     if (!focusedSummit) return [];
     const linked = data.projects.filter(p => p.status === 'active' && p.goalId === focusedSummit.goal.id);
@@ -252,7 +344,7 @@ export function PursuitWorldView({
       const done = projTasks.filter(t => t.status === 'done').length;
       const pct = projTasks.length > 0 ? Math.round((done / projTasks.length) * 100) : 0;
       const t = focusedSummit.slot.projectTs[idx] ?? 0.5;
-      const pos = samplePolyline(focusedSummit.slot.waypoints, t);
+      const pos = sampleCubicChain(focusedSummit.chain, t).point;
       return { project, done, total: projTasks.length, percent: pct, pos };
     });
   }, [data.projects, data.tasks, focusedSummit]);
@@ -306,12 +398,12 @@ export function PursuitWorldView({
   const openTasksCount = data.tasks.filter(t => t.status === 'todo').length;
   const activeProjectsCount = data.projects.filter(p => p.status === 'active').length;
 
+  // Strict per-goal NEXT STEP scoping: never borrow a task from an unrelated goal.
   const nextTask: Task | null = useMemo(() => {
     const open = data.tasks.filter(t => t.status === 'todo');
-    const linked = focusedGoal
-      ? open.filter(t => displayProjects.some(p => p.project.id === t.projectId))
+    const pool = focusedGoal
+      ? open.filter(t => t.projectId !== null && focusedGoalProjectIds.has(t.projectId))
       : open;
-    const pool = linked.length > 0 ? linked : open;
     return (
       [...pool].sort((a, b) => {
         if (a.priority !== b.priority) {
@@ -324,32 +416,35 @@ export function PursuitWorldView({
         return a.createdAt.localeCompare(b.createdAt);
       })[0] ?? null
     );
-  }, [data.tasks, displayProjects, focusedGoal]);
+  }, [data.tasks, focusedGoal, focusedGoalProjectIds]);
 
-  // Focused trail geometry
-  const activeWaypoints = focusedSummit?.slot.waypoints ?? PEAK_SLOTS[0].waypoints;
+  // Focused trail geometry (exact cubic Bezier curve + de Casteljau lit segment)
+  const activeChain = focusedSummit?.chain ?? PEAK_CHAINS[0];
   const hikerRatio = journey?.position ?? 0;
   const hikerT = 0.14 + hikerRatio * 0.84;
-  const hikerPos = useMemo(() => samplePolyline(activeWaypoints, hikerT), [activeWaypoints, hikerT]);
+  const hikerSample = useMemo(() => sampleCubicChain(activeChain, hikerT), [activeChain, hikerT]);
+  const hikerPos = hikerSample.point;
+  // Flip climber silhouette left when climbing right-to-left (or on the upper-left switchback)
+  const hikerFaceLeft = hikerSample.tangent.x < -0.15;
   const hikerPct = Math.round(hikerRatio * 100);
 
   const paceRatio = journey?.hasDeadline ? journey.paceRatio : null;
   const paceT = paceRatio !== null ? 0.14 + paceRatio * 0.84 : null;
   const pacePos = useMemo(
-    () => (paceT !== null ? samplePolyline(activeWaypoints, paceT) : null),
-    [activeWaypoints, paceT],
+    () => (paceT !== null ? sampleCubicChain(activeChain, paceT).point : null),
+    [activeChain, paceT],
   );
 
-  const focusedFullPath = useMemo(() => buildSmoothPath(activeWaypoints), [activeWaypoints]);
-  const focusedDonePath = useMemo(() => buildPartialPolylinePath(activeWaypoints, hikerT), [activeWaypoints, hikerT]);
+  const focusedFullPath = focusedSummit?.fullPath ?? PEAK_FULL_PATHS[0];
+  const focusedDonePath = useMemo(() => buildPartialCubicPath(activeChain, hikerT), [activeChain, hikerT]);
 
-  // Today's ridge path (only linked non-weekly_count habits due today)
+  // Today's ridge path (exact smooth cubic curve passing through every habit orb)
   const ridgeHabits = linkedTodayHabits.slice(0, HABIT_PATH_SLOTS.length);
-  const habitTrailPoints = useMemo(() => {
-    if (ridgeHabits.length === 0) return [];
-    return [{ x: 175, y: 525 }, ...HABIT_PATH_SLOTS.slice(0, ridgeHabits.length)];
+  const habitTrailPath = useMemo(() => {
+    if (ridgeHabits.length === 0) return '';
+    const pts = [BASE_CAMP, ...HABIT_PATH_SLOTS.slice(0, ridgeHabits.length)];
+    return buildFullCubicPath(buildCubicChain(pts));
   }, [ridgeHabits.length]);
-  const habitTrailPath = useMemo(() => buildSmoothPath(habitTrailPoints), [habitTrailPoints]);
 
   // Resolve compact detail card content from selected tappable dot
   const selectedProject = selectedDot?.kind === 'project'
@@ -382,18 +477,76 @@ export function PursuitWorldView({
       : l(`${formatStepCount(journey.stepsBanked)} steps banked`, `${formatStepCount(journey.stepsBanked)} langkah tersimpan`)
     : '';
 
+  // Breakdown values for tap-to-explain formula popover
+  const formulaTaskWeight = journey
+    ? journey.hasDeadline
+      ? journey.mode === 'combined'
+        ? JOURNEY_TASK_WEIGHT
+        : journey.mode === 'tasks_only'
+          ? 1
+          : 0
+      : journey.totalTasks > 0
+        ? 1
+        : 0
+    : 0;
+  const formulaHabitWeight = journey && journey.hasDeadline
+    ? journey.mode === 'combined'
+      ? JOURNEY_HABIT_WEIGHT
+      : journey.mode === 'habits_only'
+        ? 1
+        : 0
+    : 0;
+  const formulaTaskContrib = journey ? Math.round(journey.taskRatio * formulaTaskWeight * 100) : 0;
+  const formulaHabitContrib = journey && journey.habitShare !== null
+    ? Math.round(journey.habitShare * formulaHabitWeight * 100)
+    : 0;
+  const isCappedPreSummit = Boolean(
+    journey
+      && focusedGoal?.status !== 'completed'
+      && journey.hasDeadline
+      && (
+        (journey.mode === 'combined' && journey.taskRatio < 1 && (formulaTaskContrib + formulaHabitContrib) > Math.round(JOURNEY_PRE_SUMMIT_CAP * 100))
+        || (journey.mode === 'habits_only' && (journey.habitShare ?? 0) > JOURNEY_PRE_SUMMIT_CAP)
+      ),
+  );
+
+  // Subtle horizon sight-line connecting ONLY the focused peak's flag tip to the distant Ultimate Goal star.
+  const ultimateGoal = data.ultimateGoal;
+  const hasUltimateGoal = Boolean(
+    ultimateGoal && (ultimateGoal.statement.trim() || ultimateGoal.pillars.length > 0),
+  );
+  const ultimatePreview = ultimateGoal?.pillars.length
+    ? ultimateGoal.pillars.slice(0, 3).join(' · ')
+    : ultimateGoal?.statement ?? '';
+
+  const horizonRayPath = useMemo(() => {
+    if (!focusedSummit) return '';
+    const flagHeight = focusedSummit.slot.summit.y - 46;
+    const fx = focusedSummit.slot.summit.x;
+    const fy = flagHeight;
+    const cx = (fx + HORIZON_STAR.x) / 2;
+    const cy = Math.min(fy, HORIZON_STAR.y) - 24;
+    return `M ${fx.toFixed(1)} ${fy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)}, ${HORIZON_STAR.x} ${HORIZON_STAR.y}`;
+  }, [focusedSummit]);
+
   const handlePeakClick = (goal: Goal) => {
     if (focusedGoal?.id === goal.id) {
       onOpenGoal(goal.id);
     } else {
       setFocusedGoalId(goal.id);
       setSelectedDot(null);
+      setShowFormula(false);
     }
   };
 
-  const handleProjectClick = () => {
+  const handleProjectListClick = () => {
     if (onOpenProjects) onOpenProjects();
     else onOpenGoals();
+  };
+
+  const handleOpenSelectedProject = (projectId: string) => {
+    if (onEditProject) onEditProject(projectId);
+    else handleProjectListClick();
   };
 
   const handleNextStepClick = () => {
@@ -408,6 +561,25 @@ export function PursuitWorldView({
         <div className="pw-hero-copy">
           {focusedGoal && journey ? (
             <>
+              {onOpenUltimateGoal && (
+                <button
+                  type="button"
+                  className={`pw-ultimate-link${hasUltimateGoal ? ' is-set' : ''}`}
+                  onClick={onOpenUltimateGoal}
+                  aria-label={
+                    hasUltimateGoal
+                      ? l(`Open Ultimate Goal: ${ultimateGoal?.statement || ultimatePreview}`, `Buka Tujuan Akhir: ${ultimateGoal?.statement || ultimatePreview}`)
+                      : l('Set your Ultimate Goal', 'Tetapkan Tujuan Akhirmu')
+                  }
+                >
+                  <span className="pw-ultimate-star" aria-hidden="true" />
+                  <span className="pw-ultimate-text">
+                    {hasUltimateGoal
+                      ? `${l('ULTIMATE', 'AKHIR')} · ${ultimatePreview}`
+                      : l('SET ULTIMATE GOAL', 'TETAPKAN TUJUAN AKHIR')}
+                  </span>
+                </button>
+              )}
               <div className="pw-eyebrow-row">
                 <span className="pw-eyebrow-chip">
                   <span className="pw-eyebrow-dot" aria-hidden="true" />
@@ -423,15 +595,22 @@ export function PursuitWorldView({
                 {focusedGoal.outcome || l('Projects form the path. Linked habits bank daily steps.', 'Proyek membentuk jalur. Kebiasaan terhubung menabung langkah.')}
               </p>
 
-              {/* Journey Position & Pace Progress Bar */}
+              {/* Journey Position & Pace Progress Bar (tap header to reveal formula breakdown) */}
               <div className="pw-progress-block">
-                <div className="pw-progress-head">
+                <button
+                  type="button"
+                  className="pw-progress-toggle"
+                  onClick={() => setShowFormula(v => !v)}
+                  aria-expanded={showFormula}
+                  aria-label={l('Toggle trail position formula breakdown', 'Tampilkan rincian rumus posisi jalur')}
+                >
                   <span className="pw-progress-label">
                     {l('TRAIL POSITION', 'POSISI JALUR')}
                     {paceLabelText ? ` · ${paceLabelText.toUpperCase()}` : ''}
+                    <ChevronDown size={12} className={`pw-formula-caret${showFormula ? ' is-open' : ''}`} aria-hidden="true" />
                   </span>
                   <strong className="pw-progress-pct">{hikerPct}%</strong>
-                </div>
+                </button>
                 <div className="pw-progress-track">
                   <span
                     className="pw-progress-fill"
@@ -446,6 +625,45 @@ export function PursuitWorldView({
                     />
                   )}
                 </div>
+
+                {showFormula && (
+                  <div className="pw-formula-box" role="region" aria-label={l('Trail position breakdown', 'Rincian posisi jalur')}>
+                    <div className="pw-formula-row">
+                      <span>{l('Tasks', 'Tugas')}</span>
+                      <b>
+                        {taskPct}% ({journey.completedTasks}/{journey.totalTasks})
+                        {formulaTaskWeight > 0 ? ` × ${formulaTaskWeight} = ${formulaTaskContrib}%` : ''}
+                      </b>
+                    </div>
+                    <div className="pw-formula-row">
+                      <span>{l('Steps', 'Langkah')}</span>
+                      <b>
+                        {journey.stepTarget !== null
+                          ? `${formatStepCount(journey.stepsBanked)}/${journey.stepTarget}${formulaHabitWeight > 0 ? ` × ${formulaHabitWeight} = ${formulaHabitContrib}%` : ''}`
+                          : l(`${formatStepCount(journey.stepsBanked)} (running count)`, `${formatStepCount(journey.stepsBanked)} (hitungan berjalan)`)}
+                      </b>
+                    </div>
+                    {journey.hasDeadline && paceRatio !== null && (
+                      <div className="pw-formula-row">
+                        <span>{l('Pace', 'Ritme')}</span>
+                        <b>
+                          {l(
+                            `Day ${journey.daysElapsed}/${journey.totalDays} (${Math.round(paceRatio * 100)}%)`,
+                            `Hari ${journey.daysElapsed}/${journey.totalDays} (${Math.round(paceRatio * 100)}%)`,
+                          )}
+                        </b>
+                      </div>
+                    )}
+                    {isCappedPreSummit && (
+                      <p className="pw-formula-note">
+                        {l(
+                          `Held at ${Math.round(JOURNEY_PRE_SUMMIT_CAP * 100)}% until all tasks or the goal is completed.`,
+                          `Tertahan di ${Math.round(JOURNEY_PRE_SUMMIT_CAP * 100)}% hingga semua tugas atau tujuan selesai.`,
+                        )}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div className="pw-metrics-strip">
                   <span>
@@ -549,6 +767,16 @@ export function PursuitWorldView({
                   <stop offset="45%" stopColor="#d4ff3a" stopOpacity="0.34" />
                   <stop offset="100%" stopColor="#d4ff3a" stopOpacity="0" />
                 </radialGradient>
+                <radialGradient id="pw-horizon-aura" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.52" />
+                  <stop offset="30%" stopColor="#f5f5f3" stopOpacity="0.16" />
+                  <stop offset="100%" stopColor="#f5f5f3" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="pw-horizon-ridge" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#f5f5f3" stopOpacity="0.13" />
+                  <stop offset="55%" stopColor="#f5f5f3" stopOpacity="0.04" />
+                  <stop offset="100%" stopColor="#f5f5f3" stopOpacity="0" />
+                </linearGradient>
                 <filter id="pw-soft-glow" x="-40%" y="-40%" width="180%" height="180%">
                   <feGaussianBlur stdDeviation="4" result="blur" />
                   <feMerge>
@@ -558,12 +786,37 @@ export function PursuitWorldView({
                 </filter>
               </defs>
 
-              {/* Empty state faint lime preview trail on main peak */}
+              {/* Distant Ultimate Goal Horizon: ghost ridge, pale beacon star, and faint single sight-line */}
+              <g className="pw-horizon-layer">
+                <path
+                  d="M 248 250 L 326 172 L 368 182 L 434 98 L 494 166 L 542 152 L 620 250 Z"
+                  fill="url(#pw-horizon-ridge)"
+                />
+                {horizonRayPath && (
+                  <path
+                    d={horizonRayPath}
+                    fill="none"
+                    stroke="#f5f5f3"
+                    strokeOpacity={hasUltimateGoal ? 0.24 : 0.14}
+                    strokeWidth="1.1"
+                    strokeDasharray="2 7"
+                    strokeLinecap="round"
+                  />
+                )}
+                <circle cx={HORIZON_STAR.x} cy={HORIZON_STAR.y} r="44" fill="url(#pw-horizon-aura)" opacity={hasUltimateGoal ? 0.95 : 0.6} />
+                <path
+                  d={`M ${HORIZON_STAR.x} ${HORIZON_STAR.y - 6.5} L ${HORIZON_STAR.x + 1.8} ${HORIZON_STAR.y - 1.8} L ${HORIZON_STAR.x + 6.5} ${HORIZON_STAR.y} L ${HORIZON_STAR.x + 1.8} ${HORIZON_STAR.y + 1.8} L ${HORIZON_STAR.x} ${HORIZON_STAR.y + 6.5} L ${HORIZON_STAR.x - 1.8} ${HORIZON_STAR.y + 1.8} L ${HORIZON_STAR.x - 6.5} ${HORIZON_STAR.y} L ${HORIZON_STAR.x - 1.8} ${HORIZON_STAR.y - 1.8} Z`}
+                  fill="#f5f5f3"
+                  fillOpacity={hasUltimateGoal ? 0.92 : 0.56}
+                />
+              </g>
+
+              {/* Empty state faint preview trail on main peak */}
               {summits.length === 0 && (
                 <>
                   <circle cx={PEAK_SLOTS[0].summit.x} cy={PEAK_SLOTS[0].summit.y} r="62" fill="url(#pw-summit-aura)" opacity="0.6" />
                   <path
-                    d={buildSmoothPath(PEAK_SLOTS[0].waypoints)}
+                    d={PEAK_FULL_PATHS[0]}
                     fill="none"
                     stroke="#f5f5f3"
                     strokeOpacity="0.28"
@@ -576,13 +829,13 @@ export function PursuitWorldView({
               {/* Unfocused peaks first: dim white dashed trails & quiet white summit flags */}
               {summits
                 .filter(s => s.goal.id !== focusedGoal?.id)
-                .map(({ goal, slot }) => (
+                .map(({ goal, slot, fullPath }) => (
                   <g key={`dim-peak-${goal.id}`}>
                     <path
-                      d={buildSmoothPath(slot.waypoints)}
+                      d={fullPath}
                       fill="none"
                       stroke="#f5f5f3"
-                      strokeOpacity="0.3"
+                      strokeOpacity="0.28"
                       strokeWidth="1.5"
                       strokeDasharray="6 9"
                     />
@@ -660,10 +913,10 @@ export function PursuitWorldView({
               )}
 
               {/* Base camp beacon */}
-              <circle cx="175" cy="525" r="14" fill="url(#pw-node-aura)" opacity="0.6" />
-              <circle cx="175" cy="525" r="4.8" fill="#d4ff3a" />
+              <circle cx={BASE_CAMP.x} cy={BASE_CAMP.y} r="14" fill="url(#pw-node-aura)" opacity="0.6" />
+              <circle cx={BASE_CAMP.x} cy={BASE_CAMP.y} r="4.8" fill="#d4ff3a" />
 
-              {/* Project milestone orbs along focused peak's trail */}
+              {/* Project milestone orbs along focused peak's exact Bezier curve */}
               {displayProjects.map(item => {
                 const isSelected = selectedDot?.kind === 'project' && selectedDot.id === item.project.id;
                 return (
@@ -708,12 +961,31 @@ export function PursuitWorldView({
 
             {/* Interactive HTML Overlays */}
             <div className="pw-overlay-layer">
+              {/* Tappable Ultimate Goal Horizon Star in the distant sky valley */}
+              {onOpenUltimateGoal && (
+                <button
+                  type="button"
+                  className={`pw-horizon-hotspot${hasUltimateGoal ? ' is-set' : ''}`}
+                  style={{ left: `${(HORIZON_STAR.x / 1000) * 100}%`, top: `${(HORIZON_STAR.y / 750) * 100}%` }}
+                  onClick={onOpenUltimateGoal}
+                  aria-label={
+                    hasUltimateGoal
+                      ? l(`Open Ultimate Goal horizon: ${ultimateGoal?.statement || ultimatePreview}`, `Buka cakrawala Tujuan Akhir: ${ultimateGoal?.statement || ultimatePreview}`)
+                      : l('Set Ultimate Goal horizon', 'Tetapkan cakrawala Tujuan Akhir')
+                  }
+                >
+                  <span className="pw-horizon-label">
+                    {hasUltimateGoal ? l('ULTIMATE GOAL', 'TUJUAN AKHIR') : l('HORIZON', 'CAKRAWALA')}
+                  </span>
+                </button>
+              )}
+
               {/* Empty state summit prompt */}
               {summits.length === 0 && (
                 <button
                   type="button"
-                  className="pw-summit-node is-focused align-right"
-                  style={{ left: `${(PEAK_SLOTS[0].summit.x / 1000) * 100}%`, top: `${((PEAK_SLOTS[0].summit.y - 52) / 750) * 100}%` }}
+                  className="pw-summit-node is-focused align-center"
+                  style={{ left: `${(PEAK_SLOTS[0].summit.x / 1000) * 100}%`, top: `${((PEAK_SLOTS[0].summit.y - 54) / 750) * 100}%` }}
                   onClick={onAddGoal}
                   aria-label={l('Create your summit goal', 'Buat tujuan puncakmu')}
                 >
@@ -731,7 +1003,7 @@ export function PursuitWorldView({
                     className={`pw-summit-node${isFocused ? ' is-focused' : ' is-dim'} align-${slot.labelAlign}`}
                     style={{
                       left: `${(slot.summit.x / 1000) * 100}%`,
-                      top: `${((slot.summit.y - 54) / 750) * 100}%`,
+                      top: `${((slot.summit.y + slot.labelOffsetY) / 750) * 100}%`,
                     }}
                     onClick={() => handlePeakClick(goal)}
                     aria-pressed={isFocused}
@@ -769,7 +1041,7 @@ export function PursuitWorldView({
                 </div>
               )}
 
-              {/* Smoothly gliding Hiker Marker on focused peak */}
+              {/* Smoothly gliding Alpine Hiker locked sub-pixel to the cubic Bezier trail */}
               {focusedSummit && (
                 <div
                   className="pw-hiker-marker"
@@ -784,19 +1056,141 @@ export function PursuitWorldView({
                     `Posisi saat ini: ${hikerPct}% di jalur${journey ? `, ${formatStepCount(journey.stepsBanked)} langkah kebiasaan tersimpan` : ''}`,
                   )}
                 >
+                  <span className="pw-hiker-shadow" aria-hidden="true" />
                   <span key={`pulse-${journey?.todayLinkedDone ?? 0}-${taskPct}-${focusedGoal?.id ?? ''}`} className="pw-hiker-pulse" aria-hidden="true" />
-                  <svg className="pw-hiker-figure" viewBox="0 0 24 44" aria-hidden="true">
-                    <circle cx="12" cy="7" r="4" fill="#07080a" stroke="#f0f9b4" strokeOpacity="0.85" strokeWidth="1" />
+                  <svg
+                    className={`pw-hiker-figure${hikerFaceLeft ? ' is-flipped' : ''}`}
+                    viewBox="0 0 36 52"
+                    aria-hidden="true"
+                  >
+                    {/* Back trekking pole hint for depth */}
                     <path
-                      d="M 8 13 L 16 13 L 17.5 27 L 6.5 27 Z"
-                      fill="#07080a"
-                      stroke="#f0f9b4"
-                      strokeOpacity="0.7"
+                      d="M 19.5 23 L 31.8 49.5"
+                      stroke="#d4ff3a"
+                      strokeOpacity="0.45"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                    />
+                    {/* Articulated trekking pole planted squarely on the trail */}
+                    <path
+                      d="M 23.2 24.5 L 30.8 49.5"
+                      stroke="#0a0c10"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 23.2 24.5 L 30.8 49.5"
+                      stroke="#e8fa94"
+                      strokeOpacity="0.88"
+                      strokeWidth="1.1"
+                      strokeLinecap="round"
+                    />
+                    {/* Small pole basket near tip */}
+                    <line x1="28.3" y1="45.8" x2="31.5" y2="45.1" stroke="#e8fa94" strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" />
+
+                    {/* Alpine backpack + top bedroll with restrained lime rim */}
+                    <path
+                      d="M 5.2 17.5 C 4.5 15.8, 6.2 14.5, 8.8 14.5 L 13.8 15 L 14.2 31.2 L 7.6 31 C 5.8 30.8, 4.8 29.5, 5 27.5 Z"
+                      fill="#0b0d12"
+                      stroke="#d4ff3a"
+                      strokeOpacity="0.58"
+                      strokeWidth="1"
+                    />
+                    <rect
+                      x="5.6"
+                      y="11.8"
+                      width="7.4"
+                      height="3.6"
+                      rx="1.8"
+                      transform="rotate(-8 9 13.6)"
+                      fill="#12161d"
+                      stroke="#e6fa96"
+                      strokeOpacity="0.65"
                       strokeWidth="0.9"
                     />
-                    <rect x="2.6" y="13.5" width="5" height="11.2" rx="2" fill="#07080a" stroke="#d4ff3a" strokeOpacity="0.65" strokeWidth="0.8" />
-                    <path d="M 9 27 L 5.5 41 M 15 27 L 18 41" stroke="#07080a" strokeWidth="3.6" strokeLinecap="round" />
-                    <path d="M 9 27 L 5.5 41 M 15 27 L 18 41" stroke="#d4ff3a" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round" />
+
+                    {/* Mid-stride rear leg planted on curve (y=49.5) */}
+                    <path
+                      d="M 15.5 31 L 12.6 40.5 L 8.8 48.8"
+                      fill="none"
+                      stroke="#07080b"
+                      strokeWidth="4.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M 15.5 31 L 12.6 40.5 L 8.8 48.8"
+                      fill="none"
+                      stroke="#dce8a4"
+                      strokeOpacity="0.45"
+                      strokeWidth="0.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {/* Rear boot */}
+                    <path d="M 7.2 49.5 L 11.4 49.5 L 10.2 47.4 L 7.6 48 Z" fill="#07080b" stroke="#d4ff3a" strokeOpacity="0.5" strokeWidth="0.8" />
+
+                    {/* Mid-stride leading leg stepping uphill */}
+                    <path
+                      d="M 18.2 31 L 21.8 39.2 L 22.8 48.6"
+                      fill="none"
+                      stroke="#07080b"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M 18.2 31 L 21.8 39.2 L 22.8 48.6"
+                      fill="none"
+                      stroke="#f2ffb4"
+                      strokeOpacity="0.72"
+                      strokeWidth="1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {/* Front boot */}
+                    <path d="M 21.2 49.5 L 26.8 49.5 L 24.4 47.2 L 21.4 47.6 Z" fill="#07080b" stroke="#f2ffb4" strokeOpacity="0.72" strokeWidth="0.9" />
+
+                    {/* Contoured alpine shell jacket leaning slightly forward */}
+                    <path
+                      d="M 12.8 14.8 C 14.5 13.4, 18.2 13.5, 20.6 15.4 L 22.4 24.2 L 20.6 32 L 13.6 32 L 12.2 22.5 Z"
+                      fill="#07080b"
+                    />
+                    {/* Rim highlight down leading shoulder & chest */}
+                    <path
+                      d="M 14.5 14 C 17 13.3, 19.6 14.3, 21 16.5 L 22.2 23.6 L 20.6 31.6"
+                      fill="none"
+                      stroke="#f4ffba"
+                      strokeOpacity="0.82"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {/* Forward arm gripping trekking pole */}
+                    <path
+                      d="M 18.8 17.8 L 23.2 24.5"
+                      stroke="#07080b"
+                      strokeWidth="3.6"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 18.8 17.8 L 23.2 24.5"
+                      stroke="#f0ffa8"
+                      strokeOpacity="0.78"
+                      strokeWidth="1"
+                      strokeLinecap="round"
+                    />
+
+                    {/* Hooded head softly rim-lit in pale lime-white */}
+                    <circle cx="17.8" cy="8.8" r="4.2" fill="#07080b" />
+                    <path
+                      d="M 15.2 11.4 C 13.8 8.8, 15.4 4.8, 18.8 4.8 C 21.4 4.8, 22.6 7.4, 21.5 10.6"
+                      fill="none"
+                      stroke="#f6ffc4"
+                      strokeOpacity="0.92"
+                      strokeWidth="1.25"
+                      strokeLinecap="round"
+                    />
                   </svg>
                   <div className="pw-here-label">
                     <span>{l('YOU', 'KAMU')} · {hikerPct}%</span>
@@ -884,7 +1278,11 @@ export function PursuitWorldView({
                     )}
                   </small>
                 </div>
-                <button type="button" className="pw-inspector-action" onClick={handleProjectClick}>
+                <button
+                  type="button"
+                  className="pw-inspector-action"
+                  onClick={() => handleOpenSelectedProject(selectedProject.project.id)}
+                >
                   {l('Open', 'Buka')} <ArrowUpRight size={13} aria-hidden="true" />
                 </button>
               </>
@@ -914,6 +1312,11 @@ export function PursuitWorldView({
                     {summits.length > 1
                       ? l(`${summits.length} SUMMITS VISIBLE`, `${summits.length} PUNCAK TERLIHAT`)
                       : l('MOUNTAIN MAP', 'PETA GUNUNG')}
+                    {hiddenGoalsCount > 0 && (
+                      <span className="pw-more-goals">
+                        {' '}· {l(`+${hiddenGoalsCount} more`, `+${hiddenGoalsCount} lainnya`)}
+                      </span>
+                    )}
                   </span>
                   <strong>
                     {focusedGoal
@@ -924,7 +1327,7 @@ export function PursuitWorldView({
                       : l('Add a goal to place your first peak.', 'Tambah tujuan untuk menempatkan puncak pertamamu.')}
                   </strong>
                 </div>
-                {summits.length > 1 && (
+                {(summits.length > 1 || hiddenGoalsCount > 0) && (
                   <button type="button" className="pw-inspector-action is-ghost" onClick={onOpenGoals}>
                     {l('All goals', 'Semua')}
                   </button>
@@ -944,7 +1347,11 @@ export function PursuitWorldView({
           <span className="pw-next-copy">
             <span className="pw-next-label">{l('NEXT STEP', 'LANGKAH BERIKUTNYA')}</span>
             <strong className="pw-next-title">
-              {nextTask ? nextTask.title : l('Choose the one action that matters now', 'Pilih satu langkah penting hari ini')}
+              {nextTask
+                ? nextTask.title
+                : focusedGoal
+                  ? l(`Add next step for ${focusedGoal.title}`, `Tambah langkah untuk ${focusedGoal.title}`)
+                  : l('Choose the one action that matters now', 'Pilih satu langkah penting hari ini')}
             </strong>
           </span>
           <ChevronRight size={18} className="pw-next-chevron" aria-hidden="true" />
@@ -956,7 +1363,7 @@ export function PursuitWorldView({
             <span>{allActiveGoals.length === 1 ? l('GOAL', 'TUJUAN') : l('GOALS', 'TUJUAN')}</span>
           </button>
           <span className="pw-stat-divider" aria-hidden="true" />
-          <button type="button" className="pw-stat-item" onClick={handleProjectClick}>
+          <button type="button" className="pw-stat-item" onClick={handleProjectListClick}>
             <strong>{pad2(activeProjectsCount)}</strong>
             <span>{activeProjectsCount === 1 ? l('PROJECT', 'PROYEK') : l('PROJECTS', 'PROYEK')}</span>
           </button>

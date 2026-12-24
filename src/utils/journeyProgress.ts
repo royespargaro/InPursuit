@@ -113,7 +113,7 @@ export function computeJourneyProgress(
   today: string,
 ): JourneyProgress {
   const todayKey = toUtcDateKey(today) ?? today.slice(0, 10);
-  const startDate = toUtcDateKey(goal.createdAt) ?? todayKey;
+  const startDate = (goal.startDate ? toUtcDateKey(goal.startDate) : null) ?? toUtcDateKey(goal.createdAt) ?? todayKey;
   const targetDate = goal.targetDate ? toUtcDateKey(goal.targetDate) : null;
   const hasDeadline = targetDate !== null;
 

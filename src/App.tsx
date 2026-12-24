@@ -41,6 +41,7 @@ const ReviewView = lazy(() => import('./views/ReviewView').then(m => ({ default:
 const SystemView = lazy(() => import('./views/SystemView').then(m => ({ default: m.SystemView })));
 const MindArchitectureModule = lazy(() => import('./modules/mind-architecture/MindArchitectureModule'));
 const EditorModal = lazy(() => import('./components/EditorModal').then(m => ({ default: m.EditorModal })));
+const UltimateGoalModal = lazy(() => import('./components/UltimateGoalModal').then(m => ({ default: m.UltimateGoalModal })));
 const LifeAreasModal = lazy(() => import('./components/LifeAreasModal').then(m => ({ default: m.LifeAreasModal })));
 const ConfirmModal = lazy(() => import('./components/ConfirmModal').then(m => ({ default: m.ConfirmModal })));
 const ConflictModal = lazy(() => import('./components/ConflictModal').then(m => ({ default: m.ConflictModal })));
@@ -120,7 +121,7 @@ export default function App() {
   const [today, setToday] = useState<string>(() => localDateKey());
   const [view, setView] = useState<View>('today');
   const [lastPlanView, setLastPlanView] = useState<'goals' | 'projects' | 'habits'>('goals');
-  const [modal, setModal] = useState<'task' | 'goal' | 'project' | 'habit' | 'review' | 'settings' | 'areas' | null>(null);
+  const [modal, setModal] = useState<'task' | 'goal' | 'project' | 'habit' | 'review' | 'settings' | 'areas' | 'ultimate' | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [reviewDate, setReviewDate] = useState<string>(() => localDateKey());
   const [toast, setToast] = useState('');
@@ -1010,10 +1011,12 @@ export default function App() {
               onReview={() => openModal('review', undefined, today)}
               onOpenGoals={() => setView('goals')}
               onOpenProjects={() => setView('projects')}
+              onEditProject={id => openModal('project', id)}
               onEditGoal={id => openModal('goal', id)}
               onAddGoal={() => openModal('goal')}
               onOpenImportPlan={() => setShowPlanImport(true)}
               onOpenMindArchitecture={() => setView('mind')}
+              onOpenUltimateGoal={() => setModal('ultimate')}
               lastImportRecord={activeLastImport}
               onUndoImport={handleUndoPlanImport}
             />
@@ -1026,6 +1029,8 @@ export default function App() {
                 lifeAreas={data.lifeAreas}
                 projects={data.projects}
                 tasks={data.tasks}
+                ultimateGoal={data.ultimateGoal}
+                onOpenUltimateGoal={() => setModal('ultimate')}
                 onAdd={() => openModal('goal')}
                 onEdit={id => openModal('goal', id)}
                 onDelete={(id, title) => requestDelete('goal', id, title)}
@@ -1112,7 +1117,7 @@ export default function App() {
       </nav>
 
       <Suspense fallback={null}>
-        {modal && modal !== 'settings' && modal !== 'areas' && (
+        {modal && modal !== 'settings' && modal !== 'areas' && modal !== 'ultimate' && (
           <EditorModal
             key={`${modal}:${editingId ?? 'new'}:${newTaskProjectId ?? ''}`}
             kind={modal}
@@ -1231,6 +1236,26 @@ export default function App() {
               closeModal();
               notify(l('Saved', 'Tersimpan'));
             }}
+          />
+        )}
+
+        {modal === 'ultimate' && (
+          <UltimateGoalModal
+            ultimateGoal={data.ultimateGoal}
+            goals={data.goals}
+            onClose={closeModal}
+            onSave={next => {
+              updateData(current => {
+                if (!next) {
+                  const { ultimateGoal: _removed, ...rest } = current;
+                  return rest;
+                }
+                return { ...current, ultimateGoal: next };
+              });
+              notify(next ? l('Ultimate Goal saved', 'Tujuan Akhir tersimpan') : l('Ultimate Goal cleared', 'Tujuan Akhir dihapus'));
+            }}
+            onEditGoal={goalId => openModal('goal', goalId)}
+            onAddGoal={() => openModal('goal')}
           />
         )}
 

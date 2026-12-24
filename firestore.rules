@@ -58,6 +58,16 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
+    function isValidUltimateGoal(ug) {
+      return ug is map
+        && ug.keys().hasAll(['statement', 'pillars', 'updatedAt'])
+        && ug.keys().hasOnly(['statement', 'pillars', 'updatedAt'])
+        && ug.statement is string && ug.statement.size() <= 400
+        && ug.pillars is list && ug.pillars.size() <= 6
+        && (ug.pillars.size() == 0 || (ug.pillars[0] is string && ug.pillars[0].size() <= 40))
+        && isValidTimestampStr(ug.updatedAt);
+    }
+
     function isValidTombstones(ts) {
       return ts is map
         && ts.keys().hasOnly([
@@ -102,6 +112,7 @@ service cloud.firestore {
         'dailyPlans',
         'dailyReviews',
         'personalOS',
+        'ultimateGoal',
         'tombstones',
         'lastModifiedByDevice',
         'updatedAt'
@@ -120,6 +131,7 @@ service cloud.firestore {
         && isBoundedMapList(data.dailyPlans, 1000)
         && isBoundedMapList(data.dailyReviews, 1000)
         && (!('personalOS' in data) || isValidPersonalOS(data.personalOS))
+        && (!('ultimateGoal' in data) || isValidUltimateGoal(data.ultimateGoal))
         && (!('tombstones' in data) || isValidTombstones(data.tombstones))
         && (!('lastModifiedByDevice' in data) || (data.lastModifiedByDevice is string && data.lastModifiedByDevice.size() <= 128))
         && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
@@ -150,8 +162,8 @@ service cloud.firestore {
     function isValidGoalDoc(data, docId) {
       return data.keys().hasAll(['id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'status', 'createdAt'])
         && data.keys().hasOnly([
-          'id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'status', 'createdAt',
-          'pillarWeightPct', 'successCriteria', 'principles', 'importId', 'sourceQuote'
+          'id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'startDate', 'status', 'createdAt',
+          'pillarWeightPct', 'isMainSummit', 'ultimateLink', 'successCriteria', 'principles', 'importId', 'sourceQuote'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -159,9 +171,12 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
         && data.outcome is string && data.outcome.size() <= 2000
         && isOptionalDate(data.targetDate)
+        && (!('startDate' in data) || isOptionalDate(data.startDate))
         && data.status in ['active', 'completed', 'archived']
         && isValidTimestampStr(data.createdAt)
         && (!('pillarWeightPct' in data) || (data.pillarWeightPct is number && data.pillarWeightPct >= 0 && data.pillarWeightPct <= 100))
+        && (!('isMainSummit' in data) || data.isMainSummit is bool)
+        && isOptionalShortStr(data, 'ultimateLink', 240)
         && (!('successCriteria' in data) || isBoundedMapList(data.successCriteria, 100))
         && (!('principles' in data) || isBoundedMapList(data.principles, 100))
         && isOptionalShortStr(data, 'importId', 128)
@@ -424,6 +439,7 @@ service cloud.firestore {
               'dailyPlans',
               'dailyReviews',
               'personalOS',
+              'ultimateGoal',
               'tombstones',
               'lastModifiedByDevice',
               'updatedAt'
@@ -440,6 +456,7 @@ service cloud.firestore {
               'dailyPlans',
               'dailyReviews',
               'personalOS',
+              'ultimateGoal',
               'tombstones',
               'lastModifiedByDevice',
               'updatedAt'
@@ -485,8 +502,8 @@ service cloud.firestore {
           && isValidGoalDoc(incoming(), goalId)
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'lifeAreaId', 'title', 'outcome', 'targetDate', 'status',
-            'pillarWeightPct', 'successCriteria', 'principles', 'importId', 'sourceQuote'
+            'lifeAreaId', 'title', 'outcome', 'targetDate', 'startDate', 'status',
+            'pillarWeightPct', 'isMainSummit', 'ultimateLink', 'successCriteria', 'principles', 'importId', 'sourceQuote'
           ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(goalId);
       }

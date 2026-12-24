@@ -3,6 +3,7 @@ import { useLanguage } from '../context/LanguageContext';
 import type { AppData, DailyReview, Goal, Habit, Priority, Project, Status, Task, WeekdayKey } from '../types';
 import { createId, WORKSPACE_LIMITS } from '../services/appStore';
 import { canActivateProject, MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
+import { shiftDateKey } from '../utils/habitUtils';
 import { Check } from './Icon';
 import { Button, Field, Modal } from './ui';
 
@@ -83,7 +84,9 @@ export function EditorModal({
   const [addingArea, setAddingArea] = useState(false);
   const [status, setStatus] = useState(existingTask?.status ?? 'todo');
   const [goalStatus, setGoalStatus] = useState<Status>(existingGoal?.status ?? 'active');
+  const [goalStartDate, setGoalStartDate] = useState<string>(existingGoal?.startDate ?? '');
   const [isMainSummit, setIsMainSummit] = useState<boolean>(Boolean(existingGoal?.isMainSummit));
+  const [ultimateLink, setUltimateLink] = useState<string>(existingGoal?.ultimateLink ?? '');
   const [projectStatus, setProjectStatus] = useState<Project['status']>(existingProject?.status ?? 'active');
   const [formError, setFormError] = useState('');
   const [frequency, setFrequency] = useState<Habit['frequency']>(existingHabit?.frequency ?? 'daily');
@@ -258,9 +261,11 @@ export function EditorModal({
         title: title.trim(),
         outcome: description.trim(),
         targetDate: dueDate,
+        startDate: goalStartDate || undefined,
         status: goalStatus,
         createdAt: existingGoal?.createdAt ?? now,
         isMainSummit: isMainSummit || undefined,
+        ultimateLink: ultimateLink.trim() || undefined,
         successCriteria: nextCriteria,
       });
     }
@@ -396,6 +401,15 @@ export function EditorModal({
                 placeholder={l('e.g. Receive a signed offer from a remote employer', 'mis. Menerima tawaran kerja tertulis dari perusahaan remote')}
               />
             </Field>
+            <Field label={l('How does this serve your Ultimate Goal? (optional)', 'Bagaimana ini mendukung Tujuan Akhirmu? (opsional)')}>
+              <input
+                type="text"
+                maxLength={240}
+                value={ultimateLink}
+                onChange={e => setUltimateLink(e.target.value)}
+                placeholder={l('e.g. Builds skills and stability for the bigger picture', 'mis. Membangun keahlian dan fondasi untuk visi besar')}
+              />
+            </Field>
             <Field label={l('Life area', 'Area hidup')}>
               <div className="inline-select-row">
                 <select value={lifeAreaId} onChange={e => setLifeAreaId(e.target.value)}>
@@ -454,6 +468,19 @@ export function EditorModal({
           </>
         )}
 
+        {kind === 'goal' && (
+          <Field label={l('Start date (optional)', 'Tanggal mulai (opsional)')}>
+            <div className="inline-select-row">
+              <input type="date" value={goalStartDate} onChange={e => setGoalStartDate(e.target.value)} />
+              {goalStartDate && (
+                <button type="button" className="text-action" onClick={() => setGoalStartDate('')}>
+                  {l('Clear', 'Hapus')}
+                </button>
+              )}
+            </div>
+          </Field>
+        )}
+
         {(kind === 'task' || kind === 'goal' || kind === 'project') && (
           <Field label={kind === 'goal' ? l('Target date (optional)', 'Tanggal target (opsional)') : l('Due date (optional)', 'Tenggat waktu (opsional)')}>
             <div className="inline-select-row">
@@ -464,6 +491,29 @@ export function EditorModal({
                 </button>
               )}
             </div>
+            {kind === 'goal' && (
+              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={l('Quick deadline presets', 'Pilihan cepat tenggat')}>
+                {[30, 60, 90].map(days => {
+                  const baseDate = goalStartDate || (existingGoal?.createdAt ? existingGoal.createdAt.slice(0, 10) : today);
+                  const preset = shiftDateKey(baseDate, days);
+                  const active = dueDate === preset;
+                  return (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => setDueDate(preset)}
+                      className={`rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-[0.08em] transition ${
+                        active
+                          ? 'border-[#d4ff3a]/60 bg-[#d4ff3a]/15 text-[#d4ff3a]'
+                          : 'border-white/15 bg-white/[0.03] text-[#9ba3b0] hover:border-white/35 hover:text-[#f5f5f3]'
+                      }`}
+                    >
+                      {days}d
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </Field>
         )}
 

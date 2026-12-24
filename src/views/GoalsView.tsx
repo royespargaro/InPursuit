@@ -1,7 +1,8 @@
+import { Compass } from 'lucide-react';
 import { ArrowUpRight, CalendarDays, Check, CheckCircle2, Plus, Settings2, Sparkles, Trash2 } from '../components/Icon';
 import { Button, cx, Empty, Progress, SectionTitle, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
-import type { Goal, LifeArea, Project, Task } from '../types';
+import type { Goal, LifeArea, Project, Task, UltimateGoal } from '../types';
 import { getGoalProgress } from '../utils/intelligence';
 
 interface GoalsViewProps {
@@ -9,6 +10,8 @@ interface GoalsViewProps {
   lifeAreas: LifeArea[];
   projects: Project[];
   tasks: Task[];
+  ultimateGoal?: UltimateGoal;
+  onOpenUltimateGoal?: () => void;
   onAdd: () => void;
   onEdit: (id: string) => void;
   onDelete: (id: string, title: string) => void;
@@ -22,6 +25,8 @@ export function GoalsView({
   lifeAreas,
   projects,
   tasks,
+  ultimateGoal,
+  onOpenUltimateGoal,
   onAdd,
   onEdit,
   onDelete,
@@ -55,6 +60,43 @@ export function GoalsView({
         </div>
       </SectionTitle>
 
+      {onOpenUltimateGoal && (
+        <button
+          type="button"
+          onClick={onOpenUltimateGoal}
+          className="flex w-full items-center justify-between gap-4 rounded-2xl border border-white/12 bg-white/[0.025] px-5 py-4 text-left transition hover:border-white/25 hover:bg-white/[0.04]"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#9ba3b0]">
+              <Compass size={13} className="text-[#f5f5f3]/75" aria-hidden="true" />
+              <span>{l('ultimate goal · the highest horizon', 'tujuan akhir · cakrawala tertinggi')}</span>
+            </div>
+            <p className="mt-1.5 font-[family-name:var(--font-editorial)] text-[clamp(20px,2.8vw,26px)] leading-[1.15] tracking-[-0.02em] text-[#f5f5f3]">
+              {ultimateGoal?.statement
+                || l('Define the life your goals are building toward.', 'Tetapkan kehidupan yang ingin dibangun oleh tujuan-tujuanmu.')}
+            </p>
+            {ultimateGoal && ultimateGoal.pillars.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {ultimateGoal.pillars.map(pillar => (
+                  <span
+                    key={pillar}
+                    className="rounded-full border border-white/12 bg-white/[0.03] px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#9ba3b0]"
+                  >
+                    {pillar}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-3 py-1.5 font-sans text-[12px] text-[#f5f5f3]">
+            {ultimateGoal && (ultimateGoal.statement || ultimateGoal.pillars.length > 0)
+              ? l('View', 'Lihat')
+              : l('Set', 'Atur')}
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </span>
+        </button>
+      )}
+
       {active.length ? (
         <div className="goal-grid">
           {active.map(goal => {
@@ -79,6 +121,12 @@ export function GoalsView({
                 </div>
                 <h3>{goal.title}</h3>
                 <p>{goal.outcome || l('Define what success looks like.', 'Definisikan wujud keberhasilan tujuan ini.')}</p>
+                {goal.ultimateLink && (
+                  <div className="mt-1 flex items-center gap-1.5 font-mono text-[10px] tracking-[0.04em] text-[#9ba3b0]">
+                    <Compass size={11} className="shrink-0 text-[#f5f5f3]/65" aria-hidden="true" />
+                    <span className="truncate">{goal.ultimateLink}</span>
+                  </div>
+                )}
                 <div className="goal-date"><CalendarDays size={14} /> {l('Target', 'Target')} · {goal.targetDate ? shortDate(goal.targetDate, locale) : l('No deadline', 'Tanpa tenggat')}</div>
                 {goal.successCriteria && goal.successCriteria.length > 0 && (
                   <div className="goal-extra-list" aria-label={l(`Success criteria for ${goal.title}`, `Kriteria keberhasilan untuk ${goal.title}`)}>

@@ -50,6 +50,10 @@
           "type": "object",
           "description": "Personal OS principles, decisions, knowledge claims, guided reflections, and capacity settings"
         },
+        "ultimateGoal": {
+          "type": "object",
+          "description": "User-defined top-level life direction (statement, up to 6 pillars, updatedAt)"
+        },
         "tombstones": {
           "type": "object",
           "description": "Keyed deletion timestamps per collection for cross-device deletion propagation"
@@ -99,9 +103,12 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 240 },
         "outcome": { "type": "string", "maxLength": 2000 },
         "targetDate": { "type": "string", "maxLength": 20 },
+        "startDate": { "type": "string", "maxLength": 20 },
         "status": { "type": "string", "enum": ["active", "completed", "archived"] },
         "createdAt": { "type": "string", "maxLength": 40 },
         "pillarWeightPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "isMainSummit": { "type": "boolean" },
+        "ultimateLink": { "type": "string", "maxLength": 240 },
         "successCriteria": { "type": "array" },
         "principles": { "type": "array" },
         "importId": { "type": "string", "maxLength": 128 },
