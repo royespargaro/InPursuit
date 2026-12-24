@@ -48,9 +48,11 @@ interface TodayViewProps {
   onMoveToToday: (id: string) => void;
   onPriorities: (ids: string[]) => void;
   onAddTask: () => void;
+  onQuickAddTask?: (title: string) => void;
   onEditTask: (id: string) => void;
   onReview: () => void;
   onOpenGoals: () => void;
+  onOpenProjects?: () => void;
   onEditGoal: (id: string) => void;
   onAddGoal: () => void;
   onOpenImportPlan?: () => void;
@@ -106,6 +108,7 @@ export function TodayView({
   onEditTask,
   onReview,
   onOpenGoals,
+  onOpenProjects,
   onEditGoal,
   onAddGoal,
   onOpenImportPlan,
@@ -288,15 +291,6 @@ export function TodayView({
       (!taskSearch || t.title.toLowerCase().includes(taskSearch.toLowerCase())),
   );
 
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 12
-      ? l('Good morning', 'Selamat pagi')
-      : hour < 15
-        ? l('Good afternoon', 'Selamat siang')
-        : hour < 18
-          ? l('Good afternoon', 'Selamat sore')
-          : l('Good evening', 'Selamat malam');
   const projectName = (id: string | null) => data.projects.find(p => p.id === id)?.title ?? l('Personal', 'Pribadi');
   const priorityLabel = (priority: Task['priority']) =>
     priority === 'high' ? l('high', 'tinggi') : priority === 'medium' ? l('medium', 'sedang') : l('low', 'rendah');
@@ -328,7 +322,9 @@ export function TodayView({
         today={today}
         onReview={onReview}
         onAddTask={onAddTask}
+        onEditTask={onEditTask}
         onOpenGoals={onOpenGoals}
+        onOpenProjects={onOpenProjects}
         onOpenGoal={onEditGoal}
         onAddGoal={onAddGoal}
         onToggleHabit={onToggleHabit}

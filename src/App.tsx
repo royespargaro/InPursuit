@@ -577,6 +577,26 @@ export default function App() {
       dailyPlans: [...current.dailyPlans.filter(p => p.date !== today), { date: today, priorityTaskIds: [...new Set(ids)].slice(0, 3) }],
     }));
 
+  const quickAddTask = (rawTitle: string) => {
+    const title = rawTitle.trim().slice(0, 180);
+    if (!title) return;
+    const newTask: Task = {
+      id: uid(),
+      projectId: null,
+      title,
+      dueDate: today,
+      priority: 'medium',
+      status: 'todo',
+      createdAt: new Date().toISOString(),
+      completedAt: null,
+    };
+    updateData(current => ({
+      ...current,
+      tasks: [newTask, ...current.tasks],
+    }));
+    notify(l('Added task for today', 'Tugas ditambahkan untuk hari ini'));
+  };
+
   const openModal = (kind: NonNullable<typeof modal>, id?: string, targetReviewDate?: string) => {
     setEditingId(id ?? null);
     if (kind === 'review') setReviewDate(targetReviewDate ?? today);
@@ -985,9 +1005,11 @@ export default function App() {
               onMoveToToday={moveTaskToToday}
               onPriorities={setPriorities}
               onAddTask={() => openModal('task')}
+              onQuickAddTask={quickAddTask}
               onEditTask={id => openModal('task', id)}
               onReview={() => openModal('review', undefined, today)}
               onOpenGoals={() => setView('goals')}
+              onOpenProjects={() => setView('projects')}
               onEditGoal={id => openModal('goal', id)}
               onAddGoal={() => openModal('goal')}
               onOpenImportPlan={() => setShowPlanImport(true)}

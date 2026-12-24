@@ -130,4 +130,71 @@ describe('FilmHeader Horizon goal strip & live Mind Architecture hero', () => {
 
     expect(onOpenMindArchitecture).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps linked projects converging into primary goal while rendering unrelated projects on independent parallel tracks, with contextual next action and separate habit rhythm', () => {
+    const onEditTask = vi.fn();
+    const onOpenGoal = vi.fn();
+
+    render(
+      <FilmHeader
+        eyebrow="Thursday 12 November"
+        title="good morning"
+        subtitle="Choose what matters."
+        goals={sampleGoals.slice(0, 3)}
+        projects={[
+          {
+            id: 'p-linked',
+            title: 'Release Sprint',
+            goalId: 'goal-1',
+            completedTasks: 7,
+            totalTasks: 11,
+            percent: 64,
+          },
+          {
+            id: 'p-other',
+            title: 'Training Block',
+            goalId: 'goal-2',
+            completedTasks: 4,
+            totalTasks: 10,
+            percent: 40,
+          },
+          {
+            id: 'p-indep',
+            title: 'Studio Cleanup',
+            goalId: null,
+            completedTasks: 1,
+            totalTasks: 4,
+            percent: 25,
+          },
+        ]}
+        nextTask={{ id: 't-next', title: 'Ship onboarding flow', projectId: 'p-linked' }}
+        doneHabits={4}
+        scheduledHabitsCount={6}
+        onEditTask={onEditTask}
+        onOpenGoal={onOpenGoal}
+      />,
+    );
+
+    // Primary converging zone contains only the linked project + primary goal terminus
+    const primaryZone = document.querySelector('.fh-primary-zone')!;
+    expect(primaryZone.textContent).toContain('Release Sprint');
+    expect(primaryZone.textContent).toContain('Launch v2 workspace');
+    expect(primaryZone.textContent).not.toContain('Training Block');
+    expect(primaryZone.textContent).not.toContain('Studio Cleanup');
+
+    // Parallel list holds unrelated projects honestly paired with their actual goal or Independent
+    const parallel = document.querySelector('.fh-parallel-list')!;
+    expect(parallel.textContent).toContain('Training Block');
+    expect(parallel.textContent).toContain('Run half marathon');
+    expect(parallel.textContent).toContain('Studio Cleanup');
+    expect(parallel.textContent).toContain('Independent journey');
+    expect(parallel.textContent).toContain('Publish monthly essays');
+
+    // Contextual next action fires onEditTask
+    fireEvent.click(screen.getByRole('button', { name: /Ship onboarding flow/i }));
+    expect(onEditTask).toHaveBeenCalledWith('t-next');
+
+    // Detached habit rhythm readout
+    expect(screen.getByText('4 / 6 today')).toBeTruthy();
+  });
 });
