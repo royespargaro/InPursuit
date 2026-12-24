@@ -25,7 +25,7 @@ const ROUTE_LAYOUT = [
 ];
 
 export function PursuitWorldView({
-  data, today, onReview, onAddTask, onOpenGoals, onOpenGoal, onAddGoal, onToggleHabit, onOpenMindArchitecture,
+  data, today, onAddTask, onOpenGoals, onOpenGoal, onAddGoal, onToggleHabit, onOpenMindArchitecture,
 }: PursuitWorldViewProps) {
   const { l } = useLanguage();
   const activeGoals = useMemo(() => data.goals.filter(goal => goal.status === 'active').sort((a, b) => {
