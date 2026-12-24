@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
-import { FilmHeader, type HeroGoalSummary } from '../components/FilmHeader';
+import { PursuitWorldView } from '../components/PursuitWorldView';
 import { OnboardingCard, type StarterTemplateOption } from '../components/OnboardingCard';
 import {
   Activity, ArrowDown, ArrowUp, ArrowUpRight, Check, Flag, FolderKanban, Plus, RotateCcw, Sparkles, Target, X,
 } from '../components/Icon';
-import { Button, cx, Empty, prettyDate, Progress, shortDate } from '../components/ui';
+import { Button, cx, Empty, Progress, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
-import { getGoalProgress } from '../utils/intelligence';
 import { MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
 import { buildTodaySchedule } from '../utils/todayScheduler';
 import { buildDailyBriefing } from '../utils/dailyBriefing';
@@ -320,48 +319,21 @@ export function TodayView({
     onPriorities(merged);
   };
 
-  const heroGoals: HeroGoalSummary[] = useMemo(
-    () =>
-      [...data.goals]
-        .filter(g => g.status === 'active')
-        .sort((a, b) => {
-          if (a.targetDate && b.targetDate) return a.targetDate.localeCompare(b.targetDate);
-          if (a.targetDate) return -1;
-          if (b.targetDate) return 1;
-          return a.createdAt.localeCompare(b.createdAt);
-        })
-        .map(goal => {
-          const progress = getGoalProgress(goal, data.projects, data.tasks);
-          const areaName = data.lifeAreas.find(a => a.id === goal.lifeAreaId)?.name ?? l('Direction', 'Arah');
-          return {
-            id: goal.id,
-            title: goal.title,
-            areaName,
-            percent: progress.percent,
-            completedTasks: progress.completedTasks,
-            totalTasks: progress.totalTasks,
-            targetDate: goal.targetDate,
-          };
-        }),
-    [data.goals, data.lifeAreas, data.projects, data.tasks, l],
-  );
+
 
   return (
     <div className="view-stack">
-      <FilmHeader
-        eyebrow={prettyDate(today, undefined, locale)}
-        title={greeting.toLowerCase()}
-        subtitle={l('Choose what matters. Then do the work.', 'Pilih yang paling penting. Lalu kerjakan.')}
-        scene={l(`daily overview · take ${today}`, `ringkasan harian · ${today}`)}
-        goals={heroGoals}
+      <PursuitWorldView
+        data={data}
+        today={today}
         onReview={onReview}
         onAddTask={onAddTask}
         onOpenGoals={onOpenGoals}
         onOpenGoal={onEditGoal}
         onAddGoal={onAddGoal}
+        onToggleHabit={onToggleHabit}
         onOpenMindArchitecture={onOpenMindArchitecture}
       />
-
       <section className="capacity-signal" aria-label={l('Planned workload capacity', 'Kapasitas beban rencana')}>
         <div className="capacity-signal-copy">
           <span className="eyebrow">{l('capacity check', 'cek kapasitas')}</span>
