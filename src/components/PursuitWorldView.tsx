@@ -84,6 +84,17 @@ export function PursuitWorldView({
 
         <div className="pw-map" aria-label={l('Interactive project routes toward your goal', 'Jalur proyek menuju tujuanmu')}>
           <div className="pw-map-grid" />
+          <svg className="pw-terrain" viewBox="0 0 720 520" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="pw-mountain-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7b8968" stopOpacity=".32"/><stop offset="1" stopColor="#17231a" stopOpacity=".02"/></linearGradient>
+              <linearGradient id="pw-mountain-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#9b9b68" stopOpacity=".24"/><stop offset="1" stopColor="#090f0b" stopOpacity=".94"/></linearGradient>
+            </defs>
+            <path d="M0 260 L92 188 150 222 238 130 305 205 390 164 468 225 555 150 635 194 720 132 720 520 0 520Z" fill="url(#pw-mountain-back)"/>
+            <path d="M0 325 L105 244 172 274 270 178 337 256 425 208 512 275 604 210 720 258 720 520 0 520Z" fill="url(#pw-mountain-front)"/>
+            <path d="M0 326 L105 244 172 274 270 178 337 256 425 208 512 275 604 210 720 258" fill="none" stroke="#c6d1ad" strokeOpacity=".22" strokeWidth="1.4"/>
+            <path d="M0 360 Q120 292 225 326 T450 315 T720 300 M0 405 Q130 340 250 370 T500 352 T720 345 M0 450 Q150 390 290 420 T540 405 T720 390" fill="none" stroke="#b7c99c" strokeOpacity=".13" strokeWidth="1"/>
+            <path d="M0 475 Q120 425 245 452 T480 438 T720 425" fill="none" stroke="#d4dfb6" strokeOpacity=".1"/>
+          </svg>
           <div className="pw-contours pw-contours-one" /><div className="pw-contours pw-contours-two" />
           <div className="pw-origin"><span className="pw-origin-dot" /><span>{l('YOU ARE HERE', 'KAMU DI SINI')}</span></div>
           <svg className="pw-routes" viewBox="0 0 720 520" preserveAspectRatio="none" aria-hidden="true">
