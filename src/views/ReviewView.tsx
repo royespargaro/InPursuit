@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowUpRight, MessageSquare, Plus, Trash2 } from '../components/Icon';
+import { ArrowUpRight, Plus, Trash2 } from '../components/Icon';
 import { Button, Empty, prettyDate, Progress, SectionTitle } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData } from '../types';
@@ -173,7 +173,7 @@ export function ReviewView({ data, today, onWrite, onDeleteReview, onOpenSystem 
       )}
 
       <section className="review-prompt">
-        <div className="review-prompt-icon"><MessageSquare size={18} /></div>
+        <div className="review-prompt-icon editorial-index" aria-hidden="true">01</div>
         <div>
           <b>{l('One honest question', 'Satu pertanyaan jujur')}</b>
           <p>{l('What is the smallest change that would make next week more executable?', 'Perubahan terkecil apa yang membuat minggu depan lebih mudah dijalankan?')}</p>

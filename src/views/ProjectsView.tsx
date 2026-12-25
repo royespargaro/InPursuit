@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, CalendarDays, Check, FolderKanban, Plus, Settings2, Trash2 } from '../components/Icon';
+import { ArrowUpRight, CalendarDays, Check, Plus, Settings2, Trash2 } from '../components/Icon';
 import { Button, cx, Empty, Progress, SectionTitle, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { Goal, Project, Task } from '../types';
@@ -75,7 +75,7 @@ export function ProjectsView({
 
       {visible.length ? (
         <div className="project-list">
-          {visible.map(project => {
+          {visible.map((project, idx) => {
             const projectTasks = tasks.filter(t => t.projectId === project.id && t.status !== 'skipped');
             const done = projectTasks.filter(t => t.status === 'done').length;
             const progress = projectTasks.length ? Math.round((done / projectTasks.length) * 100) : 0;
@@ -86,7 +86,7 @@ export function ProjectsView({
             return (
               <article className="project-card" key={project.id}>
                 <div className="project-main">
-                  <div className="project-symbol"><FolderKanban size={18} /></div>
+                  <div className="project-symbol editorial-index" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</div>
                   <div className="project-copy">
                     <div className="project-meta">
                       <span className={cx('status-label', project.status)}>{statusLabel(project.status)}</span>

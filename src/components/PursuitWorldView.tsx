@@ -1341,9 +1341,7 @@ export function PursuitWorldView({
       {/* Bottom Compact Action & Rhythm Strip */}
       <div className="pw-bottom-strip">
         <button type="button" className="pw-next-bar" onClick={handleNextStepClick}>
-          <span className="pw-next-icon" aria-hidden="true">
-            <ArrowUpRight size={18} />
-          </span>
+          <span className="pw-next-icon" aria-hidden="true">01</span>
           <span className="pw-next-copy">
             <span className="pw-next-label">{l('NEXT STEP', 'LANGKAH BERIKUTNYA')}</span>
             <strong className="pw-next-title">

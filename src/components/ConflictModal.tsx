@@ -3,7 +3,6 @@ import type { ConflictState } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
-import { AlertCircle } from './Icon';
 
 interface ConflictModalProps {
   conflict: ConflictState;
@@ -83,9 +82,7 @@ export function ConflictModal({ conflict, onResolve }: ConflictModalProps) {
                 : l('Choose how to combine your workspaces', 'Pilih cara menggabungkan ruang kerja Anda')}
             </h2>
           </div>
-          <span className="focus-icon">
-            <AlertCircle size={15} />
-          </span>
+          <span className="focus-icon editorial-index" aria-hidden="true">01</span>
         </div>
 
         <p className="confirm-body">

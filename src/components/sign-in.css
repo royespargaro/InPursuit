@@ -14,9 +14,7 @@
   --hero-editorial-accent: #d4ff3a;
   --hero-stroke: rgba(4, 5, 7, 0.72);
   --hero-atmosphere:
-    radial-gradient(58% 48% at 6% 100%, rgba(255, 106, 0, 0.22), transparent 72%),
-    radial-gradient(56% 50% at 96% 0%, rgba(35, 77, 204, 0.24), transparent 72%),
-    radial-gradient(40% 42% at 50% 44%, rgba(212, 255, 58, 0.07), transparent 74%);
+    radial-gradient(60% 52% at 96% 0%, rgba(35, 77, 204, 0.06), transparent 72%);
 
   position: relative;
   min-height: 100vh;
@@ -59,9 +57,7 @@
   --hero-editorial-accent: #0d0f12;
   --hero-stroke: rgba(242, 240, 234, 0.86);
   --hero-atmosphere:
-    radial-gradient(56% 48% at 6% 100%, rgba(255, 106, 0, 0.14), transparent 72%),
-    radial-gradient(54% 48% at 96% 0%, rgba(35, 77, 204, 0.12), transparent 72%),
-    radial-gradient(40% 42% at 50% 44%, rgba(164, 198, 22, 0.1), transparent 74%);
+    radial-gradient(60% 52% at 96% 0%, rgba(35, 77, 204, 0.06), transparent 72%);
 }
 
 .ip-hero-shell :where(button, a):focus-visible {
@@ -127,7 +123,7 @@
 .ip-hero-brand-name {
   font-family: var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif);
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.03em;
 }
 
@@ -229,12 +225,12 @@
   flex-direction: column;
   font-family: var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif);
   font-size: clamp(38px, 4.7vw, 66px);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.02;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.03em;
   color: var(--hero-ink);
   text-wrap: balance;
-  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.45);
+  text-shadow: none;
 }
 
 .ip-hero-shell[data-hero-theme='light'] .ip-hero-headline {
@@ -283,24 +279,24 @@
   justify-content: center;
   gap: 10px;
   padding: 11px 20px;
-  border-radius: var(--radius-control, 10px);
+  border-radius: var(--radius-control, 4px);
   font-family: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
   font-size: 14.5px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.2s ease;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .ip-hero-btn-primary {
   border: 1px solid transparent;
   background: var(--hero-btn-primary-bg);
   color: var(--hero-btn-primary-ink);
-  box-shadow: 0 12px 30px -12px rgba(212, 255, 58, 0.42);
+  box-shadow: none;
 }
 
 .ip-hero-shell[data-hero-theme='light'] .ip-hero-btn-primary {
-  box-shadow: 0 10px 24px -14px rgba(13, 15, 18, 0.45);
+  box-shadow: none;
 }
 
 .ip-hero-btn-primary:hover:not(:disabled) {
@@ -348,7 +344,7 @@
 .ip-hero-notice {
   margin-top: 4px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: 4px;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -497,7 +493,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 4px;
   border: 1px solid var(--hero-hairline);
   background: var(--hero-glass);
   backdrop-filter: blur(12px);
@@ -507,7 +503,7 @@
 .ip-hero-pillar-btn {
   min-height: 34px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: 2px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--hero-ink-muted);
@@ -597,7 +593,7 @@
     padding: 12px 14px;
     background: color-mix(in srgb, var(--hero-bg) 78%, transparent);
     border: 1px solid var(--hero-hairline);
-    border-radius: var(--radius-control, 10px);
+    border-radius: var(--radius-control, 4px);
   }
 
   .ip-hero-actions {

@@ -810,7 +810,7 @@ export default function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="focus-card">
-            <div className="focus-icon"><Icon name="target" size={15} /></div>
+            <div className="focus-icon editorial-index" aria-hidden="true">01</div>
             <div>
               <strong>{l('Make it happen.', 'Wujudkan nyata.')}</strong>
               <p>{l('Small actions. Real evidence.', 'Langkah kecil. Bukti nyata.')}</p>

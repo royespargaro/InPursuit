@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useModalFocus } from '../hooks/useModalFocus';
-import { Sparkles, X } from './Icon';
+import { X } from './Icon';
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
 
@@ -62,7 +62,7 @@ export function SectionTitle({
 export function Empty({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
     <div className="empty-state">
-      <div className="empty-mark"><Sparkles size={19} /></div>
+      <div className="empty-mark editorial-index" aria-hidden="true">00</div>
       <h3>{title}</h3>
       <p>{body}</p>
       {action}

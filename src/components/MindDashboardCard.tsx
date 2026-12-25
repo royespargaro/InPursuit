@@ -183,7 +183,7 @@ export function MindDashboardCard({
           type="button"
           onClick={onOpen}
           aria-label={l('Open Mind Architecture constellation', 'Buka konstelasi Arsitektur Pikiran')}
-          className="group relative md:col-span-5 h-36 w-full overflow-hidden rounded-[10px] border border-white/[0.1] bg-[radial-gradient(60%_75%_at_50%_45%,rgba(255,106,0,0.1),transparent_65%),radial-gradient(50%_60%_at_18%_20%,rgba(35,77,204,0.12),transparent_65%),#06070a] text-left transition-colors hover:border-[#d4ff3a]/50 focus-visible:outline-none will-change-transform"
+          className="group relative md:col-span-5 h-36 w-full overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#040507] text-left transition-colors hover:border-[#d4ff3a]/50 focus-visible:outline-none will-change-transform"
         >
           <canvas
             ref={canvasRef}
@@ -223,12 +223,12 @@ export function MindDashboardCard({
                   `Jelajahi konstelasi intelektual, atlas domain, pola pikir, dan buku besar bukti di ${domainCount} disiplin ilmu.`,
                 )}
           </p>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.08] pt-3 font-mono text-[11px] tabular-nums text-[#c8ced8]">
-            <span><strong className="font-semibold text-[#f5f5f3]">{nodeCount}</strong> {l('nodes', 'simpul')}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.08] pt-3 font-mono text-[11px] tabular-nums text-[#9ba3b0]">
+            <span><strong className="font-medium text-[#f5f5f3]">{nodeCount}</strong> {l('nodes', 'simpul')}</span>
             <span className="text-white/20" aria-hidden="true">·</span>
-            <span><strong className="font-semibold text-[#f5f5f3]">{edgeCount}</strong> {l('connections', 'koneksi')}</span>
+            <span><strong className="font-medium text-[#f5f5f3]">{edgeCount}</strong> {l('connections', 'koneksi')}</span>
             <span className="text-white/20" aria-hidden="true">·</span>
-            <span><strong className="font-semibold text-[#f5f5f3]">{domainCount}</strong> {l('disciplines', 'disiplin')}</span>
+            <span><strong className="font-medium text-[#f5f5f3]">{domainCount}</strong> {l('disciplines', 'disiplin')}</span>
           </div>
         </div>
       </div>
