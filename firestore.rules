@@ -64,7 +64,12 @@ service cloud.firestore {
         && ug.keys().hasOnly(['statement', 'pillars', 'updatedAt'])
         && ug.statement is string && ug.statement.size() <= 400
         && ug.pillars is list && ug.pillars.size() <= 6
-        && (ug.pillars.size() == 0 || (ug.pillars[0] is string && ug.pillars[0].size() <= 40))
+        && (ug.pillars.size() < 1 || (ug.pillars[0] is string && ug.pillars[0].size() <= 40))
+        && (ug.pillars.size() < 2 || (ug.pillars[1] is string && ug.pillars[1].size() <= 40))
+        && (ug.pillars.size() < 3 || (ug.pillars[2] is string && ug.pillars[2].size() <= 40))
+        && (ug.pillars.size() < 4 || (ug.pillars[3] is string && ug.pillars[3].size() <= 40))
+        && (ug.pillars.size() < 5 || (ug.pillars[4] is string && ug.pillars[4].size() <= 40))
+        && (ug.pillars.size() < 6 || (ug.pillars[5] is string && ug.pillars[5].size() <= 40))
         && isValidTimestampStr(ug.updatedAt);
     }
 
@@ -140,11 +145,12 @@ service cloud.firestore {
     // v4 lightweight workspace metadata doc
     function isValidV4Meta(data) {
       return data.keys().hasAll(['schemaVersion', 'migrationStatus', 'updatedAt'])
-        && data.keys().hasOnly(['schemaVersion', 'migrationStatus', 'migratedFromSchema', 'updatedAt'])
+        && data.keys().hasOnly(['schemaVersion', 'migrationStatus', 'migratedFromSchema', 'ultimateGoal', 'updatedAt'])
         && data.schemaVersion is int
         && data.schemaVersion == 4
         && data.migrationStatus in ['pending', 'completed']
         && (!('migratedFromSchema' in data) || (data.migratedFromSchema is int && data.migratedFromSchema == 3))
+        && (!('ultimateGoal' in data) || isValidUltimateGoal(data.ultimateGoal))
         && isValidTimestampStr(data.updatedAt);
     }
 
@@ -469,12 +475,14 @@ service cloud.firestore {
               'schemaVersion',
               'migrationStatus',
               'migratedFromSchema',
+              'ultimateGoal',
               'updatedAt'
             ])
             && incoming().diff(existing()).changedKeys().hasOnly([
               'schemaVersion',
               'migrationStatus',
               'migratedFromSchema',
+              'ultimateGoal',
               'updatedAt'
             ])
           )

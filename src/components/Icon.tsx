@@ -14,7 +14,9 @@ import {
   ChevronRight as LucideChevronRight,
   Circle as LucideCircle,
   Clock3 as LucideClock3,
+  Compass as LucideCompass,
   Download as LucideDownload,
+  FileInput as LucideFileInput,
   FileText as LucideFileText,
   Flag as LucideFlag,
   FolderKanban as LucideFolderKanban,
@@ -28,7 +30,6 @@ import {
   Search as LucideSearch,
   Settings2 as LucideSettings2,
   SlidersHorizontal as LucideSlidersHorizontal,
-  Sparkles as LucideSparkles,
   Target as LucideTarget,
   Trash2 as LucideTrash2,
   Upload as LucideUpload,
@@ -71,7 +72,7 @@ const ICON_MAP = {
   search: LucideSearch,
   settings: LucideSettings2,
   trash: LucideTrash2,
-  spark: LucideSparkles,
+  spark: LucideCompass,
   target: LucideTarget,
   clock: LucideClock3,
   circle: LucideCircle,
@@ -119,7 +120,9 @@ export const RotateCcw = LucideRotateCcw;
 export const Search = LucideSearch;
 export const Settings2 = LucideSettings2;
 export const SlidersHorizontal = LucideSlidersHorizontal;
-export const Sparkles = LucideSparkles;
+export const Compass = LucideCompass;
+export const FileInput = LucideFileInput;
+export const Sparkles = LucideCompass;
 export const Target = LucideTarget;
 export const Trash2 = LucideTrash2;
 export const Upload = LucideUpload;

@@ -810,7 +810,7 @@ export default function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="focus-card">
-            <div className="focus-icon"><Icon name="zap" size={15} /></div>
+            <div className="focus-icon"><Icon name="target" size={15} /></div>
             <div>
               <strong>{l('Make it happen.', 'Wujudkan nyata.')}</strong>
               <p>{l('Small actions. Real evidence.', 'Langkah kecil. Bukti nyata.')}</p>
@@ -818,7 +818,7 @@ export default function App() {
           </div>
           <div className="sidebar-actions">
             <button type="button" onClick={() => setShowPlanImport(true)}>
-              <Icon name="spark" size={15} /> {l('Import plan', 'Impor rencana')}
+              <Icon name="file-text" size={15} /> {l('Import plan', 'Impor rencana')}
             </button>
             <button
               type="button"

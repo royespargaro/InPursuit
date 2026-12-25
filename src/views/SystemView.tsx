@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import {
   ArrowUpRight,
   Download,
+  FileInput,
   Settings2,
-  Sparkles,
   Upload,
 } from '../components/Icon';
 import Icon from '../components/Icon';
@@ -56,16 +56,14 @@ export function SystemView({
   const syncLabel = !user
     ? l('Local only', 'Lokal saja')
     : syncStatus === 'synced'
-      ? l('Cloud synced', 'Tersinkron ke cloud')
+      ? l('Cloud direct', 'Cloud langsung')
       : syncStatus === 'syncing' || syncStatus === 'hydrating'
         ? l('Syncing…', 'Menyinkronkan…')
         : syncStatus === 'offline'
-          ? l('Offline queue', 'Antrean luring')
-          : syncStatus === 'conflict'
-            ? l('Needs review', 'Perlu ditinjau')
-            : syncStatus === 'error'
-              ? l('Sync paused', 'Sinkronisasi dijeda')
-              : l('Ready', 'Siap');
+          ? l('Offline (cached)', 'Luring (cache SDK)')
+          : syncStatus === 'error'
+            ? l('Sync paused', 'Sinkronisasi dijeda')
+            : l('Ready', 'Siap');
 
   const cooldownActive = syncErrorKind === 'quota-exceeded';
   const formattedLastSync = lastSyncedAt
@@ -95,11 +93,11 @@ export function SystemView({
             {user
               ? pendingSync
                 ? l(
-                    `${Math.max(pendingChangesCount, 1)} change${pendingChangesCount === 1 ? '' : 's'} queued locally`,
-                    `${Math.max(pendingChangesCount, 1)} perubahan antre secara lokal`,
+                    `${Math.max(pendingChangesCount, 1)} change${pendingChangesCount === 1 ? '' : 's'} syncing to Firebase`,
+                    `${Math.max(pendingChangesCount, 1)} perubahan sedang dikirim ke Firebase`,
                   )
                 : l(`Last confirmed: ${formattedLastSync}`, `Konfirmasi terakhir: ${formattedLastSync}`)
-              : l('Saved in this browser. Sign in for cloud sync.', 'Tersimpan di browser ini. Masuk untuk sinkronisasi cloud.')}
+              : l('Saved in this browser. Sign in for cloud storage.', 'Tersimpan di browser ini. Masuk untuk penyimpanan cloud.')}
           </small>
         </div>
 
@@ -132,12 +130,12 @@ export function SystemView({
 
         <div className="review-metric">
           <span>{l('Schema & integrity', 'Skema & integritas')}</span>
-          <b>v{incompatibleSchema ?? data.schemaVersion}</b>
+          <b>v{user ? 4 : (incompatibleSchema ?? data.schemaVersion)}</b>
           <small>
-            {incompatibleSchema !== null
-              ? l('Locked for safety — export recovery backup', 'Terkunci demi keamanan — ekspor cadangan pemulihan')
-              : cooldownActive
-                ? l('Quota cooldown active — editing stays safe locally', 'Jeda kuota aktif — penyuntingan tetap aman secara lokal')
+            {cooldownActive
+              ? l('Quota cooldown active — cloud writes resume after reset', 'Jeda kuota aktif — penulisan cloud berlanjut setelah reset')
+              : user
+                ? l(`Firebase per-item · ${counts.lifeAreas} life areas · ${counts.reviews} reviews`, `Firebase per-item · ${counts.lifeAreas} area hidup · ${counts.reviews} evaluasi`)
                 : l(`${counts.lifeAreas} life areas · ${counts.reviews} reviews`, `${counts.lifeAreas} area hidup · ${counts.reviews} evaluasi`)}
           </small>
         </div>
@@ -158,7 +156,7 @@ export function SystemView({
 
         <div className="flex flex-wrap gap-2.5 pt-1">
           <Button variant="solid" onClick={onOpenImportPlan}>
-            <Sparkles size={15} /> {l('Import plan', 'Impor rencana')}
+            <FileInput size={15} /> {l('Import plan', 'Impor rencana')}
           </Button>
           <Button variant="outline" onClick={onExportBackup}>
             <Download size={15} /> {l('Export backup', 'Ekspor cadangan')}
@@ -174,8 +172,8 @@ export function SystemView({
         {syncErrorKind && syncErrorKind !== 'none' && (
           <p className="mt-3 text-xs text-white/55">
             {l(
-              `Current sync state: ${syncErrorKind}. All edits remain safely saved on this device until cloud sync resumes.`,
-              `Status sinkronisasi saat ini: ${syncErrorKind}. Semua perubahan tetap tersimpan aman di perangkat ini hingga sinkronisasi pulih.`,
+              `Current sync state: ${syncErrorKind}. Firebase is your single source of truth; retry once connected or quota resets.`,
+              `Status sinkronisasi saat ini: ${syncErrorKind}. Firebase adalah sumber data tunggal Anda; coba lagi saat terhubung atau kuota direset.`,
             )}
           </p>
         )}

@@ -48,6 +48,12 @@ export interface MigrationPlanReport {
 
 const MAX_BATCH_OPS = 400;
 
+export function habitLogEntryKey(log: HabitLog, weeklyHabitIds: ReadonlySet<string>): string {
+  return weeklyHabitIds.has(log.habitId) && log.status === 'done'
+    ? `${log.habitId}_${log.date}_${log.id}`
+    : `${log.habitId}_${log.date}`;
+}
+
 /**
  * Pure, deterministic conversion from monolithic v3 AppData to normalized v4 subcollection documents.
  * Safe to run repeatedly (idempotent) without mutating source data.
@@ -66,10 +72,7 @@ export function buildV4DocumentsFromV3(source: AppData): V4WorkspaceBundle {
       bucket = {};
       monthMap.set(month, bucket);
     }
-    const entryKey =
-      weeklyHabitIds.has(log.habitId) && log.status === 'done'
-        ? `${log.habitId}_${log.date}_${log.id}`
-        : `${log.habitId}_${log.date}`;
+    const entryKey = habitLogEntryKey(log, weeklyHabitIds);
     bucket[entryKey] = {
       id: log.id,
       habitId: log.habitId,
@@ -87,6 +90,7 @@ export function buildV4DocumentsFromV3(source: AppData): V4WorkspaceBundle {
       schemaVersion: 4,
       migrationStatus: 'completed',
       migratedFromSchema: 3,
+      ...(clean.ultimateGoal ? { ultimateGoal: clean.ultimateGoal } : {}),
       updatedAt,
     },
     lifeAreas: clean.lifeAreas,
@@ -123,6 +127,7 @@ export function reconstructV3FromV4(bundle: V4WorkspaceBundle): AppData {
     dailyPlans: bundle.dailyPlans,
     dailyReviews: bundle.dailyReviews,
     ...(bundle.personalOS ? { personalOS: bundle.personalOS } : {}),
+    ...(bundle.meta.ultimateGoal ? { ultimateGoal: bundle.meta.ultimateGoal } : {}),
     updatedAt: bundle.meta.updatedAt,
   });
 }

@@ -1,4 +1,4 @@
-import { Activity, ArrowUpRight, BrainCircuit, CheckCircle2, CircleDashed, Flag, Layers3, Target, Zap } from 'lucide-react';
+import { Activity, ArrowUpRight, BrainCircuit, CheckCircle2, CircleDashed, Flag, Layers3, Target } from 'lucide-react';
 import type { AppData } from '../../../types';
 import type { HypothesisDecision, KnowledgeDataset } from '../types/knowledge';
 import { computeExecutionIntelligence } from '../utils/executionIntelligence';
@@ -119,7 +119,7 @@ export function ExecutionIntelligencePanel({
             <span className="font-mono text-[10px] text-[#7f8794]">Explainable · reviewable</span>
           </div>
           {intelligence.recommendations.length === 0 ? (
-            <div className="flex items-center gap-2 py-4 text-xs text-[#72e3a8]"><Zap className="h-4 w-4" /> No structural gaps detected in the current links.</div>
+            <div className="flex items-center gap-2 py-4 text-xs text-[#72e3a8]"><CheckCircle2 className="h-4 w-4" /> No structural gaps detected in the current links.</div>
           ) : (
             <div className="divide-y divide-white/[0.07]">
               {intelligence.recommendations.map((recommendation) => (

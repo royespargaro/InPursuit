@@ -1,5 +1,31 @@
-import { collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
-import type { AppData, SyncErrorKind, WorkspaceMetaV4 } from '../types';
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  runTransaction,
+  setDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import type {
+  AppData,
+  DailyPlan,
+  DailyReview,
+  Goal,
+  Habit,
+  HabitLog,
+  HabitLogMonthDoc,
+  LifeArea,
+  PersonalOSData,
+  Project,
+  SyncErrorKind,
+  Task,
+  WorkspaceMetaV4,
+} from '../types';
 import {
   classifyRemoteSnapshot,
   clearProjectQuotaCooldown,
@@ -11,6 +37,7 @@ import {
   stripUndefinedDeep,
 } from './appStore';
 import { auth, db } from './firebase';
+import { habitLogEntryKey, reconstructV3FromV4 } from './migrationV4';
 
 export enum OperationType {
   CREATE = 'create',
@@ -291,6 +318,9 @@ export function prepareFirestorePayload(data: AppData, syncVersion?: number): Ap
   if (sanitized.personalOS) {
     payload.personalOS = sanitized.personalOS;
   }
+  if (sanitized.ultimateGoal) {
+    payload.ultimateGoal = sanitized.ultimateGoal;
+  }
   if (sanitized.tombstones) {
     payload.tombstones = sanitized.tombstones;
   }
@@ -412,6 +442,502 @@ export const syncToFirestore = async (
       throw error;
     }
     throw handleFirestoreError(error, OperationType.WRITE, path);
+  }
+};
+
+export type V4RemoteEvent =
+  | {
+      kind: 'empty';
+      fromCache: boolean;
+      hasPendingWrites: boolean;
+    }
+  | {
+      kind: 'v3-needs-migration';
+      data: AppData;
+      syncVersion: number;
+      fromCache: boolean;
+      hasPendingWrites: boolean;
+    }
+  | {
+      kind: 'v4-data';
+      data: AppData;
+      meta: WorkspaceMetaV4;
+      fromCache: boolean;
+      hasPendingWrites: boolean;
+    };
+
+export interface V4DeltaWriteResult {
+  opsCount: number;
+  updatedAt: string;
+}
+
+const V4_QUERY_LIMITS = {
+  lifeAreas: 50,
+  goals: 200,
+  projects: 200,
+  tasks: 1000,
+  habits: 100,
+  habitLogMonths: 120,
+  dailyPlans: 1000,
+  dailyReviews: 1000,
+} as const;
+
+const MAX_BATCH_OPS = 400;
+
+function canonicalEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined || a === null || b === null) return false;
+  return JSON.stringify(stripUndefinedDeep(a)) === JSON.stringify(stripUndefinedDeep(b));
+}
+
+function groupHabitLogsByMonth(
+  logs: HabitLog[],
+  weeklyHabitIds: ReadonlySet<string>,
+): Map<string, Record<string, HabitLog>> {
+  const map = new Map<string, Record<string, HabitLog>>();
+  for (const log of logs) {
+    const month = log.date.slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) continue;
+    let bucket = map.get(month);
+    if (!bucket) {
+      bucket = {};
+      map.set(month, bucket);
+    }
+    const key = habitLogEntryKey(log, weeklyHabitIds);
+    bucket[key] = {
+      id: log.id,
+      habitId: log.habitId,
+      date: log.date,
+      status: log.status,
+    };
+  }
+  return map;
+}
+
+/**
+ * Initializes a fresh v4 metadata root document for a brand-new user account.
+ */
+export const initializeEmptyV4Workspace = async (uid: string): Promise<WorkspaceMetaV4> => {
+  const updatedAt = new Date().toISOString().slice(0, 40);
+  const meta: WorkspaceMetaV4 = {
+    schemaVersion: 4,
+    migrationStatus: 'completed',
+    updatedAt,
+  };
+  const path = `users/${uid}`;
+  try {
+    await setDoc(doc(db, 'users', uid), meta);
+    return meta;
+  } catch (error) {
+    throw handleFirestoreError(error, OperationType.CREATE, path);
+  }
+};
+
+/**
+ * Live real-time listener for a user's v4 subcollection workspace.
+ * - Reports `empty` when `users/{uid}` does not exist.
+ * - Reports `v3-needs-migration` when `users/{uid}` is still schema v2/v3 so the caller can auto-migrate.
+ * - Once `users/{uid}` is schema v4, subscribes to all 8 subcollections + `personalOS/default`,
+ *   waiting for the initial snapshot barrier before emitting the complete assembled workspace.
+ */
+export const subscribeToV4Workspace = (
+  uid: string,
+  callback: (event: V4RemoteEvent) => void,
+  onError: (error: Error, offline: boolean) => void = error => console.error('InPursuit cloud sync failed:', error),
+) => {
+  let disposed = false;
+  let subUnsubs: Array<() => void> = [];
+  let latestMeta: WorkspaceMetaV4 | null = null;
+  let metaFromCache = false;
+  let metaPending = false;
+  let subListenersAttached = false;
+
+  const ready = new Set<string>();
+  const cacheFlags = new Map<string, boolean>();
+  const pendingFlags = new Map<string, boolean>();
+
+  let lifeAreas: LifeArea[] = [];
+  let goals: Goal[] = [];
+  let projects: Project[] = [];
+  let tasks: Task[] = [];
+  let habits: Habit[] = [];
+  let habitLogMonths: HabitLogMonthDoc[] = [];
+  let dailyPlans: DailyPlan[] = [];
+  let dailyReviews: DailyReview[] = [];
+  let personalOS: PersonalOSData | undefined;
+
+  const EXPECTED_PARTS = [
+    'lifeAreas',
+    'goals',
+    'projects',
+    'tasks',
+    'habits',
+    'habitLogMonths',
+    'dailyPlans',
+    'dailyReviews',
+    'personalOS',
+  ] as const;
+
+  const emitV4IfReady = () => {
+    if (disposed || !latestMeta) return;
+    if (ready.size < EXPECTED_PARTS.length) return;
+    const fromCache = metaFromCache || [...cacheFlags.values()].some(Boolean);
+    const hasPendingWrites = metaPending || [...pendingFlags.values()].some(Boolean);
+    const assembled = reconstructV3FromV4({
+      meta: latestMeta,
+      lifeAreas,
+      goals,
+      projects,
+      tasks,
+      habits,
+      habitLogMonths,
+      dailyPlans,
+      dailyReviews,
+      ...(personalOS ? { personalOS } : {}),
+    });
+    callback({
+      kind: 'v4-data',
+      data: assembled,
+      meta: latestMeta,
+      fromCache,
+      hasPendingWrites,
+    });
+  };
+
+  const reportError = (error: unknown, op: OperationType, path: string) => {
+    if (disposed) return;
+    const offline = isOfflineError(error);
+    const wrapped = handleFirestoreError(error, op, path);
+    onError(wrapped, offline);
+  };
+
+  const detachSubListeners = () => {
+    for (const unsub of subUnsubs) {
+      unsub();
+    }
+    subUnsubs = [];
+    subListenersAttached = false;
+    ready.clear();
+    cacheFlags.clear();
+    pendingFlags.clear();
+  };
+
+  const attachSubListeners = () => {
+    if (subListenersAttached || disposed) return;
+    subListenersAttached = true;
+
+    const watchCollection = <T,>(
+      name: (typeof EXPECTED_PARTS)[number],
+      maxDocs: number,
+      assign: (items: T[]) => void,
+    ) => {
+      const path = `users/${uid}/${name}`;
+      const q = query(collection(db, 'users', uid, name), limit(maxDocs));
+      const unsub = onSnapshot(
+        q,
+        { includeMetadataChanges: true },
+        snap => {
+          if (disposed) return;
+          assign(snap.docs.map(d => d.data() as T));
+          ready.add(name);
+          cacheFlags.set(name, snap.metadata.fromCache);
+          pendingFlags.set(name, snap.metadata.hasPendingWrites);
+          emitV4IfReady();
+        },
+        err => reportError(err, OperationType.LIST, path),
+      );
+      subUnsubs.push(unsub);
+    };
+
+    watchCollection<LifeArea>('lifeAreas', V4_QUERY_LIMITS.lifeAreas, items => {
+      lifeAreas = items;
+    });
+    watchCollection<Goal>('goals', V4_QUERY_LIMITS.goals, items => {
+      goals = items;
+    });
+    watchCollection<Project>('projects', V4_QUERY_LIMITS.projects, items => {
+      projects = items;
+    });
+    watchCollection<Task>('tasks', V4_QUERY_LIMITS.tasks, items => {
+      tasks = items;
+    });
+    watchCollection<Habit>('habits', V4_QUERY_LIMITS.habits, items => {
+      habits = items;
+    });
+    watchCollection<HabitLogMonthDoc>('habitLogMonths', V4_QUERY_LIMITS.habitLogMonths, items => {
+      habitLogMonths = items;
+    });
+    watchCollection<DailyPlan>('dailyPlans', V4_QUERY_LIMITS.dailyPlans, items => {
+      dailyPlans = items;
+    });
+    watchCollection<DailyReview>('dailyReviews', V4_QUERY_LIMITS.dailyReviews, items => {
+      dailyReviews = items;
+    });
+
+    const osPath = `users/${uid}/personalOS/default`;
+    const osUnsub = onSnapshot(
+      doc(db, 'users', uid, 'personalOS', 'default'),
+      { includeMetadataChanges: true },
+      snap => {
+        if (disposed) return;
+        personalOS = snap.exists() ? (snap.data() as PersonalOSData) : undefined;
+        ready.add('personalOS');
+        cacheFlags.set('personalOS', snap.metadata.fromCache);
+        pendingFlags.set('personalOS', snap.metadata.hasPendingWrites);
+        emitV4IfReady();
+      },
+      err => reportError(err, OperationType.GET, osPath),
+    );
+    subUnsubs.push(osUnsub);
+  };
+
+  const rootPath = `users/${uid}`;
+  const unsubRoot = onSnapshot(
+    doc(db, 'users', uid),
+    { includeMetadataChanges: true },
+    snapshot => {
+      if (disposed) return;
+      const fromCache = snapshot.metadata.fromCache;
+      const hasPendingWrites = snapshot.metadata.hasPendingWrites;
+
+      if (!snapshot.exists()) {
+        detachSubListeners();
+        latestMeta = null;
+        callback({ kind: 'empty', fromCache, hasPendingWrites });
+        return;
+      }
+
+      const raw: unknown = snapshot.data();
+      const classified = classifyRemoteSnapshot(raw);
+      if (classified.kind === 'valid-v3') {
+        detachSubListeners();
+        latestMeta = null;
+        callback({
+          kind: 'v3-needs-migration',
+          data: classified.data,
+          syncVersion: classified.syncVersion,
+          fromCache,
+          hasPendingWrites,
+        });
+        return;
+      }
+
+      if (classified.kind === 'incompatible-v4') {
+        const meta = classified.meta as WorkspaceMetaV4;
+        const rawUltimate =
+          raw && typeof raw === 'object' && 'ultimateGoal' in raw
+            ? (raw as { ultimateGoal?: WorkspaceMetaV4['ultimateGoal'] }).ultimateGoal
+            : undefined;
+        latestMeta = {
+          ...meta,
+          ...(rawUltimate ? { ultimateGoal: rawUltimate } : {}),
+        };
+        metaFromCache = fromCache;
+        metaPending = hasPendingWrites;
+        attachSubListeners();
+        emitV4IfReady();
+        return;
+      }
+
+      reportError(
+        new Error('The cloud backup has an unsupported or invalid data format.'),
+        OperationType.GET,
+        rootPath,
+      );
+    },
+    err => reportError(err, OperationType.GET, rootPath),
+  );
+
+  return () => {
+    disposed = true;
+    unsubRoot();
+    detachSubListeners();
+  };
+};
+
+/**
+ * Commits ONLY the documents/fields that changed between `prevData` and `nextData`
+ * directly to Firestore v4 subcollections. Zero monolithic rewrites, zero localStorage copies.
+ */
+export const commitV4DeltaToFirestore = async (
+  uid: string,
+  prevData: AppData,
+  nextData: AppData,
+): Promise<V4DeltaWriteResult> => {
+  const prev = sanitizeAppData(prevData);
+  const next = sanitizeAppData(nextData);
+  const updatedAt = (next.updatedAt || new Date().toISOString()).slice(0, 40);
+
+  type BatchOp =
+    | { kind: 'set'; path: string; ref: ReturnType<typeof doc>; data: Record<string, unknown>; merge?: boolean }
+    | { kind: 'update'; path: string; ref: ReturnType<typeof doc>; data: Record<string, unknown> }
+    | { kind: 'delete'; path: string; ref: ReturnType<typeof doc> };
+
+  const ops: BatchOp[] = [];
+
+  const diffCollection = <T extends object>(
+    subName: string,
+    prevItems: T[],
+    nextItems: T[],
+    getId: (item: T) => string,
+  ) => {
+    const prevMap = new Map(prevItems.map(item => [getId(item), item]));
+    const nextMap = new Map(nextItems.map(item => [getId(item), item]));
+
+    for (const [id, item] of nextMap.entries()) {
+      const oldItem = prevMap.get(id);
+      if (!oldItem || !canonicalEqual(oldItem, item)) {
+        const cleanDoc = stripUndefinedDeep({ ...item }) as Record<string, unknown>;
+        ops.push({
+          kind: 'set',
+          path: `users/${uid}/${subName}/${id}`,
+          ref: doc(db, 'users', uid, subName, id),
+          data: cleanDoc,
+        });
+      }
+    }
+    for (const id of prevMap.keys()) {
+      if (!nextMap.has(id)) {
+        ops.push({
+          kind: 'delete',
+          path: `users/${uid}/${subName}/${id}`,
+          ref: doc(db, 'users', uid, subName, id),
+        });
+      }
+    }
+  };
+
+  diffCollection('lifeAreas', prev.lifeAreas, next.lifeAreas, i => i.id);
+  diffCollection('goals', prev.goals, next.goals, i => i.id);
+  diffCollection('projects', prev.projects, next.projects, i => i.id);
+  diffCollection('tasks', prev.tasks, next.tasks, i => i.id);
+  diffCollection('habits', prev.habits, next.habits, i => i.id);
+  diffCollection('dailyPlans', prev.dailyPlans, next.dailyPlans, i => i.date);
+  diffCollection('dailyReviews', prev.dailyReviews, next.dailyReviews, i => i.date);
+
+  // Per-entry diffing inside monthly habit log buckets (concurrent ticks on different habits never collide)
+  const prevWeeklyIds = new Set(prev.habits.filter(h => h.cadence === 'weekly_count').map(h => h.id));
+  const nextWeeklyIds = new Set(next.habits.filter(h => h.cadence === 'weekly_count').map(h => h.id));
+  const prevMonths = groupHabitLogsByMonth(prev.habitLogs, prevWeeklyIds);
+  const nextMonths = groupHabitLogsByMonth(next.habitLogs, nextWeeklyIds);
+  const touchedMonths = new Set([...prevMonths.keys(), ...nextMonths.keys()]);
+
+  for (const month of touchedMonths) {
+    const oldEntries = prevMonths.get(month) ?? {};
+    const newEntries = nextMonths.get(month) ?? {};
+    const changedEntries: Record<string, HabitLog> = {};
+    const deletedKeys: string[] = [];
+
+    for (const [key, entry] of Object.entries(newEntries)) {
+      if (!oldEntries[key] || !canonicalEqual(oldEntries[key], entry)) {
+        changedEntries[key] = entry;
+      }
+    }
+    for (const key of Object.keys(oldEntries)) {
+      if (!newEntries[key]) {
+        deletedKeys.push(key);
+      }
+    }
+
+    if (Object.keys(changedEntries).length === 0 && deletedKeys.length === 0) continue;
+
+    const monthPath = `users/${uid}/habitLogMonths/${month}`;
+    const monthRef = doc(db, 'users', uid, 'habitLogMonths', month);
+
+    if (Object.keys(changedEntries).length > 0) {
+      ops.push({
+        kind: 'set',
+        path: monthPath,
+        ref: monthRef,
+        data: { month, logs: stripUndefinedDeep(changedEntries), updatedAt },
+        merge: true,
+      });
+    }
+    if (deletedKeys.length > 0) {
+      const updatePayload: Record<string, unknown> = { updatedAt };
+      for (const key of deletedKeys) {
+        updatePayload[`logs.${key}`] = deleteField();
+      }
+      ops.push({
+        kind: 'update',
+        path: monthPath,
+        ref: monthRef,
+        data: updatePayload,
+      });
+    }
+  }
+
+  // Personal OS singleton doc
+  if (!canonicalEqual(prev.personalOS, next.personalOS)) {
+    const osPath = `users/${uid}/personalOS/default`;
+    const osRef = doc(db, 'users', uid, 'personalOS', 'default');
+    if (next.personalOS) {
+      ops.push({
+        kind: 'set',
+        path: osPath,
+        ref: osRef,
+        data: stripUndefinedDeep({ ...next.personalOS }) as Record<string, unknown>,
+      });
+    } else if (prev.personalOS) {
+      ops.push({ kind: 'delete', path: osPath, ref: osRef });
+    }
+  }
+
+  // Ultimate Goal stored directly on the lightweight v4 root metadata document
+  if (!canonicalEqual(prev.ultimateGoal, next.ultimateGoal)) {
+    const rootPath = `users/${uid}`;
+    const rootRef = doc(db, 'users', uid);
+    if (next.ultimateGoal) {
+      ops.push({
+        kind: 'set',
+        path: rootPath,
+        ref: rootRef,
+        data: {
+          schemaVersion: 4,
+          migrationStatus: 'completed',
+          ultimateGoal: stripUndefinedDeep({ ...next.ultimateGoal }),
+          updatedAt,
+        },
+        merge: true,
+      });
+    } else {
+      ops.push({
+        kind: 'update',
+        path: rootPath,
+        ref: rootRef,
+        data: {
+          ultimateGoal: deleteField(),
+          updatedAt,
+        },
+      });
+    }
+  }
+
+  if (ops.length === 0) {
+    return { opsCount: 0, updatedAt };
+  }
+
+  let currentPath = ops[0].path;
+  try {
+    for (let i = 0; i < ops.length; i += MAX_BATCH_OPS) {
+      const slice = ops.slice(i, i + MAX_BATCH_OPS);
+      const batch = writeBatch(db);
+      for (const op of slice) {
+        currentPath = op.path;
+        if (op.kind === 'set') {
+          if (op.merge) batch.set(op.ref, op.data, { merge: true });
+          else batch.set(op.ref, op.data);
+        } else if (op.kind === 'update') {
+          batch.update(op.ref, op.data);
+        } else {
+          batch.delete(op.ref);
+        }
+      }
+      await batch.commit();
+    }
+    return { opsCount: ops.length, updatedAt };
+  } catch (error) {
+    throw handleFirestoreError(error, OperationType.WRITE, currentPath);
   }
 };
 

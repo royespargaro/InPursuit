@@ -220,15 +220,7 @@
 }
 
 .ip-hero-eyebrow-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--hero-accent);
-  box-shadow: 0 0 10px rgba(212, 255, 58, 0.72);
-}
-
-.ip-hero-shell[data-hero-theme='light'] .ip-hero-eyebrow-dot {
-  box-shadow: none;
+  display: none;
 }
 
 .ip-hero-headline {
@@ -291,7 +283,7 @@
   justify-content: center;
   gap: 10px;
   padding: 11px 20px;
-  border-radius: 12px;
+  border-radius: var(--radius-control, 10px);
   font-family: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
   font-size: 14.5px;
   font-weight: 600;
@@ -443,11 +435,11 @@
 
 .ip-hero-blurb {
   margin: 0;
-  padding-left: 16px;
-  border-left: 1px solid var(--hero-hairline-strong);
+  padding: 16px 0 0;
+  border-top: 1px solid var(--hero-hairline);
   font-family: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
-  font-size: clamp(15.5px, 1.35vw, 18.5px);
-  line-height: 1.55;
+  font-size: clamp(15px, 1.3vw, 17.5px);
+  line-height: 1.58;
   letter-spacing: -0.01em;
   color: var(--hero-ink);
   text-wrap: pretty;
@@ -602,10 +594,10 @@
 
   .ip-hero-mobile-blurb {
     font-size: 14.5px;
-    padding: 10px 12px;
-    background: color-mix(in srgb, var(--hero-bg) 74%, transparent);
-    border-left: 1px solid var(--hero-hairline-strong);
-    border-radius: 6px;
+    padding: 12px 14px;
+    background: color-mix(in srgb, var(--hero-bg) 78%, transparent);
+    border: 1px solid var(--hero-hairline);
+    border-radius: var(--radius-control, 10px);
   }
 
   .ip-hero-actions {

@@ -318,6 +318,7 @@ export interface WorkspaceMetaV4 {
   schemaVersion: 4;
   migrationStatus: 'pending' | 'completed';
   migratedFromSchema?: 3;
+  ultimateGoal?: UltimateGoal;
   updatedAt: string;
 }
 

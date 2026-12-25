@@ -3,7 +3,7 @@ import type { ConflictState } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
-import { Sparkles } from './Icon';
+import { AlertCircle } from './Icon';
 
 interface ConflictModalProps {
   conflict: ConflictState;
@@ -84,7 +84,7 @@ export function ConflictModal({ conflict, onResolve }: ConflictModalProps) {
             </h2>
           </div>
           <span className="focus-icon">
-            <Sparkles size={15} />
+            <AlertCircle size={15} />
           </span>
         </div>
 

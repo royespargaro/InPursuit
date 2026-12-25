@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Compass,
   Copy,
   Download,
   FileText,
   GitMerge,
   Plus,
   RotateCcw,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -474,7 +474,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                       }}
                       className="flex items-start gap-3 rounded-xl border border-[#d4ff3a]/35 bg-[#d4ff3a]/8 p-3.5 text-left hover:bg-[#d4ff3a]/14 transition-colors"
                     >
-                      <Sparkles className="h-4 w-4 text-[#d4ff3a] shrink-0 mt-0.5" />
+                      <Compass className="h-4 w-4 text-[#d4ff3a] shrink-0 mt-0.5" />
                       <div>
                         <p className="text-xs font-semibold text-[#f5f5f3]">
                           Seed from My InPursuit Goals
@@ -895,7 +895,7 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
                     onClick={() => void handleParseNotes(true)}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#d4ff3a] px-4 py-1.5 text-xs font-semibold text-black hover:bg-[#e2ff6e] transition-colors disabled:opacity-50"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <FileText className="h-3.5 w-3.5" />
                     <span>{isExtracting ? 'Extracting…' : 'Extract with AI'}</span>
                   </button>
                 )}

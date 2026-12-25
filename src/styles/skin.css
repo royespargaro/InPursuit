@@ -4,10 +4,10 @@
   --sk-ui: var(--font-sans, 'Instrument Sans', system-ui, sans-serif);
   --sk-mono: var(--font-mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
   --sk-lime: #d4ff3a;
-  --sk-r: 22px;
-  --sk-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.018) 42%, rgba(0, 0, 0, 0.35)), rgba(13, 14, 17, 0.9);
-  --sk-ring: linear-gradient(150deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.05) 34%, rgba(255, 255, 255, 0) 60%, rgba(255, 106, 0, 0.3));
-  --sk-fade: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  --sk-r: var(--radius-card, 16px);
+  --sk-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012) 44%, rgba(0, 0, 0, 0.28)), rgba(12, 13, 16, 0.88);
+  --sk-ring: linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 40%, rgba(255, 255, 255, 0) 70%);
+  --sk-fade: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
   font-family: var(--sk-ui);
 }
 
@@ -94,69 +94,26 @@ body {
 }
 
 .stat-card:nth-child(1) {
-  background: radial-gradient(120% 100% at 0% 100%, rgba(255, 106, 0, 0.3), transparent 68%), var(--sk-glass);
+  background: radial-gradient(110% 90% at 0% 100%, rgba(255, 106, 0, 0.09), transparent 70%), var(--sk-glass);
 }
 
 .stat-card:nth-child(2) {
-  background: radial-gradient(120% 100% at 100% 0%, rgba(40, 80, 230, 0.34), transparent 68%), var(--sk-glass);
+  background: radial-gradient(110% 90% at 100% 0%, rgba(35, 77, 204, 0.11), transparent 70%), var(--sk-glass);
 }
 
 .stat-card:nth-child(3) {
-  background: radial-gradient(100% 100% at 100% 100%, rgba(255, 255, 255, 0.09), transparent 68%), var(--sk-glass);
-}
-
-@supports (corner-shape: squircle) {
-  .panel,
-  .page-hero,
-  .stat-card,
-  .goal-card,
-  .project-card,
-  .habit-summary,
-  .review-metric,
-  .review-prompt,
-  .focus-card,
-  .sidebar {
-    corner-shape: squircle;
-    border-radius: calc(var(--sk-r) * 1.25);
-  }
-
-  .fh-root {
-    corner-shape: squircle;
-    border-radius: 30px;
-  }
-
-  .panel::before,
-  .stat-card::before,
-  .goal-card::before,
-  .project-card::before,
-  .habit-summary::before,
-  .review-metric::before,
-  .review-prompt::before,
-  .focus-card::before,
-  .sidebar::before,
-  .fh-root::after {
-    corner-shape: inherit;
-  }
+  background: radial-gradient(100% 90% at 100% 100%, rgba(255, 255, 255, 0.045), transparent 70%), var(--sk-glass);
 }
 
 .focus-card {
-  --sk-r: 18px;
+  --sk-r: var(--radius-card-inner, 12px);
 }
 
 .modal {
-  border: 0;
-  border-radius: 24px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), rgba(11, 11, 14, 0.98);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 60px rgba(0, 0, 0, 0.85);
-}
-
-@media (min-width: 768px) {
-  @supports (corner-shape: squircle) {
-    .modal {
-      corner-shape: squircle;
-      border-radius: 32px;
-    }
-  }
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-hero, 20px);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.01)), rgba(10, 11, 14, 0.98);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 28px 70px rgba(0, 0, 0, 0.88);
 }
 
 /* dividers fade out instead of ending in hard lines */
@@ -200,7 +157,7 @@ body {
     inset: 14px auto 14px 14px;
     width: 240px;
     border: 0;
-    border-radius: calc(var(--sk-r) * 1.15);
+    border-radius: var(--radius-hero, 20px);
     padding: 22px 14px 16px;
     background: var(--sk-glass);
     box-shadow: 0 24px 56px -28px #000, inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -236,21 +193,21 @@ body {
 }
 
 .nav-item {
-  border-radius: 999px;
-  padding: 10px 14px;
-  font-size: 14px;
-  color: #b9bec7;
+  border-radius: var(--radius-control, 10px);
+  padding: 10px 12px;
+  font-size: 13.5px;
+  color: #aeb5c0;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.06);
   color: #fff;
 }
 
 .nav-item.active {
-  background: linear-gradient(90deg, rgba(212, 255, 58, 0.2), rgba(212, 255, 58, 0.04));
+  background: rgba(212, 255, 58, 0.11);
   color: var(--sk-lime);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.18);
 }
 
 .avatar {
@@ -282,32 +239,33 @@ body {
 
 .local-badge-btn {
   border: 0;
-  border-radius: 999px;
-  padding: 5px 10px;
-  background: rgba(245, 158, 11, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.36);
+  border-radius: var(--radius-badge, 6px);
+  padding: 5px 9px;
+  background: rgba(245, 158, 11, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.3);
   color: #fcd34d;
   font-size: 10px;
   white-space: nowrap;
 }
 
 .tier-badge {
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(212, 255, 58, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.28);
+  padding: 3px 8px;
+  border-radius: var(--radius-badge, 6px);
+  background: rgba(212, 255, 58, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.24);
   color: var(--sk-lime);
   font-size: 10px;
   letter-spacing: 0.08em;
 }
 
-/* controls: pills, badges, and soft fields */
+/* controls: unified architectural corners */
 .ui-btn {
-  border-radius: 999px;
-  padding: 11px 18px;
+  border-radius: var(--radius-control, 10px);
+  padding: 10px 16px;
   min-height: 40px;
   font-family: var(--sk-ui);
   font-size: 13px;
+  font-weight: 500;
   will-change: transform;
 }
 
@@ -379,10 +337,10 @@ body {
 .field textarea,
 .field select {
   border: 0;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  padding: 12px 14px;
+  border-radius: var(--radius-control, 10px);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  padding: 11px 13px;
   font-size: 14px;
   color: #fff;
 }
@@ -392,25 +350,25 @@ body {
 .field textarea:focus,
 .field select:focus {
   outline: none;
-  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.7), 0 0 0 4px rgba(212, 255, 58, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.65), 0 0 0 3px rgba(212, 255, 58, 0.12);
 }
 
 .picker-item {
-  border-radius: 16px;
+  border-radius: var(--radius-control, 10px);
 }
 
 .count-pill {
   border: 0;
-  border-radius: 999px;
-  background: rgba(212, 255, 58, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.25);
-  padding: 5px 12px;
-  font-size: 12px;
+  border-radius: var(--radius-badge, 6px);
+  background: rgba(212, 255, 58, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.22);
+  padding: 4px 9px;
+  font-size: 11px;
 }
 
 .priority-tag {
-  border-radius: 999px;
-  padding: 4px 10px;
+  border-radius: var(--radius-badge, 6px);
+  padding: 3px 8px;
 }
 
 .focus-icon,
@@ -418,34 +376,35 @@ body {
 .empty-mark,
 .review-prompt-icon {
   border: 0;
-  border-radius: 14px;
-  background: rgba(212, 255, 58, 0.1);
+  border-radius: var(--radius-control, 10px);
+  background: rgba(212, 255, 58, 0.09);
   color: var(--sk-lime);
-  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.2);
 }
 
 .review-form-intro {
   border: 0;
-  border-radius: 18px;
-  background: rgba(212, 255, 58, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.2);
+  border-radius: var(--radius-card-inner, 12px);
+  background: rgba(212, 255, 58, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(212, 255, 58, 0.18);
 }
 
 .segmented {
   border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-control, 10px);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  padding: 3px;
 }
 
 .segmented button {
-  border-radius: 999px;
+  border-radius: calc(var(--radius-control, 10px) - 3px);
   font-size: 12px;
-  padding: 7px 14px;
+  padding: 6px 12px;
 }
 
 .segmented button.selected {
-  background: rgba(212, 255, 58, 0.16);
+  background: rgba(212, 255, 58, 0.14);
   color: var(--sk-lime);
 }
 
@@ -588,7 +547,7 @@ body {
   min-height: 36px;
   padding: 6px 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-control, 10px);
   background: rgba(255, 255, 255, 0.04);
   color: #b5bcc8;
   font-size: 12px;
@@ -934,33 +893,23 @@ body {
     width: auto;
     max-width: 520px;
     margin-inline: auto;
-    border: 0;
-    border-radius: 26px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-hero-mobile, 16px);
     padding: 5px 6px;
     height: 60px;
     z-index: 40;
-    background: #0c0d11;
-    box-shadow: 0 14px 32px -10px #000, inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    background: rgba(10, 11, 14, 0.96);
+    box-shadow: 0 14px 32px -10px #000, inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
   .mobile-nav::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: var(--sk-ring);
-    pointer-events: none;
-    z-index: 1;
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
+    display: none;
   }
 
   .mobile-nav-item {
     min-height: 48px;
     gap: 4px;
-    border-radius: 999px;
+    border-radius: var(--radius-control, 10px);
     z-index: 2;
   }
 

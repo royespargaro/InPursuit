@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { PursuitWorldView } from '../components/PursuitWorldView';
 import { OnboardingCard, type StarterTemplateOption } from '../components/OnboardingCard';
 import {
-  ArrowDown, ArrowUp, ArrowUpRight, Check, Plus, RotateCcw, Sparkles, Target, X,
+  ArrowDown, ArrowUp, ArrowUpRight, Check, FileInput, Plus, RotateCcw, Target, X,
 } from '../components/Icon';
 import { Button, cx, Empty, Progress, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
@@ -380,7 +380,7 @@ export function TodayView({
             </button>
             {onOpenImportPlan && (
               <Button variant="outline" onClick={onOpenImportPlan}>
-                <Sparkles size={14} /> {l('Import plan', 'Impor rencana')}
+                <FileInput size={14} /> {l('Import plan', 'Impor rencana')}
               </Button>
             )}
             <span className="count-pill">{visibleQueueItems.length}/{queueItems.length}</span>
@@ -519,7 +519,7 @@ export function TodayView({
           <Empty
             title={l('Nothing scheduled for today yet.', 'Belum ada yang dijadwalkan untuk hari ini.')}
             body={l('Tasks from your active phase, overdue work, and habits scheduled today appear here automatically.', 'Tugas dari fase aktif, tugas terlambat, dan kebiasaan hari ini muncul di sini otomatis.')}
-            action={onOpenImportPlan ? <Button variant="outline" onClick={onOpenImportPlan}><Sparkles size={14} /> {l('Import a plan', 'Impor rencana')}</Button> : undefined}
+            action={onOpenImportPlan ? <Button variant="outline" onClick={onOpenImportPlan}><FileInput size={14} /> {l('Import a plan', 'Impor rencana')}</Button> : undefined}
           />
         )}
         {hiddenQueueCount > 0 && (

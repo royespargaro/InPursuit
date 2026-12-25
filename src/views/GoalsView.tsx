@@ -1,5 +1,5 @@
 import { Compass } from 'lucide-react';
-import { ArrowUpRight, CalendarDays, Check, CheckCircle2, Plus, Settings2, Sparkles, Trash2 } from '../components/Icon';
+import { ArrowUpRight, CalendarDays, Check, CheckCircle2, FileInput, Plus, Settings2, Trash2 } from '../components/Icon';
 import { Button, cx, Empty, Progress, SectionTitle, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { Goal, LifeArea, Project, Task, UltimateGoal } from '../types';
@@ -53,7 +53,7 @@ export function GoalsView({
       >
         <div className="project-title-actions">
           {onOpenImportPlan && (
-            <Button variant="outline" onClick={onOpenImportPlan}><Sparkles size={14} /> {l('Import plan', 'Impor rencana')}</Button>
+            <Button variant="outline" onClick={onOpenImportPlan}><FileInput size={14} /> {l('Import plan', 'Impor rencana')}</Button>
           )}
           <Button variant="outline" onClick={onManageAreas}>{l('Manage areas', 'Kelola area')}</Button>
           <Button variant="solid" onClick={onAdd}><Plus size={15} /> {l('New goal', 'Tujuan baru')}</Button>

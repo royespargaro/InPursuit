@@ -8,7 +8,7 @@ import {
   PRO_TIER_MONTHLY_IDR,
 } from '../services/entitlementService';
 import { getReadableAuthError } from '../utils/authErrors';
-import { Sparkles, User, X } from './Icon';
+import { User, X } from './Icon';
 import { LegalModal } from './LegalModal';
 
 interface SettingsModalProps {
@@ -453,7 +453,7 @@ export const SettingsModal = ({
                 </button>
               ) : (
                 <button className="ui-btn ui-btn-solid" type="button" disabled={busy} onClick={handleSignIn}>
-                  <Sparkles size={15} /> {busy ? l('Connecting…', 'Menghubungkan…') : l('Sign in with Google', 'Masuk dengan Google')}
+                  <User size={15} /> {busy ? l('Connecting…', 'Menghubungkan…') : l('Sign in with Google', 'Masuk dengan Google')}
                 </button>
               )}
             </div>

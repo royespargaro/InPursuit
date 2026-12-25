@@ -11,9 +11,15 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: #050608;
-  border-top: 1px solid var(--fh-hairline);
-  border-bottom: 1px solid var(--fh-hairline);
+  background:
+    radial-gradient(62% 52% at 100% 0%, rgba(35, 77, 204, 0.11), transparent 72%),
+    radial-gradient(50% 44% at 0% 100%, rgba(255, 106, 0, 0.08), transparent 72%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.03), transparent 48%),
+    var(--surface-hero, #0a0b0e);
+  border: 1px solid var(--hairline-strong, rgba(255, 255, 255, 0.095));
+  border-radius: var(--radius-hero, 20px);
+  padding-inline: clamp(18px, 2.4vw, 28px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 24px 60px -36px rgba(0, 0, 0, 0.92);
   container-type: inline-size;
   color: var(--fh-ink);
 }
@@ -639,6 +645,8 @@
 @container (max-width: 639px) {
   .fh-root {
     min-height: auto;
+    border-radius: var(--radius-hero-mobile, 16px);
+    padding-inline: 16px;
   }
 
   .fh-hud {
