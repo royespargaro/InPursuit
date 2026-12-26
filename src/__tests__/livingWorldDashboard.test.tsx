@@ -242,9 +242,8 @@ describe('Living World mountain dashboard experience', () => {
     fireEvent.click(leftBtnAfter);
     expect(onEditGoal).toHaveBeenCalledWith('g-second');
 
-    // Mind Architecture stays 1 tap away inside Today's focus queue header
-    fireEvent.click(screen.getByRole('button', { name: /Open Mind Architecture/i }));
-    expect(onOpenMindArchitecture).toHaveBeenCalledTimes(1);
+    // Duplicate Open Mind Architecture button removed from Today's focus queue header
+    expect(screen.queryByRole('button', { name: /Open Mind Architecture/i })).toBeNull();
   });
 
   it('moves the hiker forward only for linked habits and hides pace marker when goal has no deadline', () => {

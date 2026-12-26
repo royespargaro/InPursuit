@@ -2,23 +2,13 @@ import { useMemo, useState } from 'react';
 import { PursuitWorldView } from '../components/PursuitWorldView';
 import { OnboardingCard, type StarterTemplateOption } from '../components/OnboardingCard';
 import {
-  ArrowDown, ArrowUp, ArrowUpRight, Check, FileInput, Plus, RotateCcw, Target, X,
+  ArrowDown, ArrowUp, ArrowUpRight, Check, FileInput, Plus, RotateCcw, X,
 } from '../components/Icon';
 import { Button, cx, Empty, Progress, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
 import { buildTodaySchedule } from '../utils/todayScheduler';
-
-const DAY_LABELS_ID: Record<string, string> = {
-  mon: 'Sen',
-  tue: 'Sel',
-  wed: 'Rab',
-  thu: 'Kam',
-  fri: 'Jum',
-  sat: 'Sab',
-  sun: 'Min',
-};
 
 type TaskTab = 'today' | 'upcoming' | 'nodate' | 'all' | 'skipped';
 
@@ -60,24 +50,6 @@ interface TodayViewProps {
   lastImportRecord?: PlanImportRecord | null;
   onUndoImport?: () => void;
 }
-
-type QueueItem =
-  | {
-      kind: 'habit';
-      key: string;
-      done: boolean;
-      sortRank: number;
-      habit: Habit;
-      weeklyCount: number;
-      todayCount: number;
-    }
-  | {
-      kind: 'task';
-      key: string;
-      done: boolean;
-      sortRank: number;
-      task: Task;
-    };
 
 const TODAY_QUEUE_CAP = 5;
 
@@ -180,69 +152,33 @@ export function TodayView({
     [activeHabits, data.habitLogs, today],
   );
 
-  // Auto-generated Today execution queue combining overdue, due today, active-phase (undated + this week), and scheduled habits
-  const queueItems = useMemo<QueueItem[]>(() => {
-    const items: QueueItem[] = [];
-    const priorityRank = new Map(priorityIds.map((id, idx) => [id, idx]));
-
-    for (const task of schedule.scheduledTasks) {
-      const done = task.status === 'done';
-      const pIdx = priorityRank.get(task.id);
-      const isOverdue = task.dueDate !== '' && task.dueDate < today;
-      const isDueToday = task.dueDate === today;
-      const isThisWeek = task.dueDate >= schedule.weekStart && task.dueDate <= schedule.weekEnd;
-      const priorityOffset = task.priority === 'high' ? 0 : task.priority === 'medium' ? 2 : 4;
-      const baseRank =
-        pIdx !== undefined
-          ? pIdx
-          : isOverdue
-            ? 5 + priorityOffset
-            : isDueToday
-              ? 10 + priorityOffset
-              : isThisWeek
-                ? 22 + priorityOffset
-                : 32 + priorityOffset;
-
-      items.push({
-        kind: 'task',
-        key: `task:${task.id}`,
-        done,
-        sortRank: (done ? 100 : 0) + baseRank,
-        task,
+  // Auto-generated Today execution queue for tasks only (habits live exclusively in the Habits panel).
+  // Tasks already pinned in Top 3 priorities are excluded here so nothing appears twice.
+  const queueTasks = useMemo<Task[]>(() => {
+    const pinnedSet = new Set(priorityIds);
+    const ranked = schedule.scheduledTasks
+      .filter(task => !pinnedSet.has(task.id))
+      .map(task => {
+        const done = task.status === 'done';
+        const isOverdue = task.dueDate !== '' && task.dueDate < today;
+        const isDueToday = task.dueDate === today;
+        const isThisWeek = task.dueDate >= schedule.weekStart && task.dueDate <= schedule.weekEnd;
+        const priorityOffset = task.priority === 'high' ? 0 : task.priority === 'medium' ? 2 : 4;
+        const baseRank = isOverdue
+          ? 5 + priorityOffset
+          : isDueToday
+            ? 10 + priorityOffset
+            : isThisWeek
+              ? 22 + priorityOffset
+              : 32 + priorityOffset;
+        return { task, sortRank: (done ? 100 : 0) + baseRank };
       });
-    }
 
-    for (const habit of activeHabits) {
-      if (skippedHabitIds.has(habit.id)) continue;
-      const done = completedHabitIds.has(habit.id);
-      const baseRank = habit.timeBlock?.start ? 16 : 26;
-      items.push({
-        kind: 'habit',
-        key: `habit:${habit.id}`,
-        done,
-        sortRank: (done ? 100 : 0) + baseRank,
-        habit,
-        weeklyCount: weeklyHabitCounts.get(habit.id) ?? 0,
-        todayCount: todayHabitCounts.get(habit.id) ?? 0,
-      });
-    }
+    return ranked.sort((a, b) => a.sortRank - b.sortRank).map(entry => entry.task);
+  }, [priorityIds, schedule.scheduledTasks, schedule.weekEnd, schedule.weekStart, today]);
 
-    return items.sort((a, b) => a.sortRank - b.sortRank);
-  }, [
-    activeHabits,
-    completedHabitIds,
-    priorityIds,
-    schedule.scheduledTasks,
-    schedule.weekEnd,
-    schedule.weekStart,
-    skippedHabitIds,
-    today,
-    todayHabitCounts,
-    weeklyHabitCounts,
-  ]);
-
-  const visibleQueueItems = queueExpanded ? queueItems : queueItems.slice(0, TODAY_QUEUE_CAP);
-  const hiddenQueueCount = Math.max(0, queueItems.length - TODAY_QUEUE_CAP);
+  const visibleQueueTasks = queueExpanded ? queueTasks : queueTasks.slice(0, TODAY_QUEUE_CAP);
+  const hiddenQueueCount = Math.max(0, queueTasks.length - TODAY_QUEUE_CAP);
 
   const suggestedPriorityTasks = useMemo(() => {
     const existingSet = new Set(priorityIds);
@@ -288,10 +224,6 @@ export function TodayView({
   const projectName = (id: string | null) => data.projects.find(p => p.id === id)?.title ?? l('Personal', 'Pribadi');
   const priorityLabel = (priority: Task['priority']) =>
     priority === 'high' ? l('high', 'tinggi') : priority === 'medium' ? l('medium', 'sedang') : l('low', 'rendah');
-  const formatFrequency = (freq: string) =>
-    freq === 'daily' ? l('daily', 'harian') : freq === 'weekly' ? l('weekly', 'mingguan') : freq;
-  const formatDays = (days: string[]) =>
-    days.map(d => (locale === 'id-ID' ? (DAY_LABELS_ID[d] ?? d) : d)).join(', ');
 
   const movePriority = (index: number, delta: -1 | 1) => {
     const target = index + delta;
@@ -326,15 +258,6 @@ export function TodayView({
         onOpenMindArchitecture={onOpenMindArchitecture}
         onOpenUltimateGoal={onOpenUltimateGoal}
       />
-      <section className="capacity-signal" aria-label={l('Planned workload capacity', 'Kapasitas beban rencana')}>
-        <div className="capacity-signal-copy">
-          <span className="eyebrow">{l('capacity check', 'cek kapasitas')}</span>
-          <b>{l('Your planned workload', 'Beban kerja terencana')}</b>
-          <small>{plannedWorkMinutes} / {capacityMinutes} {l('minutes estimated', 'menit estimasi')}</small>
-        </div>
-        <div className="capacity-signal-track"><span className={capacityLoad > 100 ? 'over' : ''} style={{ width: `${Math.min(100, capacityLoad)}%` }} /></div>
-        <strong className={capacityLoad > 100 ? 'over' : ''}>{capacityLoad}%</strong>
-      </section>
 
       {showOnboarding && (
         <OnboardingCard
@@ -365,11 +288,13 @@ export function TodayView({
             <h2>{l("Today's focus queue", 'Antrean fokus hari ini')}</h2>
           </div>
           <div className="project-title-actions">
-            {onOpenMindArchitecture && (
-              <button type="button" className="text-action" onClick={onOpenMindArchitecture}>
-                {l('Open Mind Architecture', 'Buka Arsitektur Pikiran')} <ArrowUpRight size={13} />
-              </button>
-            )}
+            <span
+              className={cx('capacity-inline', capacityLoad > 100 && 'over')}
+              aria-label={l('Planned workload capacity', 'Kapasitas beban rencana')}
+              title={l('Estimated open task workload vs daily capacity', 'Estimasi beban tugas terbuka dibanding kapasitas harian')}
+            >
+              {plannedWorkMinutes}/{capacityMinutes}m · {capacityLoad}%
+            </span>
             <button
               type="button"
               className={cx('rough-day-btn', roughDay && 'active')}
@@ -378,174 +303,20 @@ export function TodayView({
             >
               {l('Rough day', 'Hari berat')}
             </button>
-            {onOpenImportPlan && (
-              <Button variant="outline" onClick={onOpenImportPlan}>
-                <FileInput size={14} /> {l('Import plan', 'Impor rencana')}
-              </Button>
-            )}
-            <span className="count-pill">{visibleQueueItems.length}/{queueItems.length}</span>
+            <span className="count-pill">{visibleQueueTasks.length}/{queueTasks.length}</span>
           </div>
         </div>
-        {visibleQueueItems.length > 0 ? (
-          <div className="today-queue-list">
-            {visibleQueueItems.map(item => {
-              if (item.kind === 'habit') {
-                const { habit, weeklyCount, todayCount, done } = item;
-                const isWeeklyCount = habit.cadence === 'weekly_count';
-                const roughLabel = habit.minimumVersion?.trim() || habit.name;
-                const metaParts: string[] = [l('Habit', 'Kebiasaan')];
-                if (!roughDay) {
-                  if (isWeeklyCount && habit.targetCount) {
-                    metaParts.push(l(`${weeklyCount}/${habit.targetCount} this week`, `${weeklyCount}/${habit.targetCount} minggu ini`));
-                  } else if (habit.cadence === 'specific_days' && habit.days?.length) {
-                    metaParts.push(formatDays(habit.days));
-                  } else {
-                    metaParts.push(formatFrequency(habit.frequency));
-                  }
-                  if (habit.timeBlock) metaParts.push(`${habit.timeBlock.start}–${habit.timeBlock.end}`);
-                  if (habit.minimumVersion) metaParts.push(`Min: ${habit.minimumVersion}`);
-                }
 
-                return (
-                  <div className={cx('task-row', done && !isWeeklyCount && 'is-done')} key={item.key}>
-                    <button
-                      type="button"
-                      aria-label={done && !isWeeklyCount ? l(`Uncheck ${habit.name}`, `Batalkan centang ${habit.name}`) : l(`Check ${habit.name}`, `Centang ${habit.name}`)}
-                      className={cx('check-control', done && 'checked')}
-                      onClick={() => onToggleHabit(habit)}
-                    >
-                      {done && <Check size={14} />}
-                    </button>
-                    <div className="task-title-button">
-                      <b>{roughDay ? roughLabel : habit.name}</b>
-                      {!roughDay && <small>{metaParts.join(' · ')}</small>}
-                    </div>
-                    {isWeeklyCount && (
-                      <div className="weekly-habit-actions">
-                        {todayCount > 0 && onDecrementHabit && (
-                          <button
-                            type="button"
-                            className="habit-mini-btn"
-                            aria-label={l(`Remove one log for ${habit.name} today`, `Kurangi satu catatan ${habit.name} hari ini`)}
-                            onClick={() => onDecrementHabit(habit)}
-                          >
-                            -1
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="habit-mini-btn"
-                          aria-label={l(`Log ${habit.name} (+1)`, `Catat ${habit.name} (+1)`)}
-                          onClick={() => onToggleHabit(habit)}
-                        >
-                          +1
-                        </button>
-                        {habit.targetCount && (
-                          <span className="weekly-counter">
-                            {weeklyCount}/{habit.targetCount}
-                            {todayCount > 0 ? ` (${todayCount} ${l('today', 'hari ini')})` : ''}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              const { task, done } = item;
-              const isOverdue = task.status === 'todo' && task.dueDate !== '' && task.dueDate < today;
-              const isActivePhase = Boolean(task.projectId && activePhaseIds.has(task.projectId));
-              const scheduleNote = isOverdue
-                ? `${l('Overdue', 'Terlambat')} · ${shortDate(task.dueDate, locale)}`
-                : task.dueDate === today
-                  ? l('Due today', 'Jatuh tempo hari ini')
-                  : isActivePhase && task.dueDate
-                    ? `${l('Active phase', 'Fase aktif')} · ${shortDate(task.dueDate, locale)}`
-                    : isActivePhase
-                      ? l('Active phase · Undated', 'Fase aktif · Tanpa tanggal')
-                      : task.dueDate
-                        ? shortDate(task.dueDate, locale)
-                        : l('Undated', 'Tanpa tanggal');
-
-              const hasTargetQty = typeof task.targetQuantity === 'number' && task.targetQuantity > 0;
-              const completedQty = hasTargetQty
-                ? Math.max(0, task.completedQuantity ?? (task.status === 'done' ? task.targetQuantity! : 0))
-                : 0;
-              const metaParts = [projectName(task.projectId), scheduleNote, l(`${priorityLabel(task.priority)} priority`, `prioritas ${priorityLabel(task.priority)}`)];
-              if (hasTargetQty) metaParts.push(`${completedQty}/${task.targetQuantity}`);
-
-              return (
-                <div className={cx('task-row', done && 'is-done')} key={item.key}>
-                  <button
-                    type="button"
-                    aria-label={done ? l(`Uncheck ${task.title}`, `Batalkan centang ${task.title}`) : l(`Check ${task.title}`, `Centang ${task.title}`)}
-                    className={cx('check-control', done && 'checked')}
-                    onClick={() => onToggleTask(task)}
-                  >
-                    {done && <Check size={14} />}
-                  </button>
-                  <button type="button" className="task-title-button" onClick={() => onEditTask(task.id)}>
-                    <b>{task.title}</b>
-                    <small>{metaParts.join(' · ')}</small>
-                  </button>
-                  {hasTargetQty && (
-                    <div className="weekly-habit-actions" aria-label={l(`${task.title} quantity progress`, `Progres target ${task.title}`)}>
-                      <button
-                        type="button"
-                        className="habit-mini-btn"
-                        disabled={completedQty <= 0}
-                        aria-label={l(`Decrease progress for ${task.title} (-1)`, `Kurangi progres ${task.title} (-1)`)}
-                        onClick={() => onAdjustTaskQuantity?.(task, -1)}
-                      >
-                        -1
-                      </button>
-                      <span className="weekly-counter">{completedQty}/{task.targetQuantity}</span>
-                      <button
-                        type="button"
-                        className="habit-mini-btn"
-                        disabled={completedQty >= task.targetQuantity!}
-                        aria-label={l(`Increase progress for ${task.title} (+1)`, `Tambah progres ${task.title} (+1)`)}
-                        onClick={() => onAdjustTaskQuantity?.(task, 1)}
-                      >
-                        +1
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+        {/* Pinned Top 3 Priorities merged into the unified focus queue */}
+        <div className="queue-priorities-block" aria-label={l("Today's priorities", 'Prioritas hari ini')}>
+          <div className="queue-subhead">
+            <span className="eyebrow">{l('top 3 priorities', '3 prioritas utama')} · {priorityTasks.length}/3</span>
+            <button type="button" className="text-action" onClick={() => setShowPriorityPicker(v => !v)}>
+              {showPriorityPicker ? l('Done selecting', 'Selesai memilih') : l('Set priorities', 'Atur prioritas')}
+            </button>
           </div>
-        ) : (
-          <Empty
-            title={l('Nothing scheduled for today yet.', 'Belum ada yang dijadwalkan untuk hari ini.')}
-            body={l('Tasks from your active phase, overdue work, and habits scheduled today appear here automatically.', 'Tugas dari fase aktif, tugas terlambat, dan kebiasaan hari ini muncul di sini otomatis.')}
-            action={onOpenImportPlan ? <Button variant="outline" onClick={onOpenImportPlan}><FileInput size={14} /> {l('Import a plan', 'Impor rencana')}</Button> : undefined}
-          />
-        )}
-        {hiddenQueueCount > 0 && (
-          <button
-            type="button"
-            className="clear-priorities"
-            aria-expanded={queueExpanded}
-            onClick={() => setQueueExpanded(v => !v)}
-          >
-            {queueExpanded
-              ? l(`Collapse to top ${TODAY_QUEUE_CAP}`, `Ringkas ke ${TODAY_QUEUE_CAP} teratas`)
-              : l(
-                  `Show ${hiddenQueueCount} more today ${hiddenQueueCount === 1 ? 'item' : 'items'}`,
-                  `Tampilkan ${hiddenQueueCount} item lagi`,
-                )}
-          </button>
-        )}
-      </section>
 
-      <div className="today-columns">
-        <section className="panel priorities-panel">
-          <div className="panel-head">
-            <div><div className="eyebrow">{l('the essential', 'yang utama')}</div><h2>{l("Today's priorities", 'Prioritas hari ini')}</h2></div>
-            <span className="count-pill">{priorityTasks.length}/3</span>
-          </div>
-          {priorityTasks.length ? (
+          {priorityTasks.length > 0 && (
             <div className="priority-list">
               {priorityTasks.map((task, index) => (
                 <div className={cx('priority-row', task.status === 'done' && 'is-done')} key={task.id}>
@@ -601,12 +372,6 @@ export function TodayView({
                 </div>
               ))}
             </div>
-          ) : (
-            <div className="priority-empty">
-              <Target size={21} />
-              <p>{l('Nothing is in your top three yet.', 'Belum ada tugas di tiga prioritas utama.')}</p>
-              <span>{l('Pick up to three tasks that would make today count.', 'Pilih hingga tiga tugas yang membuat hari ini berarti.')}</span>
-            </div>
           )}
 
           {priorityIds.length < 3 && suggestedPriorityTasks.length > 0 && (
@@ -634,12 +399,6 @@ export function TodayView({
             </div>
           )}
 
-          <div className="panel-foot">
-            <Button variant="outline" onClick={() => setShowPriorityPicker(v => !v)}>
-              <Plus size={15} />{showPriorityPicker ? l('Done selecting', 'Selesai memilih') : l('Set priorities', 'Atur prioritas')}
-            </Button>
-            <span>{l('Limit yourself to three.', 'Batasi maksimal tiga.')}</span>
-          </div>
           {showPriorityPicker && (
             <div className="priority-picker">
               <div className="picker-top">
@@ -673,93 +432,193 @@ export function TodayView({
               )}
             </div>
           )}
-        </section>
+        </div>
 
-        <section className="panel habits-panel" aria-label={l('Habits', 'Kebiasaan')}>
-          <div className="panel-head">
-            <div><div className="eyebrow">{roughDay ? l('rough day · minimum versions', 'hari berat · versi minimum') : l('show up daily', 'hadir setiap hari')}</div><h2>{l('Habits', 'Kebiasaan')}</h2></div>
-            <span className="count-pill">{doneHabits}/{scheduledHabitsCount}</span>
-          </div>
-          {activeHabits.length ? (
-            <div className="habit-check-list">
-              {activeHabits.map(habit => {
-                const done = completedHabitIds.has(habit.id);
-                const skipped = skippedHabitIds.has(habit.id);
-                const isWeeklyCount = habit.cadence === 'weekly_count';
-                const weeklyCount = weeklyHabitCounts.get(habit.id) ?? 0;
-                const todayCount = todayHabitCounts.get(habit.id) ?? 0;
-                const displayLabel = roughDay ? (habit.minimumVersion?.trim() || habit.name) : habit.name;
-                const statusLabel =
-                  isWeeklyCount && habit.targetCount
-                    ? `${weeklyCount}/${habit.targetCount}${todayCount > 0 ? ` (+${todayCount})` : ''}`
-                    : done
-                      ? l('done', 'selesai')
-                      : skipped
-                        ? l('skipped', 'dilewati')
-                        : l('open', 'terbuka');
-                return (
-                  <div
-                    key={habit.id}
-                    className={cx('habit-check-row-wrap', done && !isWeeklyCount && 'is-done', skipped && 'is-skipped')}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onToggleHabit(habit)}
-                      className={cx('habit-check-row', done && !isWeeklyCount && 'is-done')}
-                      aria-pressed={done}
-                    >
-                      <span className={cx('habit-check', done && 'checked', skipped && 'skipped')}>
-                        {done ? <Check size={13} /> : skipped ? '–' : null}
-                      </span>
-                      <span>{displayLabel}</span>
-                      {!roughDay && <small>{statusLabel}</small>}
-                    </button>
-                    {isWeeklyCount && (
-                      <div className="weekly-habit-actions">
-                        {todayCount > 0 && onDecrementHabit && (
+        {/* Auto-scheduled tasks (excluding pinned Top 3 and excluding habits) */}
+        <div className="queue-scheduled-block">
+          {visibleQueueTasks.length > 0 ? (
+            <>
+              {priorityTasks.length > 0 && (
+                <div className="queue-subhead">
+                  <span className="eyebrow">{l('scheduled next', 'terjadwal berikutnya')}</span>
+                </div>
+              )}
+              <div className="today-queue-list">
+                {visibleQueueTasks.map(task => {
+                  const done = task.status === 'done';
+                  const isOverdue = task.status === 'todo' && task.dueDate !== '' && task.dueDate < today;
+                  const isActivePhase = Boolean(task.projectId && activePhaseIds.has(task.projectId));
+                  const scheduleNote = isOverdue
+                    ? `${l('Overdue', 'Terlambat')} · ${shortDate(task.dueDate, locale)}`
+                    : task.dueDate === today
+                      ? l('Due today', 'Jatuh tempo hari ini')
+                      : isActivePhase && task.dueDate
+                        ? `${l('Active phase', 'Fase aktif')} · ${shortDate(task.dueDate, locale)}`
+                        : isActivePhase
+                          ? l('Active phase · Undated', 'Fase aktif · Tanpa tanggal')
+                          : task.dueDate
+                            ? shortDate(task.dueDate, locale)
+                            : l('Undated', 'Tanpa tanggal');
+
+                  const hasTargetQty = typeof task.targetQuantity === 'number' && task.targetQuantity > 0;
+                  const completedQty = hasTargetQty
+                    ? Math.max(0, task.completedQuantity ?? (task.status === 'done' ? task.targetQuantity! : 0))
+                    : 0;
+                  const metaParts = [projectName(task.projectId), scheduleNote, l(`${priorityLabel(task.priority)} priority`, `prioritas ${priorityLabel(task.priority)}`)];
+                  if (hasTargetQty) metaParts.push(`${completedQty}/${task.targetQuantity}`);
+
+                  return (
+                    <div className={cx('task-row', done && 'is-done')} key={task.id}>
+                      <button
+                        type="button"
+                        aria-label={done ? l(`Uncheck ${task.title}`, `Batalkan centang ${task.title}`) : l(`Check ${task.title}`, `Centang ${task.title}`)}
+                        className={cx('check-control', done && 'checked')}
+                        onClick={() => onToggleTask(task)}
+                      >
+                        {done && <Check size={14} />}
+                      </button>
+                      <button type="button" className="task-title-button" onClick={() => onEditTask(task.id)}>
+                        <b>{task.title}</b>
+                        <small>{metaParts.join(' · ')}</small>
+                      </button>
+                      {hasTargetQty && (
+                        <div className="weekly-habit-actions" aria-label={l(`${task.title} quantity progress`, `Progres target ${task.title}`)}>
                           <button
                             type="button"
                             className="habit-mini-btn"
-                            aria-label={l(`Undo one ${habit.name} log today`, `Kurangi satu catatan ${habit.name} hari ini`)}
-                            onClick={() => onDecrementHabit(habit)}
+                            disabled={completedQty <= 0}
+                            aria-label={l(`Decrease progress for ${task.title} (-1)`, `Kurangi progres ${task.title} (-1)`)}
+                            onClick={() => onAdjustTaskQuantity?.(task, -1)}
                           >
                             -1
                           </button>
-                        )}
+                          <span className="weekly-counter">{completedQty}/{task.targetQuantity}</span>
+                          <button
+                            type="button"
+                            className="habit-mini-btn"
+                            disabled={completedQty >= task.targetQuantity!}
+                            aria-label={l(`Increase progress for ${task.title} (+1)`, `Tambah progres ${task.title} (+1)`)}
+                            onClick={() => onAdjustTaskQuantity?.(task, 1)}
+                          >
+                            +1
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : priorityTasks.length === 0 ? (
+            <Empty
+              title={l('Nothing scheduled for today yet.', 'Belum ada yang dijadwalkan untuk hari ini.')}
+              body={l('Tasks from your active phase, overdue work, and tasks due today appear here automatically.', 'Tugas dari fase aktif, tugas terlambat, dan tugas hari ini muncul di sini otomatis.')}
+              action={onOpenImportPlan ? <Button variant="outline" onClick={onOpenImportPlan}><FileInput size={14} /> {l('Import a plan', 'Impor rencana')}</Button> : undefined}
+            />
+          ) : null}
+
+          {hiddenQueueCount > 0 && (
+            <button
+              type="button"
+              className="clear-priorities"
+              aria-expanded={queueExpanded}
+              onClick={() => setQueueExpanded(v => !v)}
+            >
+              {queueExpanded
+                ? l(`Collapse to top ${TODAY_QUEUE_CAP}`, `Ringkas ke ${TODAY_QUEUE_CAP} teratas`)
+                : l(
+                    `Show ${hiddenQueueCount} more today ${hiddenQueueCount === 1 ? 'item' : 'items'}`,
+                    `Tampilkan ${hiddenQueueCount} item lagi`,
+                  )}
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="panel habits-panel" aria-label={l('Habits', 'Kebiasaan')}>
+        <div className="panel-head">
+          <div><div className="eyebrow">{roughDay ? l('rough day · minimum versions', 'hari berat · versi minimum') : l('show up daily', 'hadir setiap hari')}</div><h2>{l('Habits', 'Kebiasaan')}</h2></div>
+          <span className="count-pill">{doneHabits}/{scheduledHabitsCount}</span>
+        </div>
+        {activeHabits.length ? (
+          <div className="habit-check-list">
+            {activeHabits.map(habit => {
+              const done = completedHabitIds.has(habit.id);
+              const skipped = skippedHabitIds.has(habit.id);
+              const isWeeklyCount = habit.cadence === 'weekly_count';
+              const weeklyCount = weeklyHabitCounts.get(habit.id) ?? 0;
+              const todayCount = todayHabitCounts.get(habit.id) ?? 0;
+              const displayLabel = roughDay ? (habit.minimumVersion?.trim() || habit.name) : habit.name;
+              const statusLabel =
+                isWeeklyCount && habit.targetCount
+                  ? `${weeklyCount}/${habit.targetCount}${todayCount > 0 ? ` (+${todayCount})` : ''}`
+                  : done
+                    ? l('done', 'selesai')
+                    : skipped
+                      ? l('skipped', 'dilewati')
+                      : l('open', 'terbuka');
+              return (
+                <div
+                  key={habit.id}
+                  className={cx('habit-check-row-wrap', done && !isWeeklyCount && 'is-done', skipped && 'is-skipped')}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onToggleHabit(habit)}
+                    className={cx('habit-check-row', done && !isWeeklyCount && 'is-done')}
+                    aria-pressed={done}
+                  >
+                    <span className={cx('habit-check', done && 'checked', skipped && 'skipped')}>
+                      {done ? <Check size={13} /> : skipped ? '–' : null}
+                    </span>
+                    <span>{displayLabel}</span>
+                    {!roughDay && <small>{statusLabel}</small>}
+                  </button>
+                  {isWeeklyCount && (
+                    <div className="weekly-habit-actions">
+                      {todayCount > 0 && onDecrementHabit && (
                         <button
                           type="button"
                           className="habit-mini-btn"
-                          aria-label={l(`Add completion for ${habit.name}`, `Tambah penyelesaian ${habit.name}`)}
-                          onClick={() => onToggleHabit(habit)}
+                          aria-label={l(`Undo one ${habit.name} log today`, `Kurangi satu catatan ${habit.name} hari ini`)}
+                          onClick={() => onDecrementHabit(habit)}
                         >
-                          +1
+                          -1
                         </button>
-                      </div>
-                    )}
-                    {!done && (
+                      )}
                       <button
                         type="button"
-                        className={cx('habit-skip-btn', skipped && 'active')}
-                        title={skipped ? l('Undo skip', 'Batalkan lewati') : l('Skip for today without breaking streak', 'Lewati hari ini tanpa memutus rentetan')}
-                        aria-label={skipped ? l(`Undo skip for ${habit.name}`, `Batalkan lewati ${habit.name}`) : l(`Skip ${habit.name} today`, `Lewati ${habit.name} hari ini`)}
-                        onClick={() => onToggleSkipHabit(habit)}
+                        className="habit-mini-btn"
+                        aria-label={l(`Add completion for ${habit.name}`, `Tambah penyelesaian ${habit.name}`)}
+                        onClick={() => onToggleHabit(habit)}
                       >
-                        {skipped ? l('Undo', 'Batalkan') : l('Skip', 'Lewati')}
+                        +1
                       </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <Empty title={l('No scheduled habits today', 'Tidak ada kebiasaan terjadwal hari ini')} body={l('Add repeatable actions or check your habit schedule in Habits.', 'Tambahkan aksi berulang atau periksa jadwal di tab Kebiasaan.')} />
-          )}
-          <div className="habits-progress">
-            <Progress value={scheduledHabitsCount ? (doneHabits / scheduledHabitsCount) * 100 : 0} />
-            <span>{scheduledHabitsCount ? Math.round((doneHabits / scheduledHabitsCount) * 100) : 0}% {l('complete', 'selesai')}</span>
+                    </div>
+                  )}
+                  {!done && (
+                    <button
+                      type="button"
+                      className={cx('habit-skip-btn', skipped && 'active')}
+                      title={skipped ? l('Undo skip', 'Batalkan lewati') : l('Skip for today without breaking streak', 'Lewati hari ini tanpa memutus rentetan')}
+                      aria-label={skipped ? l(`Undo skip for ${habit.name}`, `Batalkan lewati ${habit.name}`) : l(`Skip ${habit.name} today`, `Lewati ${habit.name} hari ini`)}
+                      onClick={() => onToggleSkipHabit(habit)}
+                    >
+                      {skipped ? l('Undo', 'Batalkan') : l('Skip', 'Lewati')}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        </section>
-      </div>
+        ) : (
+          <Empty title={l('No scheduled habits today', 'Tidak ada kebiasaan terjadwal hari ini')} body={l('Add repeatable actions or check your habit schedule in Habits.', 'Tambahkan aksi berulang atau periksa jadwal di tab Kebiasaan.')} />
+        )}
+        <div className="habits-progress">
+          <Progress value={scheduledHabitsCount ? (doneHabits / scheduledHabitsCount) * 100 : 0} />
+          <span>{scheduledHabitsCount ? Math.round((doneHabits / scheduledHabitsCount) * 100) : 0}% {l('complete', 'selesai')}</span>
+        </div>
+      </section>
 
       {showTaskManager ? (
         <section className="panel tasks-panel">

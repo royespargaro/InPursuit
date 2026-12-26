@@ -172,13 +172,14 @@ export function ReviewView({ data, today, onWrite, onDeleteReview, onOpenSystem 
         </section>
       )}
 
-      <section className="review-prompt">
+      <section className="review-prompt" aria-label={l('Reflection prompt', 'Pertanyaan refleksi')}>
         <div className="review-prompt-icon editorial-index" aria-hidden="true">01</div>
         <div>
-          <b>{l('One honest question', 'Satu pertanyaan jujur')}</b>
-          <p>{l('What is the smallest change that would make next week more executable?', 'Perubahan terkecil apa yang membuat minggu depan lebih mudah dijalankan?')}</p>
+          <span className="eyebrow">{l('one honest question', 'satu pertanyaan jujur')}</span>
+          <p className="mt-1.5 font-[family-name:var(--font-editorial)] text-[clamp(20px,2.4vw,26px)] italic leading-[1.2] text-[#f5f5f3]">
+            {l('What is the smallest change that would make next week more executable?', 'Perubahan terkecil apa yang membuat minggu depan lebih mudah dijalankan?')}
+          </p>
         </div>
-        <Button variant="outline" onClick={() => onWrite(today)}>{l('Reflect now', 'Refleksi sekarang')} <ArrowUpRight size={14} /></Button>
       </section>
 
       {onOpenSystem && (

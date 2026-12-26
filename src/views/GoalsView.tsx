@@ -63,7 +63,7 @@ export function GoalsView({
         <button
           type="button"
           onClick={onOpenUltimateGoal}
-          className="flex w-full items-center justify-between gap-4 border-t border-b border-white/[0.08] bg-transparent px-0 py-5 text-left transition hover:border-white/[0.2]"
+          className="flex w-full items-center justify-between gap-4 border-b border-white/[0.08] bg-transparent px-0 pt-0 pb-6 text-left transition hover:border-white/[0.2]"
         >
           <div className="min-w-0 flex-1">
             <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#9ba3b0]">

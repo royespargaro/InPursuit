@@ -356,43 +356,37 @@ export function PersonalOSStudio() {
     }));
   };
 
-  const fieldClass = 'w-full rounded-lg border border-white/10 bg-white/[0.035] px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#d4ff3a]/50 focus:outline-none';
-  const labelClass = 'mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-white/55';
-  const panelClass = 'rounded-xl border border-white/[0.09] bg-white/[0.025] p-4 sm:p-5';
-  const buttonClass = 'inline-flex min-h-9 items-center justify-center rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-white/80 transition hover:border-[#d4ff3a]/50 hover:text-[#d4ff3a] disabled:opacity-40';
-  const primaryClass = 'inline-flex min-h-9 items-center justify-center rounded-lg bg-[#d4ff3a] px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#e1ff70] disabled:opacity-40';
+  const fieldClass = 'w-full rounded-[4px] border border-white/[0.1] bg-[#040507] px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#d4ff3a]/55 focus:outline-none';
+  const labelClass = 'mb-1.5 block font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#9ba3b0]';
+  const panelClass = 'border-t border-white/[0.08] bg-transparent pt-5 pb-2';
+  const buttonClass = 'inline-flex min-h-9 items-center justify-center rounded-[4px] border border-white/[0.14] px-3 py-2 text-xs font-medium text-white/85 transition hover:border-[#d4ff3a]/50 hover:text-[#d4ff3a] disabled:opacity-40';
+  const primaryClass = 'inline-flex min-h-9 items-center justify-center rounded-[4px] bg-[#d4ff3a] px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#e1ff70] disabled:opacity-40';
 
   return (
     <section className="personal-os-studio">
-      <div className="personal-os-intro">
-        <div>
-          <div className="eyebrow">{l('personal operating system', 'sistem operasi personal')}</div>
-          <h2>{l('Build a life you can actually execute.', 'Bangun hidup yang benar-benar bisa kamu jalankan.')}</h2>
-          <p>{l('Connect what matters, what you decide, what you do, and what the evidence teaches you.', 'Hubungkan hal yang penting, keputusanmu, tindakanmu, dan pelajaran dari bukti nyata.')}</p>
-        </div>
+      <div className="personal-os-bar">
+        <nav className="personal-os-tabs" aria-label={l('Personal OS sections', 'Bagian sistem personal')}>
+          {TABS.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              className={tab === item.id ? 'active' : ''}
+              onClick={() => {
+                setTab(item.id);
+                setFormNotice('');
+                setCapacityError('');
+              }}
+            >
+              {isId ? item.idLabel : item.en}
+            </button>
+          ))}
+        </nav>
         <div className="personal-os-counts">
           <span><b>{os.principles.length}</b>{l('principles', 'prinsip')}</span>
           <span><b>{os.decisions.length}</b>{l('decisions', 'keputusan')}</span>
           <span><b>{os.claims.length}</b>{l('claims', 'klaim')}</span>
         </div>
       </div>
-
-      <nav className="personal-os-tabs" aria-label={l('Personal OS sections', 'Bagian sistem personal')}>
-        {TABS.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            className={tab === item.id ? 'active' : ''}
-            onClick={() => {
-              setTab(item.id);
-              setFormNotice('');
-              setCapacityError('');
-            }}
-          >
-            {isId ? item.idLabel : item.en}
-          </button>
-        ))}
-      </nav>
 
       {formNotice && <p className="form-error" role="alert">{formNotice}</p>}
 

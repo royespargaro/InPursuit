@@ -56,6 +56,46 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
           completedAt: null,
         },
         {
+          id: 't4',
+          projectId: null,
+          title: 'Today Task 4',
+          dueDate: today,
+          priority: 'low',
+          status: 'todo',
+          createdAt: '2026-11-20T00:00:00.000Z',
+          completedAt: null,
+        },
+        {
+          id: 't5',
+          projectId: null,
+          title: 'Today Task 5',
+          dueDate: today,
+          priority: 'low',
+          status: 'todo',
+          createdAt: '2026-11-20T00:00:00.000Z',
+          completedAt: null,
+        },
+        {
+          id: 't6',
+          projectId: null,
+          title: 'Today Task 6',
+          dueDate: today,
+          priority: 'low',
+          status: 'todo',
+          createdAt: '2026-11-20T00:00:00.000Z',
+          completedAt: null,
+        },
+        {
+          id: 't7',
+          projectId: null,
+          title: 'Today Task 7',
+          dueDate: today,
+          priority: 'low',
+          status: 'todo',
+          createdAt: '2026-11-20T00:00:00.000Z',
+          completedAt: null,
+        },
+        {
           id: 't-future',
           projectId: null,
           title: 'Future Task Excluded',
@@ -148,11 +188,15 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
     );
 
     const queue = screen.getByLabelText("Today's execution queue");
-    // Weekly counter 2/5 rendered
-    expect(queue.textContent).toContain('2/5');
+    const habitsPanel = screen.getByLabelText('Habits');
+    // Habits live exclusively in the Habits panel (not duplicated in the task queue)
+    expect(queue.textContent).not.toContain('Strength Workout');
+    expect(queue.textContent).not.toContain('Morning Read');
+    // Weekly counter 2/5 rendered inside Habits panel
+    expect(habitsPanel.textContent).toContain('2/5');
     // Future task excluded
     expect(queue.textContent).not.toContain('Future Task Excluded');
-    // 5 items visible out of 7 total (3 tasks + 4 habits) -> 2 collapsed
+    // 5 tasks visible out of 7 total -> 2 collapsed
     expect(queue.textContent).toContain('5/7');
     const expandBtn = screen.getByRole('button', { name: 'Show 2 more today items' });
     expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
@@ -164,10 +208,10 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
     fireEvent.click(screen.getByRole('button', { name: 'Check Today Task 1' }));
     expect(onToggleTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check Strength Workout' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Strength Workout/i }));
     expect(onToggleHabit).toHaveBeenCalledWith(expect.objectContaining({ id: 'h-weekly' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Log Strength Workout (+1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add completion for Strength Workout' }));
     expect(onToggleHabit).toHaveBeenCalledTimes(2);
 
     // Suggested Top 3 priorities apply cleanly
@@ -180,7 +224,6 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
     fireEvent.click(roughToggle);
     expect(roughToggle.getAttribute('aria-pressed')).toBe('true');
 
-    const habitsPanel = screen.getByLabelText('Habits');
     expect(habitsPanel.textContent).toContain('10 pushups');
     expect(habitsPanel.textContent).toContain('Read 1 page');
     expect(habitsPanel.textContent).not.toContain('Strength Workout');
@@ -292,12 +335,14 @@ describe('Today auto-generated queue, Rough day mode, weekly multi-log, and Impo
     );
 
     const queue = screen.getByLabelText("Today's execution queue");
+    const habitsPanel = screen.getByLabelText('Habits');
     expect(queue.textContent).toContain('Overdue Task');
     expect(queue.textContent).toContain('Active Phase Weekly Task');
     expect(queue.textContent).toContain('Active Phase Undated Task');
-    expect(queue.textContent).toContain('3/5 (2 today)');
+    expect(queue.textContent).not.toContain('Mobility');
+    expect(habitsPanel.textContent).toContain('3/5 (+2)');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove one log for Mobility today' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo one Mobility log today' }));
     expect(onDecrementHabit).toHaveBeenCalledWith(expect.objectContaining({ id: 'h-w' }));
   });
 

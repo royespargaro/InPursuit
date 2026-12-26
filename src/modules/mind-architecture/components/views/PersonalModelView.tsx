@@ -60,13 +60,13 @@ export function PersonalModelView({ hideSensitive }: { hideSensitive: boolean })
   };
   if(!workspace||!model)return <div className="p-6 text-sm text-[#9ba3b0]">Personal model storage is unavailable.</div>;
   return <div className="mx-auto w-full max-w-[1280px] space-y-6 px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
-    <header className="relative overflow-hidden rounded-[22px] border border-white/[0.09] bg-[radial-gradient(56%_95%_at_96%_100%,rgba(255,106,0,0.14),transparent_72%),radial-gradient(46%_85%_at_0%_0%,rgba(35,77,204,0.14),transparent_72%),rgba(12,13,16,0.88)] p-5 sm:p-7">
-      <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#d4ff3a]">Canonical personal knowledge base · v2</p>
-      <h1 className="mt-2 font-display text-[clamp(24px,2.8vw,32px)] font-bold tracking-[-0.03em] leading-[1.1] text-[#f5f5f3] text-balance">Personal Model</h1>
-      <p className="mt-2 max-w-[68ch] text-[13.5px] leading-[1.55] text-[#9ba3b0]">A claim is not a fact just because it appears here. Every claim carries its source, observation method, evidence, review history and time context.</p>
+    <header className="mind-page-masthead relative overflow-hidden">
+      <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#9ba3b0]">Canonical personal knowledge base · v2</p>
+      <h1 className="mt-2 font-display text-[clamp(32px,3.8vw,46px)] font-medium tracking-[-0.03em] leading-[1.02] text-[#f5f5f3] text-balance">Personal Model</h1>
+      <p className="mt-2.5 max-w-[60ch] text-[14px] leading-[1.55] text-[#9ba3b0]">A claim is not a fact just because it appears here. Every claim carries its source, observation method, evidence, review history and time context.</p>
     </header>
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {['Claims','Needs review','Current','Challenged'].map((label,i)=><div key={label} className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4"><p className="text-[11px] text-[#9ba3b0]">{label}</p><p className="mt-1 font-mono text-2xl text-[#f5f5f3]">{counts[i]}</p></div>)}
+    <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-b border-white/[0.08]">
+      {['Claims','Needs review','Current','Challenged'].map((label,i)=><div key={label} className={`py-4 ${i % 2 === 1 ? 'pl-4 border-l border-white/[0.08]' : 'pr-4'} ${i >= 2 ? 'sm:border-l sm:pl-4 border-t sm:border-t-0 border-white/[0.08]' : ''}`}><p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9ba3b0]">{label}</p><p className="mt-1.5 font-display text-2xl font-medium tracking-[-0.03em] tabular-nums text-[#f5f5f3]">{counts[i]}</p></div>)}
     </div>
     <section className="rounded-2xl border border-white/[0.08] bg-[rgba(12,13,16,0.85)] p-5 sm:p-6">
       <div className="flex items-center gap-2 text-[#d4ff3a]"><Plus size={15}/><h2 className="font-display text-base font-semibold text-[#f5f5f3]">Capture a self-report</h2></div>

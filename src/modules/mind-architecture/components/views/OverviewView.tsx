@@ -755,8 +755,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-9 lg:py-8 space-y-6">
-      {/* 1. Calm Editorial Masthead with interactive Mind intro figure */}
-      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden rounded-[22px] border border-white/[0.08] bg-[#0b0d13] p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
+      {/* 1. Blended Editorial Masthead with feathered Mind sculpture */}
+      <header className="mind-page-masthead relative flex flex-col gap-5 overflow-hidden lg:flex-row lg:items-end lg:justify-between">
         <ScrubFigure
           variant="mind-intro"
           className="mind-masthead-figure"
@@ -764,7 +764,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         />
         <div className="mind-masthead-scrim" aria-hidden="true" />
         <div className="relative z-10 min-w-0 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] tracking-[0.04em] text-[#9ba3b0]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] uppercase tracking-[0.15em] text-[#9ba3b0]">
             <span className="text-[#d4ff3a]">Mind Architecture</span>
             <span aria-hidden="true">·</span>
             <span>{modeSummary}</span>
@@ -775,10 +775,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </>
             )}
           </div>
-          <h1 className="mt-2 font-display text-[clamp(28px,3.6vw,44px)] font-normal tracking-[-0.03em] leading-[1.04] text-[#f5f5f3] text-balance">
+          <h1 className="mt-2 font-display text-[clamp(32px,3.8vw,46px)] font-medium tracking-[-0.03em] leading-[1.02] text-[#f5f5f3] text-balance">
             {profile.title}
           </h1>
-          <p className="mt-2.5 max-w-[64ch] text-[13.5px] leading-[1.6] text-[#9ba3b0]">
+          <p className="mt-2.5 max-w-[60ch] text-[14px] leading-[1.55] text-[#9ba3b0]">
             {profile.subtitle}
           </p>
         </div>
@@ -787,7 +787,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenCustomize('setup')}
-            className="inline-flex min-h-[42px] sm:min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 sm:px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-white/25 hover:bg-white/[0.07] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-2 rounded-[4px] border border-white/[0.14] bg-transparent px-3.5 py-2 text-xs font-medium text-[#f5f5f3] hover:border-white/30 transition-colors whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-[#9ba3b0]" />
             <span>Customize</span>
@@ -796,7 +796,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenCustomize('node')}
-            className="inline-flex min-h-[42px] sm:min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 sm:px-4 py-2 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/50 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[4px] border border-white/[0.14] bg-transparent px-3.5 py-2 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/50 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5 text-[#d4ff3a]" />
             <span>Add Entry</span>
@@ -805,7 +805,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={() => onContinueExploring(lastExploredId)}
-            className="inline-flex min-h-[44px] sm:min-h-[40px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#d4ff3a] px-4 py-2 text-xs font-semibold text-black hover:bg-[#e2ff6e] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-2 rounded-[4px] bg-[#d4ff3a] px-4 py-2 text-xs font-semibold text-black hover:bg-[#e2ff6e] transition-colors whitespace-nowrap shrink-0"
           >
             <span>Continue Exploring</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -813,17 +813,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </header>
 
-      {/* 2. Solar Atlas Centerpiece + Lens Controls + 4 Metrics Strip */}
+      {/* 2. Solar Atlas Centerpiece floating directly on #000000 */}
       <section
         aria-label="Knowledge graph centerpiece"
-        className="overflow-hidden rounded-[22px] border border-white/[0.09] bg-[#07080c]"
+        className="bg-transparent"
       >
         {/* Top Stage Control Bar: Lens Switcher + 3D/2D + Reset + Full Map */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#0b0d13] px-3.5 py-2.5 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-transparent py-2.5">
           <div
             role="tablist"
             aria-label="Knowledge map lens"
-            className="inline-flex w-full sm:w-auto items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-white/[0.08] bg-[#07080c] p-0.5"
+            className="inline-flex w-full sm:w-auto items-center gap-4 overflow-x-auto no-scrollbar"
           >
             {LENS_META.map((item) => {
               const active = lens === item.id;
@@ -837,10 +837,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     setLens(item.id);
                     if (item.id === 'evidence') setFocusedDomain('all');
                   }}
-                  className={`min-h-[38px] sm:min-h-[32px] flex-1 sm:flex-none rounded-md px-3 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[34px] border-b-2 px-0.5 py-1 text-xs whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'bg-[#d4ff3a]/14 text-[#e9ff99]'
-                      : 'text-[#9ba3b0] hover:text-[#f5f5f3]'
+                      ? 'border-[#d4ff3a] text-[#f5f5f3] font-medium'
+                      : 'border-transparent text-[#9ba3b0] hover:text-[#f5f5f3]'
                   }`}
                 >
                   {item.label}
@@ -926,11 +926,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         {/* Quiet Domain Filter Strip (hidden only when viewing Evidence floors) */}
         {lens !== 'evidence' && domainButtons.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/[0.06] bg-[#07090d] px-4 py-2 sm:px-6">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/[0.06] bg-transparent py-2">
             <button
               type="button"
               onClick={() => setFocusedDomain('all')}
-              className={`min-h-[28px] rounded-md px-2.5 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[28px] rounded-[2px] px-2 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                 focusedDomain === 'all'
                   ? 'bg-white/[0.1] text-[#f5f5f3]'
                   : 'text-[#8c96a4] hover:text-[#f5f5f3]'
@@ -945,9 +945,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   key={domain}
                   type="button"
                   onClick={() => setFocusedDomain(active ? 'all' : domain)}
-                  className={`inline-flex min-h-[28px] items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] whitespace-nowrap shrink-0 transition-colors ${
+                  className={`inline-flex min-h-[28px] items-center gap-1.5 rounded-[2px] px-2 py-1 text-[11px] whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'bg-[#d4ff3a]/14 text-[#e9ff99] font-medium'
+                      ? 'bg-white/[0.08] text-[#d4ff3a] font-medium'
                       : 'text-[#8c96a4] hover:text-[#f5f5f3]'
                   }`}
                 >
@@ -965,7 +965,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Unobstructed Solar Atlas Stage */}
         <div
           ref={stageRef}
-          className="relative h-[285px] sm:h-[390px] lg:h-[440px] w-full overflow-hidden will-change-transform bg-[#07080c]"
+          className="relative h-[300px] sm:h-[400px] lg:h-[460px] w-full overflow-hidden will-change-transform bg-transparent"
         >
           {is3DStageActive ? (
             <Suspense
@@ -1068,7 +1068,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         {/* Inline Context & Honest Legend Readout Bar (Zero Floating Tooltip Clutter) */}
-        <div className="flex flex-col gap-2 border-t border-white/[0.07] bg-[#080a0f] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="flex flex-col gap-2 border-t border-white/[0.08] bg-transparent py-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1 text-xs">
             {hoveredNode ? (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#f5f5f3]">
@@ -1098,11 +1098,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        {/* 3. Metrics: 4 Crisp Tabular Slots */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-white/[0.08] bg-[#0b0d13]">
-          <div className="p-4 sm:p-5 border-b lg:border-b-0 border-r border-white/[0.07]">
-            <p className="font-mono text-[11px] text-[#8c96a4]">Nodes</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#f5f5f3]">
+        {/* 3. Metrics: 4 Crisp Hairline-Separated Tabular Slots */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-b border-white/[0.08] bg-transparent">
+          <div className="py-4 pr-4 border-b lg:border-b-0 border-r border-white/[0.08]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9ba3b0]">Nodes</p>
+            <p className="mt-1.5 font-display text-2xl font-medium tracking-[-0.03em] tabular-nums text-[#f5f5f3]">
               {insights.nodeCount}
             </p>
             <p className="mt-1 text-xs text-[#8c96a4]">
@@ -1110,9 +1110,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </p>
           </div>
 
-          <div className="p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-white/[0.07]">
-            <p className="font-mono text-[11px] text-[#8c96a4]">Connections</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#f5f5f3]">
+          <div className="py-4 pl-4 lg:px-5 border-b lg:border-b-0 lg:border-r border-white/[0.08]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9ba3b0]">Connections</p>
+            <p className="mt-1.5 font-display text-2xl font-medium tracking-[-0.03em] tabular-nums text-[#f5f5f3]">
               {insights.connectionCount}
             </p>
             <p className="mt-1 text-xs text-[#8c96a4]">
@@ -1120,17 +1120,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </p>
           </div>
 
-          <div className="p-4 sm:p-5 border-r border-white/[0.07]">
-            <p className="font-mono text-[11px] text-[#8c96a4]">Sources</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#f5f5f3]">
+          <div className="py-4 pr-4 lg:px-5 border-r border-white/[0.08]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9ba3b0]">Sources</p>
+            <p className="mt-1.5 font-display text-2xl font-medium tracking-[-0.03em] tabular-nums text-[#f5f5f3]">
               {insights.sourceCount}
             </p>
             <p className="mt-1 text-xs text-[#8c96a4]">Provenance records</p>
           </div>
 
-          <div className="p-4 sm:p-5">
-            <p className="font-mono text-[11px] text-[#8c96a4]">Practiced Core (Q3/Q4)</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#d4ff3a]">
+          <div className="py-4 pl-4 lg:pl-5">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9ba3b0]">Practiced Core</p>
+            <p className="mt-1.5 font-display text-2xl font-medium tracking-[-0.03em] tabular-nums text-[#d4ff3a]">
               {insights.practicedCount}
             </p>
             <p className="mt-1 text-xs text-[#8c96a4]">
@@ -1141,10 +1141,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       </section>
 
       {/* 4. Review Panel + Key Insight + Recent Exploration */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <section
           aria-label="Inferred connections review panel"
-          className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#0b0d13] p-5 sm:p-6"
+          className="lg:col-span-7 flex flex-col justify-between border-t border-white/[0.08] bg-transparent pt-5"
         >
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1248,13 +1248,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </section>
 
-        <div className="lg:col-span-5 flex flex-col gap-6">
+        <div className="lg:col-span-5 flex flex-col gap-8">
           <section
             aria-label="Key insight"
-            className="rounded-2xl border border-[#8fc3df]/20 bg-[#0b0d13] p-5 sm:p-6"
+            className="border-t border-white/[0.08] bg-transparent pt-5"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-[11px] text-[#8fc3df]">Key Insight</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8fc3df]">Key Insight</p>
               <button
                 type="button"
                 onClick={() => onNavigateView('patterns')}
@@ -1264,7 +1264,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <span>Patterns</span>
               </button>
             </div>
-            <h2 className="mt-2 font-display text-base font-semibold leading-snug text-[#f5f5f3] text-balance">
+            <h2 className="mt-2 font-display text-base font-medium leading-snug tracking-[-0.02em] text-[#f5f5f3] text-balance">
               {insights.headlineInsight}
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[#9ba3b0]">
@@ -1274,10 +1274,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <section
             aria-label="Recent exploration"
-            className="flex-1 rounded-2xl border border-white/[0.08] bg-[#0b0d13] p-5 sm:p-6"
+            className="flex-1 border-t border-white/[0.08] bg-transparent pt-5"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-[11px] text-[#d4ff3a]">Recent Exploration</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#d4ff3a]">Recent Exploration</p>
               <button
                 type="button"
                 onClick={() => onNavigateView('atlas')}
@@ -1302,7 +1302,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       key={item.nodeId}
                       type="button"
                       onClick={() => onFocusNodeInGraph(item.nodeId, 'graph')}
-                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left hover:bg-white/[0.03] -mx-2 px-2 rounded-lg transition-colors"
+                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left hover:text-[#d4ff3a] transition-colors"
                     >
                       <div className="min-w-0">
                         <div className="truncate text-xs font-medium text-[#f5f5f3]">
@@ -1321,17 +1321,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 })}
               </div>
             )}
-
-            <div className="mt-4 pt-3 border-t border-white/[0.07] flex justify-end">
-              <button
-                type="button"
-                onClick={() => onContinueExploring(lastExploredId)}
-                className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#d4ff3a] hover:underline"
-              >
-                <span>Continue Exploring</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
           </section>
         </div>
       </div>

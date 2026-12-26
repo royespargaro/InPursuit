@@ -77,11 +77,11 @@ export const TopNav: React.FC<TopNavProps> = ({
         </nav>
 
         <div className="mind-top-actions flex items-center gap-2 shrink-0">
-          {onOpenCustomize && (
+          {onOpenCustomize && activeView !== 'overview' && (
             <button
               type="button"
               onClick={onOpenCustomize}
-              className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 sm:px-3 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
+              className="inline-flex min-h-[38px] sm:min-h-[32px] items-center gap-1.5 rounded-[4px] border border-white/[0.12] bg-transparent px-3 py-1 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-[#9ba3b0]" />
               <span className="hidden sm:inline">Customize</span>
@@ -90,7 +90,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
+            className="inline-flex min-h-[38px] sm:min-h-[32px] items-center gap-1.5 rounded-[4px] border border-white/[0.12] bg-transparent px-3 py-1 text-xs font-medium text-[#f5f5f3] hover:border-[#d4ff3a]/55 hover:text-[#d4ff3a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#d4ff3a]"
           >
             <Search className="h-3.5 w-3.5 text-[#d4ff3a]" />
             <span>Search</span>

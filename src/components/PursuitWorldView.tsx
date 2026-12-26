@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, Compass, Pin, Plus } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronRight, Compass, Pin } from 'lucide-react';
 import mountainBackdrop from '../assets/images/inpursuit_mountain_backdrop_1798132139104.jpg';
 import type { AppData, Goal, Habit, Task } from '../types';
 import { isHabitScheduledOnDate } from '../utils/habitUtils';
 import {
   computeJourneyProgress,
   formatStepCount,
-  getCoreHabits,
   getLinkedStepHabits,
   JOURNEY_HABIT_WEIGHT,
   JOURNEY_PRE_SUMMIT_CAP,
@@ -285,7 +284,6 @@ export function PursuitWorldView({
   onOpenUltimateGoal,
 }: PursuitWorldViewProps) {
   const { l } = useLanguage();
-  const [showHabitDrawer, setShowHabitDrawer] = useState(false);
   const [showFormula, setShowFormula] = useState(false);
   const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
   const [selectedDot, setSelectedDot] = useState<SelectedDot>(null);
@@ -355,46 +353,10 @@ export function PursuitWorldView({
     return getLinkedStepHabits(data.habits, focusedGoal.id).filter(h => isHabitScheduledOnDate(h, today));
   }, [data.habits, focusedGoal, today]);
 
-  // Core unlinked habits appear in Daily Rhythm without moving the mountain.
-  const coreTodayHabits = useMemo(
-    () => getCoreHabits(data.habits).filter(h => isHabitScheduledOnDate(h, today)),
-    [data.habits, today],
-  );
-
-  const rhythmItems = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<{ habit: Habit; isStepHabit: boolean }> = [];
-    for (const habit of linkedTodayHabits) {
-      seen.add(habit.id);
-      list.push({ habit, isStepHabit: true });
-    }
-    for (const habit of coreTodayHabits) {
-      if (seen.has(habit.id)) continue;
-      seen.add(habit.id);
-      list.push({ habit, isStepHabit: false });
-    }
-    if (focusedGoal) {
-      for (const habit of data.habits) {
-        if (
-          habit.active &&
-          habit.goalId === focusedGoal.id &&
-          habit.cadence === 'weekly_count' &&
-          isHabitScheduledOnDate(habit, today) &&
-          !seen.has(habit.id)
-        ) {
-          seen.add(habit.id);
-          list.push({ habit, isStepHabit: false });
-        }
-      }
-    }
-    return list;
-  }, [coreTodayHabits, data.habits, focusedGoal, linkedTodayHabits, today]);
-
   const completedHabitIds = useMemo(
     () => new Set(data.habitLogs.filter(log => log.date === today && log.status === 'done').map(log => log.habitId)),
     [data.habitLogs, today],
   );
-  const doneRhythmHabits = rhythmItems.filter(item => completedHabitIds.has(item.habit.id)).length;
   const openTasksCount = data.tasks.filter(t => t.status === 'todo').length;
   const activeProjectsCount = data.projects.filter(p => p.status === 'active').length;
 
@@ -1338,10 +1300,9 @@ export function PursuitWorldView({
         </div>
       </div>
 
-      {/* Bottom Compact Action & Rhythm Strip */}
+      {/* Bottom Direction & Stats Strip */}
       <div className="pw-bottom-strip">
         <button type="button" className="pw-next-bar" onClick={handleNextStepClick}>
-          <span className="pw-next-icon" aria-hidden="true">01</span>
           <span className="pw-next-copy">
             <span className="pw-next-label">{l('NEXT STEP', 'LANGKAH BERIKUTNYA')}</span>
             <strong className="pw-next-title">
@@ -1352,7 +1313,7 @@ export function PursuitWorldView({
                   : l('Choose the one action that matters now', 'Pilih satu langkah penting hari ini')}
             </strong>
           </span>
-          <ChevronRight size={18} className="pw-next-chevron" aria-hidden="true" />
+          <ChevronRight size={16} className="pw-next-chevron" aria-hidden="true" />
         </button>
 
         <div className="pw-stats-row">
@@ -1370,64 +1331,6 @@ export function PursuitWorldView({
             <strong>{pad2(openTasksCount)}</strong>
             <span>{l('OPEN TASKS', 'TUGAS TERBUKA')}</span>
           </button>
-        </div>
-
-        <div className="pw-rhythm-card">
-          <button
-            type="button"
-            className="pw-rhythm-summary"
-            onClick={() => setShowHabitDrawer(v => !v)}
-            aria-expanded={showHabitDrawer}
-          >
-            <div className="pw-rhythm-copy">
-              <span className="pw-rhythm-kicker">{l('DAILY RHYTHM', 'RITME HARIAN')}</span>
-              <h2 className="pw-rhythm-headline">{l('Every habit is a step forward.', 'Setiap kebiasaan adalah satu langkah maju.')}</h2>
-            </div>
-            <div className="pw-rhythm-right">
-              <div className="pw-rhythm-counter">
-                <strong>
-                  <span>{pad2(doneRhythmHabits)}</span>/{pad2(rhythmItems.length)}
-                </strong>
-                <small>{l('HABITS DONE TODAY', 'KEBIASAAN HARI INI')}</small>
-              </div>
-              <span
-                className={`pw-rhythm-ring${rhythmItems.length > 0 && doneRhythmHabits === rhythmItems.length ? ' is-complete' : ''}`}
-                aria-hidden="true"
-              >
-                <Check size={18} />
-              </span>
-            </div>
-          </button>
-
-          {showHabitDrawer && (
-            <div className="pw-rhythm-drawer" role="group" aria-label={l('Today scheduled habits', 'Kebiasaan terjadwal hari ini')}>
-              {rhythmItems.length > 0 ? (
-                rhythmItems.map(({ habit, isStepHabit }) => {
-                  const done = completedHabitIds.has(habit.id);
-                  return (
-                    <button
-                      key={habit.id}
-                      type="button"
-                      className={`pw-drawer-habit${done ? ' is-done' : ''}`}
-                      onClick={() => onToggleHabit(habit)}
-                      aria-pressed={done}
-                    >
-                      <span className="pw-drawer-check">{done && <Check size={12} />}</span>
-                      <span className="pw-drawer-label">{habit.name}</span>
-                      <small className={`pw-drawer-tag${isStepHabit ? ' is-step' : ''}`}>
-                        {isStepHabit ? l('Step', 'Langkah') : l('Core', 'Inti')}
-                      </small>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="pw-drawer-empty">
-                  <Plus size={14} />
-                  <span>{l('No habits scheduled today.', 'Tidak ada kebiasaan terjadwal hari ini.')}</span>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </section>
