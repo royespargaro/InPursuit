@@ -1,9 +1,12 @@
 /**
- * Pure WebGL2 procedural Energy Fibres renderer, tailored to InPursuit's palette:
- * - Dark obsidian: electric lime (#d4ff3a), lime-white highlight (#ecff9c),
- *   solar orange (#ff6a00), and deep cobalt (#234dcc) additive ribbons.
- * - Light stone: softly tinted charcoal-olive, solar amber, and cobalt ink
- *   strands over warm paper (#f2f0ea).
+ * Pure WebGL2 procedural Energy Fibres renderer, using the Sign-In ParticleBrain palette:
+ * - Base body gradient: Violet (#8B5CF6) -> Purple (#A855F7)
+ * - Side/lower gradient: Pink (#EC4899) -> Fuchsia (#D946EF)
+ * - Upper-right core highlight: White (#FFFFFF) -> Cool slate-white (#E2E8F0)
+ * - Rim / crown & top-bottom glow: Gold (#F5B800) -> Bright gold (#FFD23F),
+ *   aspect-adjusted for Vision (tall = 1) and lighting top/bottom edges on Execution/Mind (tall = 0)
+ * - Random accent (~7%): Teal (#14B8A6) -> Bright teal (#2DD4BF)
+ * - Light mode: all colors darkened to 45% brightness (col *= 0.45) over warm paper (#F2F0EA).
  *
  * Implements:
  * - Instanced ribbon strands with arc-length integration, travelling wave,
@@ -78,6 +81,8 @@ out float vAlong;
 out float vAlpha;
 out float vTint;
 out float vCoreBoost;
+out vec2 vPos;
+out float vTall;
 
 const float FOV_HALF_TAN = 0.26794919; // tan(15 deg)
 const float CAM_Z = 6.0;
@@ -261,6 +266,47 @@ void main() {
   vTint = aSeed2.w;
   vCoreBoost = mix(0.55, 1.25, aSeed1.z) * waistGlow;
   vAlpha = (0.16 + 0.34 * aSeed1.z) * edgeFade * introFill * dofAtten * wallDim * mix(0.66, 1.0, uDark);
+  vPos = c;
+  vTall = uWeights.x;
+}
+`;
+
+// Shared ParticleBrain palette & rim framing (all smoothstep edges strictly ascending)
+const PALETTE_GLSL = `
+uniform vec3 uBaseA;
+uniform vec3 uBaseB;
+uniform vec3 uSideA;
+uniform vec3 uSideB;
+uniform vec3 uHighlightA;
+uniform vec3 uHighlightB;
+uniform vec3 uGoldA;
+uniform vec3 uGoldB;
+uniform vec3 uTealA;
+uniform vec3 uTealB;
+uniform float uDark;
+
+vec3 evalBrainPalette(vec2 pos, float seed, float tall) {
+  float s = clamp(seed, 0.0, 1.0);
+  // Base body gradient: Violet #8B5CF6 -> Purple #A855F7
+  vec3 col = mix(uBaseA, uBaseB, s);
+  // Side/lower gradient: Pink #EC4899 -> Fuchsia #D946EF
+  col = mix(col, mix(uSideA, uSideB, s), 1.0 - smoothstep(-1.0, -0.35, pos.x + pos.y * 0.4));
+  // Upper-right core highlight: White #FFFFFF -> Cool slate-white #E2E8F0
+  col = mix(col, mix(uHighlightA, uHighlightB, s), 1.0 - smoothstep(0.2, 0.85, length(pos - vec2(0.35, 0.3)) + s * 0.25));
+  // Rim / crown & top-bottom glow: Gold #F5B800 -> Bright gold #FFD23F
+  float rim = length(pos / mix(vec2(1.3, 0.85), vec2(0.9, 1.6), tall));
+  float gold = max(
+    smoothstep(0.72, 0.98, rim + s * 0.12),
+    max(smoothstep(0.55, 0.8, pos.y), 1.0 - smoothstep(-0.6, -0.35, pos.y)) * (1.0 - tall)
+  );
+  col = mix(col, mix(uGoldA, uGoldB, s), gold);
+  // Random accent (~7%): Teal #14B8A6 -> Bright teal #2DD4BF
+  if (fract(s * 13.0) < 0.07) {
+    col = mix(uTealA, uTealB, s);
+  }
+  // Light mode adjustment: darken to 45% brightness for legibility on #F2F0EA
+  col *= mix(1.0, 0.45, 1.0 - uDark);
+  return col;
 }
 `;
 
@@ -272,13 +318,11 @@ in float vAlong;
 in float vTint;
 in float vCoreBoost;
 in float vAlpha;
+in vec2 vPos;
+in float vTall;
 
-uniform vec3 uHighlight;
-uniform vec3 uBodyA;
-uniform vec3 uBodyB;
-uniform vec3 uDeep;
 uniform float uExposure;
-
+${PALETTE_GLSL}
 out vec4 fragColor;
 
 void main() {
@@ -288,10 +332,7 @@ void main() {
   float mask = (body * 0.72 + core * 0.85) * vAlpha;
   if (mask < 0.002) discard;
 
-  // Per-strand blend between electric lime & solar orange, deep cobalt at outer ends
-  vec3 midCol = mix(uBodyA, uBodyB, smoothstep(0.22, 0.82, vTint));
-  vec3 col = mix(midCol, uDeep, smoothstep(0.42, 0.98, vAlong) * 0.72);
-  col = mix(col, uHighlight, clamp(core * 0.72 + (1.0 - vAlong) * 0.25, 0.0, 1.0));
+  vec3 col = evalBrainPalette(vPos, vTint, vTall);
   col *= mask * vCoreBoost * uExposure;
   fragColor = vec4(col, mask);
 }
@@ -314,11 +355,14 @@ uniform float uDpr;
 out float vAlpha;
 out float vTint;
 out float vKind;
+out vec2 vPos;
+out float vTall;
 
 void main() {
   float kind = aSeed1.w;
   vKind = kind;
   vTint = aSeed2.w;
+  vTall = uWeights.x;
 
   if (kind < 0.5) {
     // Ragged particle wall beads near x ~ 0.47 (vision) or center aura (execution/mind)
@@ -335,6 +379,7 @@ void main() {
     float twinkle = 0.62 + 0.38 * sin(uTime * (1.2 + aSeed2.x * 2.1) + aSeed2.y * 12.0);
     float wallReveal = smoothstep(0.5, 1.0, uIntro);
 
+    vPos = vec2(cx, cy);
     gl_Position = vec4(cx, cy, 0.0, 1.0);
     gl_PointSize = clamp(sizePx, 2.0, 110.0 * uDpr);
     vAlpha = mix(0.45 + 0.55 * aSeed1.z, 0.16, isLarge) * twinkle * wallReveal * mix(0.35, 1.0, wallBias);
@@ -347,6 +392,7 @@ void main() {
 
     float sizePx = (14.0 + aSeed1.y * aSeed1.y * 126.0) * uDpr * mix(1.0, 0.72, uPortrait);
     float fade = smoothstep(0.35, 0.95, uIntro) * smoothstep(-1.15, -0.75, x) * (1.0 - smoothstep(0.75, 1.15, x));
+    vPos = vec2(x, y);
     gl_Position = vec4(x, y, 0.0, 1.0);
     gl_PointSize = clamp(sizePx, 8.0, 150.0 * uDpr);
     vAlpha = (0.08 + 0.16 * aSeed1.z) * fade;
@@ -360,13 +406,11 @@ precision highp float;
 in float vAlpha;
 in float vTint;
 in float vKind;
+in vec2 vPos;
+in float vTall;
 
-uniform vec3 uHighlight;
-uniform vec3 uBodyA;
-uniform vec3 uBodyB;
-uniform vec3 uDeep;
 uniform float uExposure;
-
+${PALETTE_GLSL}
 out vec4 fragColor;
 
 void main() {
@@ -379,10 +423,7 @@ void main() {
     ? exp(-r2 * 5.2) * 0.82 + (1.0 - smoothstep(0.0, 1.0, dist)) * 0.25
     : (1.0 - smoothstep(0.18, 1.0, dist)) * 0.65;
 
-  vec3 col = mix(uBodyA, uBodyB, smoothstep(0.25, 0.78, vTint));
-  col = mix(col, uDeep, smoothstep(0.75, 1.0, vTint) * 0.65);
-  col = mix(col, uHighlight, (1.0 - smoothstep(0.0, 0.32, r2)) * (vKind < 0.5 ? 0.85 : 0.35));
-
+  vec3 col = evalBrainPalette(vPos, vTint, vTall);
   float a = shape * vAlpha;
   fragColor = vec4(col * a * uExposure, a);
 }
@@ -441,12 +482,10 @@ void main() {
     float alpha = clamp(lum * 1.06, 0.0, 1.0);
     fragColor = vec4(mapped, alpha);
   } else {
-    // Subtle dark gallery ink strands over warm editorial stone paper (#f2f0ea)
-    vec3 ink = mix(vec3(0.09, 0.11, 0.14), vec3(0.32, 0.38, 0.04), clamp(mapped.g * 1.1, 0.0, 1.0));
-    ink = mix(ink, vec3(0.68, 0.28, 0.03), clamp(mapped.r * 0.85, 0.0, 1.0));
-    ink = mix(ink, vec3(0.12, 0.24, 0.62), clamp(mapped.b * 0.9, 0.0, 1.0));
-    float alpha = clamp(lum * 0.42, 0.0, 0.44);
-    fragColor = vec4(ink * alpha, alpha);
+    // Preserve 45%-darkened ParticleBrain palette over warm paper (#f2f0ea)
+    float alpha = clamp(lum * 1.65, 0.0, 0.82);
+    vec3 outCol = min(mapped, vec3(alpha));
+    fragColor = vec4(outCol, alpha);
   }
 }
 `;
@@ -688,6 +727,19 @@ export function mountEnergyFibres(
   const emptyVao = gl.createVertexArray();
   gl.bindVertexArray(null);
 
+  const getPaletteUniforms = (prog: WebGLProgram) => ({
+    baseA: gl!.getUniformLocation(prog, 'uBaseA'),
+    baseB: gl!.getUniformLocation(prog, 'uBaseB'),
+    sideA: gl!.getUniformLocation(prog, 'uSideA'),
+    sideB: gl!.getUniformLocation(prog, 'uSideB'),
+    highlightA: gl!.getUniformLocation(prog, 'uHighlightA'),
+    highlightB: gl!.getUniformLocation(prog, 'uHighlightB'),
+    goldA: gl!.getUniformLocation(prog, 'uGoldA'),
+    goldB: gl!.getUniformLocation(prog, 'uGoldB'),
+    tealA: gl!.getUniformLocation(prog, 'uTealA'),
+    tealB: gl!.getUniformLocation(prog, 'uTealB'),
+  });
+
   // Uniform lookups
   const uStrand = {
     resolution: gl.getUniformLocation(strandProg, 'uResolution'),
@@ -700,11 +752,8 @@ export function mountEnergyFibres(
     focus: gl.getUniformLocation(strandProg, 'uFocus'),
     dof: gl.getUniformLocation(strandProg, 'uDof'),
     dark: gl.getUniformLocation(strandProg, 'uDark'),
-    highlight: gl.getUniformLocation(strandProg, 'uHighlight'),
-    bodyA: gl.getUniformLocation(strandProg, 'uBodyA'),
-    bodyB: gl.getUniformLocation(strandProg, 'uBodyB'),
-    deep: gl.getUniformLocation(strandProg, 'uDeep'),
     exposure: gl.getUniformLocation(strandProg, 'uExposure'),
+    palette: getPaletteUniforms(strandProg),
   };
 
   const uParticle = {
@@ -715,11 +764,9 @@ export function mountEnergyFibres(
     pointer: gl.getUniformLocation(particleProg, 'uPointer'),
     weights: gl.getUniformLocation(particleProg, 'uWeights'),
     dpr: gl.getUniformLocation(particleProg, 'uDpr'),
-    highlight: gl.getUniformLocation(particleProg, 'uHighlight'),
-    bodyA: gl.getUniformLocation(particleProg, 'uBodyA'),
-    bodyB: gl.getUniformLocation(particleProg, 'uBodyB'),
-    deep: gl.getUniformLocation(particleProg, 'uDeep'),
+    dark: gl.getUniformLocation(particleProg, 'uDark'),
     exposure: gl.getUniformLocation(particleProg, 'uExposure'),
+    palette: getPaletteUniforms(particleProg),
   };
 
   const uBlur = {
@@ -735,11 +782,32 @@ export function mountEnergyFibres(
     exposure: gl.getUniformLocation(compProg, 'uExposure'),
   };
 
-  // InPursuit linear-space palette
-  const colHighlight = hexToLinearRgb('#ecff9c');
-  const colLime = hexToLinearRgb('#d4ff3a');
-  const colOrange = hexToLinearRgb('#ff6a00');
-  const colCobalt = hexToLinearRgb('#234dcc');
+  // Sign-In ParticleBrain linear-space palette
+  const palette = {
+    baseA: hexToLinearRgb('#8B5CF6'),
+    baseB: hexToLinearRgb('#A855F7'),
+    sideA: hexToLinearRgb('#EC4899'),
+    sideB: hexToLinearRgb('#D946EF'),
+    highlightA: hexToLinearRgb('#FFFFFF'),
+    highlightB: hexToLinearRgb('#E2E8F0'),
+    goldA: hexToLinearRgb('#F5B800'),
+    goldB: hexToLinearRgb('#FFD23F'),
+    tealA: hexToLinearRgb('#14B8A6'),
+    tealB: hexToLinearRgb('#2DD4BF'),
+  };
+
+  const uploadPalette = (locs: ReturnType<typeof getPaletteUniforms>) => {
+    gl!.uniform3f(locs.baseA, palette.baseA[0], palette.baseA[1], palette.baseA[2]);
+    gl!.uniform3f(locs.baseB, palette.baseB[0], palette.baseB[1], palette.baseB[2]);
+    gl!.uniform3f(locs.sideA, palette.sideA[0], palette.sideA[1], palette.sideA[2]);
+    gl!.uniform3f(locs.sideB, palette.sideB[0], palette.sideB[1], palette.sideB[2]);
+    gl!.uniform3f(locs.highlightA, palette.highlightA[0], palette.highlightA[1], palette.highlightA[2]);
+    gl!.uniform3f(locs.highlightB, palette.highlightB[0], palette.highlightB[1], palette.highlightB[2]);
+    gl!.uniform3f(locs.goldA, palette.goldA[0], palette.goldA[1], palette.goldA[2]);
+    gl!.uniform3f(locs.goldB, palette.goldB[0], palette.goldB[1], palette.goldB[2]);
+    gl!.uniform3f(locs.tealA, palette.tealA[0], palette.tealA[1], palette.tealA[2]);
+    gl!.uniform3f(locs.tealB, palette.tealB[0], palette.tealB[1], palette.tealB[2]);
+  };
 
   let sharpRt: RenderTarget | null = null;
   let blurQ1: RenderTarget | null = null;
@@ -878,10 +946,7 @@ export function mountEnergyFibres(
     gl.uniform1f(uStrand.focus, 5.8 + pointerY * 0.4);
     gl.uniform1f(uStrand.dof, (isAmbient ? 1.15 : 1.35) * dpr);
     gl.uniform1f(uStrand.dark, isDark);
-    gl.uniform3f(uStrand.highlight, colHighlight[0], colHighlight[1], colHighlight[2]);
-    gl.uniform3f(uStrand.bodyA, colLime[0], colLime[1], colLime[2]);
-    gl.uniform3f(uStrand.bodyB, colOrange[0], colOrange[1], colOrange[2]);
-    gl.uniform3f(uStrand.deep, colCobalt[0], colCobalt[1], colCobalt[2]);
+    uploadPalette(uStrand.palette);
     gl.uniform1f(uStrand.exposure, exposureVal * 1.1);
 
     gl.bindVertexArray(strandVao);
@@ -895,10 +960,8 @@ export function mountEnergyFibres(
     gl.uniform2f(uParticle.pointer, pointerX, pointerY);
     gl.uniform3f(uParticle.weights, weights[0], weights[1], weights[2]);
     gl.uniform1f(uParticle.dpr, dpr);
-    gl.uniform3f(uParticle.highlight, colHighlight[0], colHighlight[1], colHighlight[2]);
-    gl.uniform3f(uParticle.bodyA, colLime[0], colLime[1], colLime[2]);
-    gl.uniform3f(uParticle.bodyB, colOrange[0], colOrange[1], colOrange[2]);
-    gl.uniform3f(uParticle.deep, colCobalt[0], colCobalt[1], colCobalt[2]);
+    gl.uniform1f(uParticle.dark, isDark);
+    uploadPalette(uParticle.palette);
     gl.uniform1f(uParticle.exposure, exposureVal);
 
     gl.bindVertexArray(particleVao);
