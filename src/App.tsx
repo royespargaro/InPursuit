@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { CheckCircle2, User } from './components/Icon';
 import Icon from './components/Icon';
 import { LanguageToggle } from './components/LanguageToggle';
@@ -1468,6 +1469,7 @@ export default function App() {
       })()}
       {toast && <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div>}
       {storageNotice && <div className="storage-warning" role="status">{storageNotice}</div>}
+      <SpeedInsights />
     </div>
   );
 }
