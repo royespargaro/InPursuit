@@ -218,6 +218,9 @@ export interface WorkspaceTombstones {
   reflections?: Record<string, string>;
 }
 
+/** Locked daily habit steps per goalId -> dateKey (YYYY-MM-DD) -> step in [0, 1]. */
+export type DailyHabitStepsMap = Record<ID, Record<string, number>>;
+
 export interface AppData {
   schemaVersion: 3;
   syncVersion?: number;
@@ -229,6 +232,8 @@ export interface AppData {
   habitLogs: HabitLog[];
   dailyPlans: DailyPlan[];
   dailyReviews: DailyReview[];
+  dailyHabitSteps?: DailyHabitStepsMap;
+  dailyHabitStepsBackfilledAt?: string;
   personalOS?: PersonalOSData;
   ultimateGoal?: UltimateGoal;
   tombstones?: WorkspaceTombstones;
@@ -319,7 +324,14 @@ export interface WorkspaceMetaV4 {
   migrationStatus: 'pending' | 'completed';
   migratedFromSchema?: 3;
   ultimateGoal?: UltimateGoal;
+  dailyHabitStepsBackfilledAt?: string;
   updatedAt: string;
+}
+
+export interface HabitStepDoc {
+  goalId: ID;
+  steps: Record<string, number>;
+  updatedAt?: string;
 }
 
 export interface HabitLogMonthDoc {
@@ -368,11 +380,20 @@ export interface SyncMeta {
 
 export type EntitlementTier = 'free' | 'pro';
 export type EntitlementStatus = 'active' | 'expired' | 'revoked';
+export type PlanId = 'free' | 'pro_monthly' | 'pro_annual' | 'founder_lifetime';
+export type PlanBillingType = 'none' | 'recurring' | 'one_time';
+export type PlanCurrency = 'USD';
+export type EntitlementSource = 'system' | 'manual_payment' | 'admin_grant' | 'promo' | 'legacy' | 'unknown';
 
 export interface UserEntitlement {
   tier: EntitlementTier;
   status: EntitlementStatus;
+  planId?: PlanId;
+  billingType?: PlanBillingType;
+  source?: EntitlementSource;
+  startedAt?: string | null;
   expiresAt: string | null;
+  isLifetime?: boolean;
   planLabel?: string;
   paymentRef?: string;
   updatedAt: string;
@@ -382,10 +403,16 @@ export interface UserEntitlement {
 export interface EffectiveEntitlement {
   tier: EntitlementTier;
   status: EntitlementStatus;
+  planId: PlanId;
+  billingType: PlanBillingType;
+  source: EntitlementSource;
   isPro: boolean;
+  isLifetime: boolean;
   isExpired: boolean;
+  startedAt: string | null;
   expiresAt: string | null;
   planLabel: string;
+  updatedBy: string | null;
 }
 
 export type PaymentPlan = 'monthly' | 'annual';
@@ -405,3 +432,57 @@ export interface PaymentRequest {
   adminNote?: string;
 }
 
+export type PurchasablePlanId = Exclude<PlanId, 'free'>;
+export type PaymentRequestV2Status = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+export type PaymentAuditAction =
+  | 'request_created'
+  | 'request_approved'
+  | 'request_rejected'
+  | 'request_cancelled'
+  | 'request_expired';
+
+export interface PaymentRequestV2 {
+  id: string;
+  schemaVersion: 2;
+  userId: string;
+  planId: PurchasablePlanId;
+  billingType: Exclude<PlanBillingType, 'none'>;
+  amountCents: number;
+  currency: PlanCurrency;
+  status: PaymentRequestV2Status;
+  referenceCode: string | null;
+  note: string | null;
+  idempotencyKey: string;
+  createdAt: string;
+  updatedAt: string;
+  requestExpiresAt: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  adminNote: string | null;
+  rejectionReason: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  grantedEntitlementExpiresAt: string | null;
+}
+
+export interface PaymentAuditEvent {
+  eventId: string;
+  paymentRequestId: string;
+  userId: string;
+  adminUid: string | null;
+  action: PaymentAuditAction;
+  previousStatus: PaymentRequestV2Status | null;
+  newStatus: PaymentRequestV2Status;
+  planId: PurchasablePlanId;
+  amountCents: number;
+  currency: PlanCurrency;
+  timestamp: string;
+  reason: string | null;
+  adminNote: string | null;
+}
+
+export interface FounderCapSummary {
+  approvedCount: number;
+  limit: number;
+  remaining: number;
+}

@@ -10,6 +10,7 @@ import Icon from '../components/Icon';
 import { Button, prettyDate, SectionTitle } from '../components/ui';
 import { useHabits } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
+import { isEntitlementActivePro, isLifetimeFounder } from '../services/entitlementService';
 import { PersonalOSStudio } from './PersonalOSStudio';
 
 interface SystemViewProps {
@@ -104,14 +105,20 @@ export function SystemView({
         <div className="review-metric">
           <span>{l('Plan tier', 'Paket akun')}</span>
           <b className="text-[clamp(18px,2.2vw,24px)] uppercase">
-            {entitlement.isPro ? 'Pro' : 'Free'}
+            {isLifetimeFounder(entitlement)
+              ? 'Founder'
+              : isEntitlementActivePro(entitlement)
+                ? 'Pro'
+                : 'Free'}
           </b>
           <small>
-            {entitlement.isPro
-              ? entitlement.expiresAt
-                ? l(`Active until ${entitlement.expiresAt.slice(0, 10)}`, `Aktif hingga ${entitlement.expiresAt.slice(0, 10)}`)
-                : l('Active entitlement', 'Akses aktif')
-              : l('Core execution OS included', 'OS eksekusi inti tersedia')}
+            {isLifetimeFounder(entitlement)
+              ? l('Lifetime access · no expiry', 'Akses seumur hidup · tanpa kedaluwarsa')
+              : isEntitlementActivePro(entitlement)
+                ? entitlement.expiresAt
+                  ? l(`Active until ${entitlement.expiresAt.slice(0, 10)}`, `Aktif hingga ${entitlement.expiresAt.slice(0, 10)}`)
+                  : l('Active entitlement', 'Akses aktif')
+                : l('Core execution OS included', 'OS eksekusi inti tersedia')}
           </small>
         </div>
 

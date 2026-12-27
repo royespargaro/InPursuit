@@ -105,18 +105,23 @@ export function getFirebaseAdmin(): CachedFirebaseAdmin {
  * Works with explicit service account credentials when present, or with just projectId
  * (verifyIdToken uses public JWKS verification and requires no IAM roles).
  */
+const TOKEN_VERIFY_APP_NAME = 'inpursuit-token-verify';
+
 export function getTokenVerificationAuth(): Auth {
   if (process.env.FIREBASE_SERVICE_ACCOUNT?.trim()) {
     return getAuth(getFirebaseAdmin().app);
   }
   if (!cachedTokenAuthApp) {
     const projectId = resolveProjectIdForTokenVerification();
+    const existing = getApps().find((app) => app.name === TOKEN_VERIFY_APP_NAME);
     cachedTokenAuthApp =
-      getApps().length > 0
-        ? getApp()
-        : initializeApp({
-            projectId,
-          });
+      existing ??
+      initializeApp(
+        {
+          projectId,
+        },
+        TOKEN_VERIFY_APP_NAME,
+      );
   }
   return getAuth(cachedTokenAuthApp);
 }

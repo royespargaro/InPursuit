@@ -19,6 +19,7 @@ describe('AI endpoint security hardening', () => {
   const originalSa = process.env.FIREBASE_SERVICE_ACCOUNT;
   const originalRedisUrl = process.env.RATE_LIMIT_REDIS_URL;
   const originalRedisToken = process.env.RATE_LIMIT_REDIS_TOKEN;
+  const originalRequireShared = process.env.RATE_LIMIT_REQUIRE_SHARED;
 
   afterEach(() => {
     resetRateLimitStore();
@@ -30,6 +31,8 @@ describe('AI endpoint security hardening', () => {
     else process.env.RATE_LIMIT_REDIS_URL = originalRedisUrl;
     if (originalRedisToken === undefined) delete process.env.RATE_LIMIT_REDIS_TOKEN;
     else process.env.RATE_LIMIT_REDIS_TOKEN = originalRedisToken;
+    if (originalRequireShared === undefined) delete process.env.RATE_LIMIT_REQUIRE_SHARED;
+    else process.env.RATE_LIMIT_REQUIRE_SHARED = originalRequireShared;
   });
 
   it('wraps untrusted text and neutralizes delimiter breakout tags', () => {
@@ -293,5 +296,79 @@ describe('AI endpoint security hardening', () => {
     expect(first.allowed).toBe(true);
     expect(second.allowed).toBe(false);
     expect(second.reason).toBe('window');
+  });
+
+  it('rejects unverified email accounts with HTTP 403 on both AI endpoints', async () => {
+    const importRes = await handleImportPlanHttp({
+      method: 'POST',
+      authorizationHeader: 'Bearer tok-unverified',
+      body: { planText: 'Goal: Ship safely this quarter.' },
+      verifyToken: vi.fn(async () => ({ uid: 'u-unv-1', emailVerified: false })),
+      rateLimiter: () => ({ allowed: true, retryAfterSeconds: 0, remaining: 5 }),
+    });
+    expect(importRes.status).toBe(403);
+    expect((importRes.body as { code: string }).code).toBe('EMAIL_UNVERIFIED');
+
+    const mindRes = await handleExtractMindHttp({
+      method: 'POST',
+      authorizationHeader: 'Bearer tok-unverified',
+      body: { notesText: 'A short reflection note for testing email gating.' },
+      verifyToken: vi.fn(async () => ({ uid: 'u-unv-2', emailVerified: false })),
+      rateLimiter: () => ({ allowed: true, retryAfterSeconds: 0, remaining: 5 }),
+    });
+    expect(mindRes.status).toBe(403);
+    expect((mindRes.body as { code: string }).code).toBe('EMAIL_UNVERIFIED');
+  });
+
+  it('fails closed with HTTP 503 when RATE_LIMIT_REQUIRE_SHARED=true and Redis is missing or unreachable', async () => {
+    delete process.env.RATE_LIMIT_REDIS_URL;
+    delete process.env.RATE_LIMIT_REDIS_TOKEN;
+    process.env.RATE_LIMIT_REQUIRE_SHARED = 'true';
+
+    const missing = await checkSharedUserRateLimit(
+      'uid-strict',
+      1_765_000_000_000,
+      { maxRequests: 5, windowMs: 60_000, scope: 'import-plan' },
+    );
+    expect(missing).toEqual({
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 60,
+      reason: 'unavailable',
+    });
+
+    process.env.RATE_LIMIT_REDIS_URL = 'https://redis.example.test';
+    process.env.RATE_LIMIT_REDIS_TOKEN = 'test-token';
+    const failedFetch = vi.fn(async () => {
+      throw new Error('redis down');
+    });
+    const down = await checkSharedUserRateLimit(
+      'uid-strict',
+      1_765_000_000_000,
+      { maxRequests: 5, windowMs: 60_000, scope: 'extract-mind' },
+      failedFetch,
+    );
+    expect(down.allowed).toBe(false);
+    expect(down.reason).toBe('unavailable');
+
+    const importRes = await handleImportPlanHttp({
+      method: 'POST',
+      authorizationHeader: 'Bearer tok-ok',
+      body: { planText: 'Goal: Ship safely this quarter.' },
+      verifyToken: vi.fn(async () => ({ uid: 'u-rl-503', emailVerified: true })),
+      rateLimiter: () => ({ allowed: false, retryAfterSeconds: 60, remaining: 0, reason: 'unavailable' }),
+    });
+    expect(importRes.status).toBe(503);
+    expect((importRes.body as { code: string }).code).toBe('RATE_LIMIT_UNAVAILABLE');
+
+    const mindRes = await handleExtractMindHttp({
+      method: 'POST',
+      authorizationHeader: 'Bearer tok-ok',
+      body: { notesText: 'A short reflection note for testing rate limit 503.' },
+      verifyToken: vi.fn(async () => ({ uid: 'u-rl-503b', emailVerified: true })),
+      rateLimiter: () => ({ allowed: false, retryAfterSeconds: 60, remaining: 0, reason: 'unavailable' }),
+    });
+    expect(mindRes.status).toBe(503);
+    expect((mindRes.body as { code: string }).code).toBe('RATE_LIMIT_UNAVAILABLE');
   });
 });

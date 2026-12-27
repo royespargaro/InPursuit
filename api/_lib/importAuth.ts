@@ -35,7 +35,7 @@ export interface RateLimitDecision {
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
-  reason?: 'window' | 'daily';
+  reason?: 'window' | 'daily' | 'unavailable';
 }
 
 export type AppCheckVerifier = (token: string) => Promise<void>;
@@ -156,9 +156,25 @@ function isAllowedRedisEndpoint(rawUrl: string): boolean {
   }
 }
 
+let warnedMissingSharedLimiter = false;
+
+function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+}
+
+function unavailableSharedRateLimitDecision(): RateLimitDecision {
+  return {
+    allowed: false,
+    remaining: 0,
+    retryAfterSeconds: 60,
+    reason: 'unavailable',
+  };
+}
+
 /**
  * Shared multi-instance rate limiter backed by an optional Upstash-compatible Redis REST endpoint.
- * Falls back cleanly to bounded in-memory checkUserRateLimit when unconfigured or unreachable.
+ * When RATE_LIMIT_REQUIRE_SHARED=true, fails closed ('unavailable' / HTTP 503) if Redis is missing or unreachable.
+ * Otherwise falls back cleanly to bounded in-memory checkUserRateLimit.
  */
 export async function checkSharedUserRateLimit(
   uid: string,
@@ -168,8 +184,16 @@ export async function checkSharedUserRateLimit(
 ): Promise<RateLimitDecision> {
   const baseUrl = process.env.RATE_LIMIT_REDIS_URL?.trim().replace(/\/+$/, '') ?? '';
   const token = process.env.RATE_LIMIT_REDIS_TOKEN?.trim() ?? '';
+  const requireShared = process.env.RATE_LIMIT_REQUIRE_SHARED === 'true';
 
   if (!baseUrl || !token || !isAllowedRedisEndpoint(baseUrl) || typeof fetchImpl !== 'function') {
+    if (requireShared) {
+      return unavailableSharedRateLimitDecision();
+    }
+    if (isProductionRuntime() && !warnedMissingSharedLimiter) {
+      warnedMissingSharedLimiter = true;
+      console.warn('[rate-limit] Shared Redis limiter is not configured; falling back to per-instance in-memory limits.');
+    }
     return checkUserRateLimit(uid, nowMs, config);
   }
 
@@ -209,15 +233,15 @@ export async function checkSharedUserRateLimit(
       signal: controller.signal,
     });
     if (!res.ok) {
-      return checkUserRateLimit(uid, nowMs, config);
+      return requireShared ? unavailableSharedRateLimitDecision() : checkUserRateLimit(uid, nowMs, config);
     }
     const payload = await res.json();
     if (!Array.isArray(payload) || payload.length < 1) {
-      return checkUserRateLimit(uid, nowMs, config);
+      return requireShared ? unavailableSharedRateLimitDecision() : checkUserRateLimit(uid, nowMs, config);
     }
     const windowResult = Number((payload[0] as { result?: unknown } | undefined)?.result);
     if (!Number.isFinite(windowResult)) {
-      return checkUserRateLimit(uid, nowMs, config);
+      return requireShared ? unavailableSharedRateLimitDecision() : checkUserRateLimit(uid, nowMs, config);
     }
     if (windowResult > config.maxRequests) {
       return {
@@ -244,7 +268,7 @@ export async function checkSharedUserRateLimit(
       retryAfterSeconds: 0,
     };
   } catch {
-    return checkUserRateLimit(uid, nowMs, config);
+    return requireShared ? unavailableSharedRateLimitDecision() : checkUserRateLimit(uid, nowMs, config);
   } finally {
     clearTimeout(timer);
   }
@@ -383,6 +407,18 @@ export async function handleImportPlanHttp(params: HandleImportPlanParams): Prom
     };
   }
 
+  if (authUser.emailVerified === false) {
+    return {
+      status: 403,
+      headers,
+      body: {
+        error: 'Please verify your email address before using AI plan import.',
+        code: 'EMAIL_UNVERIFIED',
+        retryable: false,
+      },
+    };
+  }
+
   const nowMs = params.nowMs ?? Date.now();
   const limitDecision = await (
     params.rateLimiter ??
@@ -394,6 +430,20 @@ export async function handleImportPlanHttp(params: HandleImportPlanParams): Prom
       }))
   )(authUser.uid, nowMs);
   if (!limitDecision.allowed) {
+    if (limitDecision.reason === 'unavailable') {
+      return {
+        status: 503,
+        headers: {
+          ...headers,
+          'Retry-After': String(limitDecision.retryAfterSeconds),
+        },
+        body: {
+          error: 'AI rate limiting service is temporarily unavailable. Please try again shortly.',
+          code: 'RATE_LIMIT_UNAVAILABLE',
+          retryable: true,
+        },
+      };
+    }
     const message =
       limitDecision.reason === 'daily'
         ? 'Daily AI quota reached for this account. Try again tomorrow.'

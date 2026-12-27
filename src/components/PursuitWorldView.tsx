@@ -11,6 +11,7 @@ import {
   JOURNEY_PRE_SUMMIT_CAP,
   JOURNEY_TASK_WEIGHT,
   MAX_VISIBLE_SUMMITS,
+  selectNextTaskForGoal,
   selectVisibleSummits,
 } from '../utils/journeyProgress';
 import { useLanguage } from '../context/LanguageContext';
@@ -322,16 +323,20 @@ export function PursuitWorldView({
   const journey = useMemo(
     () =>
       focusedGoal
-        ? computeJourneyProgress(focusedGoal, data.projects, data.tasks, data.habits, data.habitLogs, today)
+        ? computeJourneyProgress(
+            focusedGoal,
+            data.projects,
+            data.tasks,
+            data.habits,
+            data.habitLogs,
+            today,
+            data.dailyHabitStepsBackfilledAt
+              ? (data.dailyHabitSteps?.[focusedGoal.id] ?? {})
+              : data.dailyHabitSteps?.[focusedGoal.id],
+          )
         : null,
-    [data.habitLogs, data.habits, data.projects, data.tasks, focusedGoal, today],
+    [data.dailyHabitSteps, data.dailyHabitStepsBackfilledAt, data.habitLogs, data.habits, data.projects, data.tasks, focusedGoal, today],
   );
-
-  // All project IDs linked to the focused goal (for strict NEXT STEP scoping).
-  const focusedGoalProjectIds = useMemo(() => {
-    if (!focusedGoal) return new Set<string>();
-    return new Set(data.projects.filter(p => p.goalId === focusedGoal.id).map(p => p.id));
-  }, [data.projects, focusedGoal]);
 
   // Real projects linked to the focused goal placed precisely on the cubic Bezier trail.
   const displayProjects = useMemo(() => {
@@ -361,24 +366,10 @@ export function PursuitWorldView({
   const activeProjectsCount = data.projects.filter(p => p.status === 'active').length;
 
   // Strict per-goal NEXT STEP scoping: never borrow a task from an unrelated goal.
-  const nextTask: Task | null = useMemo(() => {
-    const open = data.tasks.filter(t => t.status === 'todo');
-    const pool = focusedGoal
-      ? open.filter(t => t.projectId !== null && focusedGoalProjectIds.has(t.projectId))
-      : open;
-    return (
-      [...pool].sort((a, b) => {
-        if (a.priority !== b.priority) {
-          const rank = (p: Task['priority']) => (p === 'high' ? 0 : p === 'medium' ? 1 : 2);
-          return rank(a.priority) - rank(b.priority);
-        }
-        if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
-        if (a.dueDate) return -1;
-        if (b.dueDate) return 1;
-        return a.createdAt.localeCompare(b.createdAt);
-      })[0] ?? null
-    );
-  }, [data.tasks, focusedGoal, focusedGoalProjectIds]);
+  const nextTask: Task | null = useMemo(
+    () => selectNextTaskForGoal(data.tasks, data.projects, focusedGoal, today),
+    [data.projects, data.tasks, focusedGoal, today],
+  );
 
   // Focused trail geometry (exact cubic Bezier curve + de Casteljau lit segment)
   const activeChain = focusedSummit?.chain ?? PEAK_CHAINS[0];

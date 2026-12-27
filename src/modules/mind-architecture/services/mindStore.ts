@@ -440,6 +440,19 @@ export function saveLocalMindSyncMeta(scope: string, meta: MindSyncMeta): void {
   }
 }
 
+export function clearLocalMindStorage(scope: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(mindStorageKeyForScope(scope));
+    window.localStorage.removeItem(mindSyncMetaKeyForScope(scope));
+    if (scope === 'guest') {
+      window.localStorage.removeItem(LEGACY_HYPOTHESES_KEY);
+    }
+  } catch {
+    // Ignore storage access errors gracefully
+  }
+}
+
 export function computeMindWorkspaceHash(record: MindWorkspaceRecord): string {
   const sanitized = sanitizeMindWorkspaceRecord(record, record.profile.ownerName);
   const { updatedAt: _omitUpdated, profile, ...rest } = sanitized;

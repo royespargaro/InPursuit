@@ -19,6 +19,7 @@ import type {
   Habit,
   HabitLog,
   HabitLogMonthDoc,
+  HabitStepDoc,
   LifeArea,
   PersonalOSData,
   Project,
@@ -315,6 +316,12 @@ export function prepareFirestorePayload(data: AppData, syncVersion?: number): Ap
     dailyReviews: sanitized.dailyReviews,
     updatedAt,
   };
+  if (sanitized.dailyHabitSteps) {
+    payload.dailyHabitSteps = sanitized.dailyHabitSteps;
+  }
+  if (sanitized.dailyHabitStepsBackfilledAt) {
+    payload.dailyHabitStepsBackfilledAt = sanitized.dailyHabitStepsBackfilledAt;
+  }
   if (sanitized.personalOS) {
     payload.personalOS = sanitized.personalOS;
   }
@@ -478,6 +485,7 @@ const V4_QUERY_LIMITS = {
   tasks: 1000,
   habits: 100,
   habitLogMonths: 120,
+  habitSteps: 200,
   dailyPlans: 1000,
   dailyReviews: 1000,
 } as const;
@@ -562,6 +570,7 @@ export const subscribeToV4Workspace = (
   let tasks: Task[] = [];
   let habits: Habit[] = [];
   let habitLogMonths: HabitLogMonthDoc[] = [];
+  let habitSteps: HabitStepDoc[] = [];
   let dailyPlans: DailyPlan[] = [];
   let dailyReviews: DailyReview[] = [];
   let personalOS: PersonalOSData | undefined;
@@ -573,6 +582,7 @@ export const subscribeToV4Workspace = (
     'tasks',
     'habits',
     'habitLogMonths',
+    'habitSteps',
     'dailyPlans',
     'dailyReviews',
     'personalOS',
@@ -591,6 +601,7 @@ export const subscribeToV4Workspace = (
       tasks,
       habits,
       habitLogMonths,
+      ...(habitSteps.length > 0 ? { habitSteps } : {}),
       dailyPlans,
       dailyReviews,
       ...(personalOS ? { personalOS } : {}),
@@ -667,6 +678,9 @@ export const subscribeToV4Workspace = (
     watchCollection<HabitLogMonthDoc>('habitLogMonths', V4_QUERY_LIMITS.habitLogMonths, items => {
       habitLogMonths = items;
     });
+    watchCollection<HabitStepDoc>('habitSteps', V4_QUERY_LIMITS.habitSteps, items => {
+      habitSteps = items;
+    });
     watchCollection<DailyPlan>('dailyPlans', V4_QUERY_LIMITS.dailyPlans, items => {
       dailyPlans = items;
     });
@@ -728,9 +742,14 @@ export const subscribeToV4Workspace = (
           raw && typeof raw === 'object' && 'ultimateGoal' in raw
             ? (raw as { ultimateGoal?: WorkspaceMetaV4['ultimateGoal'] }).ultimateGoal
             : undefined;
+        const rawBackfilledAt =
+          raw && typeof raw === 'object' && 'dailyHabitStepsBackfilledAt' in raw && typeof (raw as { dailyHabitStepsBackfilledAt?: unknown }).dailyHabitStepsBackfilledAt === 'string'
+            ? (raw as { dailyHabitStepsBackfilledAt: string }).dailyHabitStepsBackfilledAt
+            : meta.dailyHabitStepsBackfilledAt;
         latestMeta = {
           ...meta,
           ...(rawUltimate ? { ultimateGoal: rawUltimate } : {}),
+          ...(rawBackfilledAt ? { dailyHabitStepsBackfilledAt: rawBackfilledAt } : {}),
         };
         metaFromCache = fromCache;
         metaPending = hasPendingWrites;
@@ -867,6 +886,61 @@ export const commitV4DeltaToFirestore = async (
     }
   }
 
+  // Per-goal, per-day diffing inside habitSteps docs (concurrent day locks never collide)
+  const prevStepsMap = prev.dailyHabitSteps ?? {};
+  const nextStepsMap = next.dailyHabitSteps ?? {};
+  const touchedStepGoalIds = new Set([...Object.keys(prevStepsMap), ...Object.keys(nextStepsMap)]);
+  for (const goalId of touchedStepGoalIds) {
+    const oldDays = prevStepsMap[goalId];
+    const newDays = nextStepsMap[goalId];
+    const stepPath = `users/${uid}/habitSteps/${goalId}`;
+    const stepRef = doc(db, 'users', uid, 'habitSteps', goalId);
+
+    if (!newDays || Object.keys(newDays).length === 0) {
+      if (oldDays && Object.keys(oldDays).length > 0) {
+        ops.push({ kind: 'delete', path: stepPath, ref: stepRef });
+      }
+      continue;
+    }
+
+    const safeOldDays = oldDays ?? {};
+    const changedDays: Record<string, number> = {};
+    const deletedDateKeys: string[] = [];
+
+    for (const [dateKey, val] of Object.entries(newDays)) {
+      if (safeOldDays[dateKey] !== val) {
+        changedDays[dateKey] = val;
+      }
+    }
+    for (const dateKey of Object.keys(safeOldDays)) {
+      if (!Object.prototype.hasOwnProperty.call(newDays, dateKey)) {
+        deletedDateKeys.push(dateKey);
+      }
+    }
+
+    if (Object.keys(changedDays).length > 0) {
+      ops.push({
+        kind: 'set',
+        path: stepPath,
+        ref: stepRef,
+        data: { goalId, steps: changedDays, updatedAt },
+        merge: true,
+      });
+    }
+    if (deletedDateKeys.length > 0) {
+      const updatePayload: Record<string, unknown> = { updatedAt };
+      for (const dateKey of deletedDateKeys) {
+        updatePayload[`steps.${dateKey}`] = deleteField();
+      }
+      ops.push({
+        kind: 'update',
+        path: stepPath,
+        ref: stepRef,
+        data: updatePayload,
+      });
+    }
+  }
+
   // Personal OS singleton doc
   if (!canonicalEqual(prev.personalOS, next.personalOS)) {
     const osPath = `users/${uid}/personalOS/default`;
@@ -883,32 +957,52 @@ export const commitV4DeltaToFirestore = async (
     }
   }
 
-  // Ultimate Goal stored directly on the lightweight v4 root metadata document
-  if (!canonicalEqual(prev.ultimateGoal, next.ultimateGoal)) {
+  // Root v4 metadata fields (ultimateGoal and one-time dailyHabitStepsBackfilledAt marker)
+  const ultimateChanged = !canonicalEqual(prev.ultimateGoal, next.ultimateGoal);
+  const backfillChanged = prev.dailyHabitStepsBackfilledAt !== next.dailyHabitStepsBackfilledAt;
+  if (ultimateChanged || backfillChanged) {
     const rootPath = `users/${uid}`;
     const rootRef = doc(db, 'users', uid);
-    if (next.ultimateGoal) {
+    const setPayload: Record<string, unknown> = {
+      schemaVersion: 4,
+      migrationStatus: 'completed',
+      updatedAt,
+    };
+    let needsDeleteField = false;
+    const updatePayload: Record<string, unknown> = { updatedAt };
+
+    if (ultimateChanged) {
+      if (next.ultimateGoal) {
+        setPayload.ultimateGoal = stripUndefinedDeep({ ...next.ultimateGoal });
+      } else {
+        needsDeleteField = true;
+        updatePayload.ultimateGoal = deleteField();
+      }
+    }
+    if (backfillChanged) {
+      if (next.dailyHabitStepsBackfilledAt) {
+        setPayload.dailyHabitStepsBackfilledAt = next.dailyHabitStepsBackfilledAt;
+      } else {
+        needsDeleteField = true;
+        updatePayload.dailyHabitStepsBackfilledAt = deleteField();
+      }
+    }
+
+    if (Object.keys(setPayload).length > 3) {
       ops.push({
         kind: 'set',
         path: rootPath,
         ref: rootRef,
-        data: {
-          schemaVersion: 4,
-          migrationStatus: 'completed',
-          ultimateGoal: stripUndefinedDeep({ ...next.ultimateGoal }),
-          updatedAt,
-        },
+        data: setPayload,
         merge: true,
       });
-    } else {
+    }
+    if (needsDeleteField) {
       ops.push({
         kind: 'update',
         path: rootPath,
         ref: rootRef,
-        data: {
-          ultimateGoal: deleteField(),
-          updatedAt,
-        },
+        data: updatePayload,
       });
     }
   }
@@ -948,6 +1042,7 @@ export const V4_SUBCOLLECTIONS = [
   'tasks',
   'habits',
   'habitLogMonths',
+  'habitSteps',
   'dailyPlans',
   'dailyReviews',
 ] as const;

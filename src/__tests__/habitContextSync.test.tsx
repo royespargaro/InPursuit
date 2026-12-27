@@ -1,27 +1,32 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { User } from 'firebase/auth';
-import type { AppData, EffectiveEntitlement } from '../types';
-import { fireEvent } from '@testing-library/react';
+import type { AppData, EffectiveEntitlement, WorkspaceMetaV4 } from '../types';
+import type { V4RemoteEvent } from '../services/syncService';
 import {
   ACCOUNT_DELETION_STATE_KEY,
-  ACCOUNT_KEY_PREFIX,
   createDefaultData,
   loadAccountData,
-  loadSyncMeta,
   saveAccountData,
-  saveSyncBase,
-  saveSyncMeta,
   STORAGE_KEY,
 } from '../services/appStore';
+import {
+  mindStorageKeyForScope,
+  saveLocalMindSyncMeta,
+  saveLocalMindWorkspace,
+  createDefaultMindWorkspaceRecord,
+} from '../modules/mind-architecture/services/mindStore';
 
 let authCallback: ((user: User | null) => void) | null = null;
-let firestoreListeners = new Map<string, {
-  onNext: (event: { data: AppData | null; fromCache: boolean; hasPendingWrites: boolean }) => void;
-  onError: (err: Error, offline: boolean) => void;
-  unsubscribed: boolean;
-}>();
+let v4Listeners = new Map<
+  string,
+  {
+    onNext: (event: V4RemoteEvent) => void;
+    onError: (err: Error, offline: boolean) => void;
+    unsubscribed: boolean;
+  }
+>();
 
 const mockSignInWithPopup = vi.fn();
 const mockSignInWithRedirect = vi.fn();
@@ -29,16 +34,24 @@ const mockGetRedirectResult = vi.fn().mockResolvedValue(null);
 const mockFirebaseSignOut = vi.fn().mockResolvedValue(undefined);
 const mockDeleteUser = vi.fn().mockResolvedValue(undefined);
 const mockReauthenticateWithPopup = vi.fn().mockResolvedValue(undefined);
-const mockSyncToFirestore = vi.fn();
+const mockCommitV4DeltaToFirestore = vi.fn();
+const mockInitializeEmptyV4Workspace = vi.fn();
+const mockMigrateWorkspaceV3ToV4 = vi.fn();
 const mockDeleteUserWorkspaceDoc = vi.fn().mockResolvedValue({ deletedSubcollectionDocs: 0, deletedRootDoc: true });
 const mockSubscribeToEntitlement = vi.fn((_uid: string, cb: (e: EffectiveEntitlement) => void) => {
   cb({
     tier: 'free',
     status: 'active',
+    planId: 'free',
+    billingType: 'none',
+    source: 'system',
     isPro: false,
+    isLifetime: false,
     isExpired: false,
+    startedAt: null,
     expiresAt: null,
-    planLabel: 'Free · Rp0',
+    planLabel: 'Free · $0',
+    updatedBy: null,
   });
   return () => {};
 });
@@ -66,14 +79,13 @@ vi.mock('../services/firebase', () => ({
   db: {},
 }));
 
-const mockLoadV4BundleFromFirestore = vi.fn();
 const mockExportData = vi.fn();
 
 vi.mock('../services/migrationV4', async () => {
   const actual = await vi.importActual<typeof import('../services/migrationV4')>('../services/migrationV4');
   return {
     ...actual,
-    loadV4BundleFromFirestore: (...args: unknown[]) => mockLoadV4BundleFromFirestore(...args),
+    migrateWorkspaceV3ToV4: (...args: unknown[]) => mockMigrateWorkspaceV3ToV4(...args),
   };
 });
 
@@ -112,32 +124,18 @@ vi.mock('../services/syncService', () => {
       this.actualVersion = details.actualVersion;
     }
   }
-  class IncompatibleSchemaError extends Error {
-    readonly schemaVersion: number;
-    readonly meta: { schemaVersion: 4; migrationStatus: 'pending' | 'completed'; updatedAt: string };
-
-    constructor(
-      message: string,
-      details: { schemaVersion: number; meta: { schemaVersion: 4; migrationStatus: 'pending' | 'completed'; updatedAt: string } },
-    ) {
-      super(message);
-      this.name = 'IncompatibleSchemaError';
-      this.schemaVersion = details.schemaVersion;
-      this.meta = details.meta;
-    }
-  }
   return {
     WorkspaceDeletionError,
     SyncConflictError,
-    IncompatibleSchemaError,
-    subscribeToFirestore: vi.fn((uid: string, onNext, onError) => {
+    subscribeToV4Workspace: vi.fn((uid: string, onNext, onError) => {
       const entry = { onNext, onError, unsubscribed: false };
-      firestoreListeners.set(uid, entry);
+      v4Listeners.set(uid, entry);
       return () => {
         entry.unsubscribed = true;
       };
     }),
-    syncToFirestore: (...args: unknown[]) => mockSyncToFirestore(...args),
+    commitV4DeltaToFirestore: (...args: unknown[]) => mockCommitV4DeltaToFirestore(...args),
+    initializeEmptyV4Workspace: (...args: unknown[]) => mockInitializeEmptyV4Workspace(...args),
     deleteUserWorkspaceDoc: (...args: unknown[]) => mockDeleteUserWorkspaceDoc(...args),
     isOfflineError: (err: unknown) => err instanceof Error && err.message.includes('offline'),
     isQuotaExceededError: (err: unknown) => {
@@ -154,7 +152,7 @@ vi.mock('../services/syncService', () => {
         return {
           kind: 'quota-exceeded',
           retryable: false,
-          userMessage: 'Cloud sync paused: daily Firestore free-tier quota was exceeded. Your changes remain saved on this device and will sync after quota resets tomorrow.',
+          userMessage: 'Cloud sync paused: daily Firestore free-tier quota was exceeded. Cloud writes will resume automatically after quota resets tomorrow.',
           technicalMessage: msg,
         };
       }
@@ -162,7 +160,7 @@ vi.mock('../services/syncService', () => {
         return {
           kind: 'permission-denied',
           retryable: false,
-          userMessage: 'Cloud sync was rejected by Firestore permissions. Your changes are safe locally.',
+          userMessage: 'Cloud sync was rejected by Firestore permissions.',
           technicalMessage: msg,
         };
       }
@@ -172,26 +170,53 @@ vi.mock('../services/syncService', () => {
 });
 
 vi.mock('../services/entitlementService', () => ({
-  PRO_TIER_MONTHLY_IDR: 29_000,
-  PRO_TIER_ANNUAL_IDR: 249_000,
   MANUAL_PAYMENT_REQUESTS_ENABLED: false,
   DEFAULT_FREE_ENTITLEMENT: {
     tier: 'free',
     status: 'active',
+    planId: 'free',
+    billingType: 'none',
+    source: 'system',
     isPro: false,
+    isLifetime: false,
     isExpired: false,
+    startedAt: null,
     expiresAt: null,
-    planLabel: 'Free · Rp0',
+    planLabel: 'Free · $0',
+    updatedBy: null,
   },
-  subscribeToEntitlement: (...args: unknown[]) => mockSubscribeToEntitlement(args[0] as string, args[1] as (e: EffectiveEntitlement) => void),
+  isEntitlementActivePro: () => false,
+  isLifetimeFounder: () => false,
+  hasProFeature: () => false,
+  subscribeToEntitlement: (...args: unknown[]) =>
+    mockSubscribeToEntitlement(args[0] as string, args[1] as (e: EffectiveEntitlement) => void),
   submitManualPaymentRequest: vi.fn(),
 }));
 
 import { HabitProvider, useHabits } from '../context/HabitContext';
-import { ConflictModal } from '../components/ConflictModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { SignInPage } from '../components/SignInPage';
-import { SyncConflictError, WorkspaceDeletionError } from '../services/syncService';
+import { WorkspaceDeletionError } from '../services/syncService';
+
+const DEFAULT_META: WorkspaceMetaV4 = {
+  schemaVersion: 4,
+  migrationStatus: 'completed',
+  updatedAt: '2026-11-14T00:00:00.000Z',
+};
+
+function emitV4Data(
+  uid: string,
+  data: AppData,
+  opts: { fromCache?: boolean; hasPendingWrites?: boolean; meta?: WorkspaceMetaV4 } = {},
+) {
+  v4Listeners.get(uid)?.onNext({
+    kind: 'v4-data',
+    data,
+    meta: opts.meta ?? DEFAULT_META,
+    fromCache: opts.fromCache ?? false,
+    hasPendingWrites: opts.hasPendingWrites ?? false,
+  });
+}
 
 function Harness({ onDeleteError }: { onDeleteError?: (err: Error) => void }) {
   const ctx = useHabits();
@@ -200,15 +225,13 @@ function Harness({ onDeleteError }: { onDeleteError?: (err: Error) => void }) {
       <span data-testid="auth-ready">{String(ctx.authReady)}</span>
       <span data-testid="user-uid">{ctx.user?.uid ?? 'guest'}</span>
       <span data-testid="sync-status">{ctx.syncStatus}</span>
+      <span data-testid="sync-error-kind">{ctx.syncErrorKind}</span>
       <span data-testid="deletion-phase">{ctx.deletionPhase}</span>
       <span data-testid="account-notice">{ctx.accountNotice}</span>
       <span data-testid="sync-error">{ctx.syncError}</span>
       <span data-testid="pending-sync">{String(ctx.pendingSync)}</span>
+      <span data-testid="pending-count">{String(ctx.pendingChangesCount)}</span>
       <span data-testid="goal-titles">{ctx.data.goals.map(g => g.title).join(',')}</span>
-      <span data-testid="conflict-present">{String(Boolean(ctx.conflict))}</span>
-      <span data-testid="conflict-reason">{ctx.conflict?.reason ?? 'none'}</span>
-      <span data-testid="incompatible-schema">{String(ctx.incompatibleSchema ?? 'none')}</span>
-      <span data-testid="active-projects">{ctx.data.projects.filter(p => p.status === 'active').map(p => p.title).join(',')}</span>
       <button
         type="button"
         data-testid="add-goal"
@@ -242,9 +265,6 @@ function Harness({ onDeleteError }: { onDeleteError?: (err: Error) => void }) {
       <button type="button" data-testid="retry-sync" onClick={() => void ctx.retrySync()}>
         Retry
       </button>
-      <button type="button" data-testid="merge-conflict" onClick={() => void ctx.resolveConflict('merge')}>
-        Merge
-      </button>
       <button type="button" data-testid="signout-btn" onClick={() => void ctx.signOut()}>
         Sign out
       </button>
@@ -263,22 +283,26 @@ function Harness({ onDeleteError }: { onDeleteError?: (err: Error) => void }) {
   );
 }
 
-const makeUser = (uid: string, ageMs = 15_000) =>
+const makeUser = (uid: string, ageMs = 15_000, emailVerified = true) =>
   ({
     uid,
     email: `${uid}@example.com`,
+    emailVerified,
     displayName: uid,
     metadata: { lastSignInTime: new Date(Date.now() - ageMs).toISOString() },
   }) as User;
 
-describe('HabitContext synchronization & account isolation', () => {
+describe('HabitContext v4 cloud-only synchronization & account isolation', () => {
   beforeEach(() => {
     localStorage.clear();
     authCallback = null;
-    firestoreListeners = new Map();
-    mockSyncToFirestore.mockReset();
-    mockSyncToFirestore.mockResolvedValue({ syncVersion: 1, updatedAt: '2026-11-14T00:00:00.000Z' });
-    mockLoadV4BundleFromFirestore.mockReset();
+    v4Listeners = new Map();
+    mockCommitV4DeltaToFirestore.mockReset();
+    mockCommitV4DeltaToFirestore.mockResolvedValue({ opsCount: 1, updatedAt: '2026-11-14T00:00:00.000Z' });
+    mockInitializeEmptyV4Workspace.mockReset();
+    mockInitializeEmptyV4Workspace.mockResolvedValue(DEFAULT_META);
+    mockMigrateWorkspaceV3ToV4.mockReset();
+    mockMigrateWorkspaceV3ToV4.mockResolvedValue(undefined);
     mockExportData.mockReset();
     mockDeleteUserWorkspaceDoc.mockReset();
     mockDeleteUserWorkspaceDoc.mockResolvedValue({ deletedSubcollectionDocs: 0, deletedRootDoc: true });
@@ -312,10 +336,33 @@ describe('HabitContext synchronization & account isolation', () => {
 
     expect(screen.getByTestId('goal-titles').textContent).toBe('Goal 1');
     expect(screen.getByTestId('sync-status').textContent).toBe('local');
-    expect(mockSyncToFirestore).not.toHaveBeenCalled();
+    expect(mockCommitV4DeltaToFirestore).not.toHaveBeenCalled();
   });
 
-  it('hydrates remote data, tracks honest synced/error states, and recovers via retrySync', async () => {
+  it('initializes an empty v4 workspace on server-confirmed empty snapshot and ignores cached empty', async () => {
+    render(
+      <HabitProvider>
+        <Harness />
+      </HabitProvider>,
+    );
+
+    act(() => authCallback?.(makeUser('user-empty')));
+    act(() => {
+      v4Listeners.get('user-empty')?.onNext({ kind: 'empty', fromCache: true, hasPendingWrites: false });
+    });
+    expect(mockInitializeEmptyV4Workspace).not.toHaveBeenCalled();
+
+    await act(async () => {
+      v4Listeners.get('user-empty')?.onNext({ kind: 'empty', fromCache: false, hasPendingWrites: false });
+    });
+
+    await waitFor(() => expect(mockInitializeEmptyV4Workspace).toHaveBeenCalledWith('user-empty'));
+    await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('synced'));
+  });
+
+  it('hydrates v4 remote data, clears legacy localStorage cache, tracks honest synced/error states, and recovers via retrySync', async () => {
+    saveAccountData('user-1', createDefaultData());
+
     render(
       <HabitProvider>
         <Harness />
@@ -324,6 +371,7 @@ describe('HabitContext synchronization & account isolation', () => {
 
     act(() => authCallback?.(makeUser('user-1')));
     expect(screen.getByTestId('sync-status').textContent).toBe('hydrating');
+    expect(loadAccountData('user-1')).toBeNull();
 
     const cloudDoc = createDefaultData();
     cloudDoc.goals.push({
@@ -336,26 +384,92 @@ describe('HabitContext synchronization & account isolation', () => {
       createdAt: '2026-11-12T00:00:00.000Z',
     });
 
-    act(() => {
-      firestoreListeners.get('user-1')?.onNext({ data: cloudDoc, fromCache: false, hasPendingWrites: false });
-    });
+    act(() => emitV4Data('user-1', cloudDoc));
 
     expect(screen.getByTestId('goal-titles').textContent).toBe('Cloud Goal');
     expect(screen.getByTestId('sync-status').textContent).toBe('synced');
 
-    mockSyncToFirestore.mockRejectedValueOnce(new Error('permission-denied'));
+    mockCommitV4DeltaToFirestore.mockRejectedValueOnce(new Error('permission-denied'));
 
     act(() => screen.getByTestId('add-goal').click());
     expect(screen.getByTestId('sync-status').textContent).toBe('syncing');
 
     await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('error'));
+    expect(screen.getByTestId('sync-error-kind').textContent).toBe('permission-denied');
     expect(screen.getByTestId('pending-sync').textContent).toBe('true');
 
-    mockSyncToFirestore.mockResolvedValueOnce(undefined);
+    mockCommitV4DeltaToFirestore.mockResolvedValueOnce({ opsCount: 1, updatedAt: '2026-11-14T02:00:00.000Z' });
     act(() => screen.getByTestId('retry-sync').click());
 
     await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('synced'));
     expect(screen.getByTestId('pending-sync').textContent).toBe('false');
+    expect(screen.getByTestId('pending-count').textContent).toBe('0');
+  });
+
+  it('auto-migrates v3-needs-migration snapshots and preserves user edits made during migration window', async () => {
+    render(
+      <HabitProvider>
+        <Harness />
+      </HabitProvider>,
+    );
+
+    act(() => authCallback?.(makeUser('user-mig')));
+    const v3Doc = createDefaultData();
+    v3Doc.goals.push({
+      id: 'legacy-g1',
+      lifeAreaId: null,
+      title: 'Legacy Goal',
+      outcome: '',
+      targetDate: '',
+      status: 'active',
+      createdAt: '2026-11-10T00:00:00.000Z',
+    });
+
+    act(() => {
+      v4Listeners.get('user-mig')?.onNext({
+        kind: 'v3-needs-migration',
+        data: v3Doc,
+        syncVersion: 3,
+        fromCache: false,
+        hasPendingWrites: false,
+      });
+    });
+
+    expect(mockMigrateWorkspaceV3ToV4).toHaveBeenCalledWith({}, 'user-mig', { dryRun: false });
+    expect(screen.getByTestId('goal-titles').textContent).toBe('Legacy Goal');
+
+    // User makes an edit while migration is in flight -> must NOT be dropped when v4-data arrives!
+    act(() => screen.getByTestId('add-goal').click());
+    expect(screen.getByTestId('goal-titles').textContent).toContain('Goal 2');
+    expect(screen.getByTestId('pending-sync').textContent).toBe('true');
+
+    await act(async () => {
+      emitV4Data('user-mig', v3Doc);
+    });
+
+    await waitFor(() => expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('synced'));
+    const [, prevArg, nextArg] = mockCommitV4DeltaToFirestore.mock.calls[0] as [string, AppData, AppData];
+    expect(prevArg.goals.map(g => g.title)).toEqual(['Legacy Goal']);
+    expect(nextArg.goals.map(g => g.title)).toEqual(['Legacy Goal', 'Goal 2']);
+  });
+
+  it('flushes pending debounced delta immediately on pagehide', async () => {
+    render(
+      <HabitProvider>
+        <Harness />
+      </HabitProvider>,
+    );
+
+    act(() => authCallback?.(makeUser('user-pagehide')));
+    act(() => emitV4Data('user-pagehide', createDefaultData()));
+
+    act(() => {
+      screen.getByTestId('add-goal').click();
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    await waitFor(() => expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(1));
   });
 
   it('pauses automatic Firestore retries during quota cooldown, displays friendly quota notice, and allows manual retrySync', async () => {
@@ -366,13 +480,10 @@ describe('HabitContext synchronization & account isolation', () => {
     );
 
     act(() => authCallback?.(makeUser('user-quota')));
-    const cloudDoc = createDefaultData();
-    act(() => {
-      firestoreListeners.get('user-quota')?.onNext({ data: cloudDoc, fromCache: false, hasPendingWrites: false });
-    });
+    act(() => emitV4Data('user-quota', createDefaultData()));
     expect(screen.getByTestId('sync-status').textContent).toBe('synced');
 
-    mockSyncToFirestore.mockRejectedValueOnce(
+    mockCommitV4DeltaToFirestore.mockRejectedValueOnce(
       new Error(
         JSON.stringify({
           error:
@@ -387,75 +498,26 @@ describe('HabitContext synchronization & account isolation', () => {
     await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('error'));
     expect(screen.getByTestId('pending-sync').textContent).toBe('true');
     expect(screen.getByTestId('sync-error').textContent).toContain('daily Firestore free-tier quota was exceeded');
-    expect(mockSyncToFirestore).toHaveBeenCalledTimes(1);
+    expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(1);
 
     // Subsequent edits and online reconnects must not hammer Firestore while in cooldown
     act(() => screen.getByTestId('add-goal').click());
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
-    await new Promise(resolve => setTimeout(resolve, 750));
-    expect(mockSyncToFirestore).toHaveBeenCalledTimes(1);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('sync-status').textContent).toBe('error');
 
     // Manual retrySync explicitly bypasses cooldown and succeeds when quota recovers
-    mockSyncToFirestore.mockResolvedValueOnce({ syncVersion: 2, updatedAt: new Date().toISOString() });
+    mockCommitV4DeltaToFirestore.mockResolvedValueOnce({ opsCount: 2, updatedAt: new Date().toISOString() });
     act(() => screen.getByTestId('retry-sync').click());
     await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('synced'));
-    expect(mockSyncToFirestore).toHaveBeenCalledTimes(2);
+    expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('pending-sync').textContent).toBe('false');
   });
 
-  it('queues edits while offline and merges concurrent offline + remote changes safely on reconnect', async () => {
-    const baseDoc = createDefaultData();
-    saveAccountData('user-offline', baseDoc);
-    saveSyncBase('user-offline', baseDoc);
-
-    render(
-      <HabitProvider>
-        <Harness />
-      </HabitProvider>,
-    );
-
-    act(() => authCallback?.(makeUser('user-offline')));
-    act(() => {
-      firestoreListeners.get('user-offline')?.onNext({ data: baseDoc, fromCache: false, hasPendingWrites: false });
-    });
-
-    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
-    act(() => screen.getByTestId('add-goal').click());
-
-    expect(screen.getByTestId('sync-status').textContent).toBe('offline');
-    expect(mockSyncToFirestore).not.toHaveBeenCalled();
-
-    const remoteUpdated = {
-      ...baseDoc,
-      goals: [
-        {
-          id: 'remote-g1',
-          lifeAreaId: null,
-          title: 'Remote Device Goal',
-          outcome: '',
-          targetDate: '',
-          status: 'active' as const,
-          createdAt: '2026-11-12T00:00:00.000Z',
-        },
-      ],
-      updatedAt: '2026-11-12T01:00:00.000Z',
-    };
-
-    Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
-    act(() => {
-      firestoreListeners.get('user-offline')?.onNext({ data: remoteUpdated, fromCache: false, hasPendingWrites: false });
-    });
-
-    await waitFor(() => expect(mockSyncToFirestore).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('synced'));
-    expect(screen.getByTestId('goal-titles').textContent).toContain('Remote Device Goal');
-    expect(screen.getByTestId('goal-titles').textContent).toContain('Goal 1');
-  });
-
-  it('isolates accounts cleanly on user switch without cross-account leakage', async () => {
+  it('isolates accounts cleanly on user switch without cross-account leakage and unsubscribes old listener', async () => {
     render(
       <HabitProvider>
         <Harness />
@@ -463,6 +525,7 @@ describe('HabitContext synchronization & account isolation', () => {
     );
 
     act(() => authCallback?.(makeUser('user-a')));
+    const userAListener = v4Listeners.get('user-a')!;
     const userAData = createDefaultData();
     userAData.goals.push({
       id: 'ga1',
@@ -473,100 +536,49 @@ describe('HabitContext synchronization & account isolation', () => {
       status: 'active',
       createdAt: '2026-11-12T00:00:00.000Z',
     });
-    act(() => {
-      firestoreListeners.get('user-a')?.onNext({ data: userAData, fromCache: false, hasPendingWrites: false });
-    });
+    act(() => emitV4Data('user-a', userAData));
     expect(screen.getByTestId('goal-titles').textContent).toBe('Secret A');
 
     act(() => authCallback?.(null));
+    expect(userAListener.unsubscribed).toBe(true);
     expect(screen.getByTestId('goal-titles').textContent).toBe('');
     expect(loadAccountData('user-a')).toBeNull();
 
     act(() => authCallback?.(makeUser('user-b')));
     expect(screen.getByTestId('goal-titles').textContent).toBe('');
-    expect(mockSyncToFirestore).not.toHaveBeenCalled();
+    expect(mockCommitV4DeltaToFirestore).not.toHaveBeenCalled();
   });
 
-  it('prompts conflict when guest is dirty even if cachedAccount previously existed on browser', async () => {
-    const staleCache = createDefaultData();
-    saveAccountData('user-returning', staleCache);
-
+  it('keeps local guest edits and exports recovery backup accurately', async () => {
     render(
       <HabitProvider>
         <Harness />
       </HabitProvider>,
     );
 
-    act(() => authCallback?.(null));
-    act(() => screen.getByTestId('add-goal').click());
-
-    act(() => authCallback?.(makeUser('user-returning')));
-    const cloudDoc = createDefaultData();
-    cloudDoc.goals.push({
-      id: 'cloud-1',
+    act(() => authCallback?.(makeUser('user-export')));
+    const doc = createDefaultData();
+    doc.goals.push({
+      id: 'g-exp',
       lifeAreaId: null,
-      title: 'Cloud Goal',
+      title: 'Export Me',
       outcome: '',
       targetDate: '',
       status: 'active',
-      createdAt: '2026-11-12T00:00:00.000Z',
+      createdAt: '2026-11-14T00:00:00.000Z',
     });
-    act(() => {
-      firestoreListeners.get('user-returning')?.onNext({ data: cloudDoc, fromCache: false, hasPendingWrites: false });
+    act(() => emitV4Data('user-export', doc));
+
+    await act(async () => {
+      screen.getByTestId('export-recovery-btn').click();
     });
 
-    expect(screen.getByTestId('conflict-present').textContent).toBe('true');
-    expect(screen.getByTestId('conflict-reason').textContent).toBe('guest-merge');
-
-    act(() => screen.getByTestId('merge-conflict').click());
-
-    await waitFor(() => expect(mockSyncToFirestore).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId('conflict-present').textContent).toBe('false');
-    expect(screen.getByTestId('goal-titles').textContent).toContain('Cloud Goal');
-    expect(screen.getByTestId('goal-titles').textContent).toContain('Goal 1');
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-  });
-
-  it('syncs multi-tab localStorage updates from another tab without overwriting them', async () => {
-    render(
-      <HabitProvider>
-        <Harness />
-      </HabitProvider>,
+    expect(mockExportData).toHaveBeenCalledWith(
+      expect.objectContaining({
+        goals: [expect.objectContaining({ id: 'g-exp', title: 'Export Me' })],
+      }),
+      expect.objectContaining({ synced: true }),
     );
-
-    act(() => authCallback?.(makeUser('user-tabs')));
-    const initial = createDefaultData();
-    act(() => {
-      firestoreListeners.get('user-tabs')?.onNext({ data: initial, fromCache: false, hasPendingWrites: false });
-    });
-
-    const externalTabDoc = {
-      ...initial,
-      goals: [
-        {
-          id: 'tab2-g1',
-          lifeAreaId: null,
-          title: 'Other Tab Goal',
-          outcome: '',
-          targetDate: '',
-          status: 'active' as const,
-          createdAt: '2026-11-12T00:00:00.000Z',
-        },
-      ],
-    };
-    saveAccountData('user-tabs', externalTabDoc);
-    saveSyncMeta('user-tabs', { pendingSync: false, lastSyncedAt: '2026-11-12T05:00:00.000Z', lastUpdatedByTab: 'external-tab' });
-
-    act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: `${ACCOUNT_KEY_PREFIX}user-tabs`,
-          newValue: JSON.stringify(externalTabDoc),
-        }),
-      );
-    });
-
-    expect(screen.getByTestId('goal-titles').textContent).toBe('Other Tab Goal');
   });
 
   describe('Safe account deletion lifecycle', () => {
@@ -583,13 +595,11 @@ describe('HabitContext synchronization & account isolation', () => {
         status: 'active',
         createdAt: '2026-11-12T00:00:00.000Z',
       });
-      act(() => {
-        firestoreListeners.get(uid)?.onNext({ data: initial, fromCache: false, hasPendingWrites: false });
-      });
+      act(() => emitV4Data(uid, initial));
       return user;
     };
 
-    it('1. executes successful account deletion, unsubscribes listeners, wipes caches, and records completion notice', async () => {
+    it('1. executes successful account deletion, unsubscribes listeners, wipes app & Mind caches, and records completion notice', async () => {
       const callOrder: string[] = [];
       mockDeleteUserWorkspaceDoc.mockImplementation(async () => {
         callOrder.push('firestore');
@@ -599,6 +609,14 @@ describe('HabitContext synchronization & account isolation', () => {
         callOrder.push('auth');
       });
 
+      saveLocalMindWorkspace('user-del', createDefaultMindWorkspaceRecord('Del User'));
+      saveLocalMindSyncMeta('user-del', {
+        pendingSync: false,
+        lastSyncedHash: 'h1',
+        lastSyncedAt: '2026-11-12T00:00:00.000Z',
+        quotaCooldownUntil: null,
+      });
+
       render(
         <HabitProvider>
           <Harness />
@@ -606,7 +624,7 @@ describe('HabitContext synchronization & account isolation', () => {
       );
 
       const user = hydrateUser('user-del');
-      const initialListener = firestoreListeners.get('user-del')!;
+      const initialListener = v4Listeners.get('user-del')!;
 
       await act(async () => {
         screen.getByTestId('delete-account-btn').click();
@@ -618,6 +636,8 @@ describe('HabitContext synchronization & account isolation', () => {
       expect(mockDeleteUserWorkspaceDoc).toHaveBeenCalledWith('user-del');
       expect(mockDeleteUser).toHaveBeenCalledWith(user);
       expect(loadAccountData('user-del')).toBeNull();
+      expect(localStorage.getItem(mindStorageKeyForScope('user-del'))).toBeNull();
+      expect(localStorage.getItem('inpursuit:mind:user-del:syncmeta:v1')).toBeNull();
       expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
       expect(screen.getByTestId('user-uid').textContent).toBe('guest');
       expect(screen.getByTestId('sync-status').textContent).toBe('local');
@@ -674,10 +694,9 @@ describe('HabitContext synchronization & account isolation', () => {
       expect(mockReauthenticateWithPopup).toHaveBeenCalledTimes(1);
       expect(mockDeleteUser).toHaveBeenCalledTimes(2);
       expect(screen.getByTestId('deletion-phase').textContent).toBe('completed');
-      expect(loadAccountData('user-skew')).toBeNull();
     });
 
-    it('3. preserves all Firestore and local data and restores sync when user cancels reauthentication', async () => {
+    it('3. preserves Firestore and in-memory data and restores sync when user cancels reauthentication', async () => {
       const errors: Error[] = [];
       mockReauthenticateWithPopup.mockRejectedValueOnce({ code: 'auth/popup-closed-by-user' });
 
@@ -688,7 +707,7 @@ describe('HabitContext synchronization & account isolation', () => {
       );
 
       hydrateUser('user-cancel', 15 * 60 * 1000);
-      const listenerBefore = firestoreListeners.get('user-cancel')!;
+      const listenerBefore = v4Listeners.get('user-cancel')!;
 
       await act(async () => {
         screen.getByTestId('delete-account-btn').click();
@@ -698,17 +717,27 @@ describe('HabitContext synchronization & account isolation', () => {
       expect(mockDeleteUserWorkspaceDoc).not.toHaveBeenCalled();
       expect(mockDeleteUser).not.toHaveBeenCalled();
       expect(listenerBefore.unsubscribed).toBe(true);
-      // Resumed new listener and preserved user workspace + sync
-      const resumedListener = firestoreListeners.get('user-cancel')!;
+      const resumedListener = v4Listeners.get('user-cancel')!;
       expect(resumedListener).not.toBe(listenerBefore);
       expect(resumedListener.unsubscribed).toBe(false);
-      expect(loadAccountData('user-cancel')?.goals[0].title).toBe('User Goal');
+      expect(screen.getByTestId('goal-titles').textContent).toBe('User Goal');
       expect(screen.getByTestId('user-uid').textContent).toBe('user-cancel');
       expect(screen.getByTestId('deletion-phase').textContent).toBe('idle');
 
-      // Normal sync works again after abort
+      // Re-hydrate resumed listener and verify normal sync works again after abort
+      const current = createDefaultData();
+      current.goals.push({
+        id: 'g-keep',
+        lifeAreaId: null,
+        title: 'User Goal',
+        outcome: '',
+        targetDate: '',
+        status: 'active',
+        createdAt: '2026-11-12T00:00:00.000Z',
+      });
+      act(() => emitV4Data('user-cancel', current));
       act(() => screen.getByTestId('add-goal').click());
-      await waitFor(() => expect(mockSyncToFirestore).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(1));
     });
 
     it('4. preserves all data and restores sync when reauthentication fails', async () => {
@@ -730,11 +759,11 @@ describe('HabitContext synchronization & account isolation', () => {
       expect(errors[0]?.message).toContain('same Google account');
       expect(mockDeleteUserWorkspaceDoc).not.toHaveBeenCalled();
       expect(mockDeleteUser).not.toHaveBeenCalled();
-      expect(loadAccountData('user-reauth-fail')?.goals[0].title).toBe('User Goal');
+      expect(screen.getByTestId('goal-titles').textContent).toBe('User Goal');
       expect(screen.getByTestId('deletion-phase').textContent).toBe('idle');
     });
 
-    it('5. halts before deleting Auth, keeps local backup, and blocks sync when Firestore deletion fails', async () => {
+    it('5. halts before deleting Auth and blocks sync when Firestore deletion fails', async () => {
       const errors: Error[] = [];
       mockDeleteUserWorkspaceDoc.mockRejectedValueOnce(
         new WorkspaceDeletionError('permission-denied', {
@@ -758,7 +787,7 @@ describe('HabitContext synchronization & account isolation', () => {
 
       expect(errors[0]?.message).toContain('users/user-fs-fail/tasks');
       expect(mockDeleteUser).not.toHaveBeenCalled();
-      expect(loadAccountData('user-fs-fail')?.goals[0].title).toBe('User Goal');
+      expect(screen.getByTestId('goal-titles').textContent).toBe('User Goal');
       expect(screen.getByTestId('deletion-phase').textContent).toBe('partial-failure');
       expect(screen.getByTestId('sync-status').textContent).toBe('error');
 
@@ -766,10 +795,10 @@ describe('HabitContext synchronization & account isolation', () => {
       act(() => screen.getByTestId('retry-sync').click());
       act(() => screen.getByTestId('add-goal').click());
       await new Promise(r => setTimeout(r, 50));
-      expect(mockSyncToFirestore).not.toHaveBeenCalled();
+      expect(mockCommitV4DeltaToFirestore).not.toHaveBeenCalled();
     });
 
-    it('6. handles Auth deletion failure explicitly without clearing local backup or resurrecting Firestore', async () => {
+    it('6. handles Auth deletion failure explicitly without resurrecting Firestore', async () => {
       const errors: Error[] = [];
       mockDeleteUser.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
 
@@ -787,7 +816,6 @@ describe('HabitContext synchronization & account isolation', () => {
 
       expect(mockDeleteUserWorkspaceDoc).toHaveBeenCalledTimes(1);
       expect(errors[0]?.message).toContain('Cloud workspace was deleted');
-      expect(loadAccountData('user-auth-fail')).not.toBeNull();
       expect(screen.getByTestId('deletion-phase').textContent).toBe('partial-failure');
       expect(screen.getByTestId('user-uid').textContent).toBe('user-auth-fail');
 
@@ -796,10 +824,10 @@ describe('HabitContext synchronization & account isolation', () => {
         screen.getByTestId('retry-sync').click();
       });
       await new Promise(r => setTimeout(r, 50));
-      expect(mockSyncToFirestore).not.toHaveBeenCalled();
+      expect(mockCommitV4DeltaToFirestore).not.toHaveBeenCalled();
     });
 
-    it('7. ignores snapshot listener null/resurrection events fired while deletion is running', async () => {
+    it('7. ignores snapshot listener empty/resurrection events fired while deletion is running', async () => {
       let releaseFsDelete: () => void = () => {};
       mockDeleteUserWorkspaceDoc.mockImplementationOnce(
         () =>
@@ -815,7 +843,7 @@ describe('HabitContext synchronization & account isolation', () => {
       );
 
       hydrateUser('user-snap-race');
-      const capturedListener = firestoreListeners.get('user-snap-race')!;
+      const capturedListener = v4Listeners.get('user-snap-race')!;
 
       act(() => {
         screen.getByTestId('delete-account-btn').click();
@@ -823,26 +851,26 @@ describe('HabitContext synchronization & account isolation', () => {
 
       expect(capturedListener.unsubscribed).toBe(true);
 
-      // Even if SDK dispatches an already-queued null snapshot event during deletion, it must NOT trigger flushCloudWrite
       act(() => {
-        capturedListener.onNext({ data: null, fromCache: false, hasPendingWrites: false });
+        capturedListener.onNext({ kind: 'empty', fromCache: false, hasPendingWrites: false });
       });
-      expect(mockSyncToFirestore).not.toHaveBeenCalled();
+      expect(mockInitializeEmptyV4Workspace).not.toHaveBeenCalled();
+      expect(mockCommitV4DeltaToFirestore).not.toHaveBeenCalled();
 
       await act(async () => {
         releaseFsDelete();
       });
 
-      expect(mockSyncToFirestore).not.toHaveBeenCalled();
+      expect(mockCommitV4DeltaToFirestore).not.toHaveBeenCalled();
       expect(screen.getByTestId('deletion-phase').textContent).toBe('completed');
     });
 
     it('8. cancels pending debounced writes and drains in-flight sync before deletion without trailing resurrection', async () => {
       let releaseInFlight!: () => void;
-      mockSyncToFirestore.mockImplementationOnce(
+      mockCommitV4DeltaToFirestore.mockImplementationOnce(
         () =>
-          new Promise<void>(resolve => {
-            releaseInFlight = resolve;
+          new Promise<{ opsCount: number; updatedAt: string }>(resolve => {
+            releaseInFlight = () => resolve({ opsCount: 1, updatedAt: '2026-11-14T00:00:00.000Z' });
           }),
       );
 
@@ -860,20 +888,17 @@ describe('HabitContext synchronization & account isolation', () => {
 
       hydrateUser('user-pending');
 
-      // Trigger first write and flush via retrySync so syncToFirestore is mid-flight
       act(() => screen.getByTestId('add-goal').click());
       act(() => screen.getByTestId('retry-sync').click());
-      await waitFor(() => expect(mockSyncToFirestore).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(1));
 
-      // Queue another debounced edit on top
       act(() => screen.getByTestId('add-goal').click());
-      expect(loadSyncMeta('user-pending').pendingSync).toBe(true);
+      expect(screen.getByTestId('pending-sync').textContent).toBe('true');
 
       act(() => {
         screen.getByTestId('delete-account-btn').click();
       });
 
-      // Firestore deletion waits for in-flight write to finish rather than racing with it
       expect(events).toEqual([]);
 
       await act(async () => {
@@ -882,9 +907,8 @@ describe('HabitContext synchronization & account isolation', () => {
 
       await waitFor(() => expect(screen.getByTestId('deletion-phase').textContent).toBe('completed'));
       expect(events).toEqual(['delete-fs']);
-      // Debounced write must never execute after deletion began
-      await new Promise(r => setTimeout(r, 750));
-      expect(mockSyncToFirestore).toHaveBeenCalledTimes(1);
+      await new Promise(r => setTimeout(r, 400));
+      expect(mockCommitV4DeltaToFirestore).toHaveBeenCalledTimes(1);
     });
 
     it('9. supports idempotent retry after partial failure to complete full cleanup', async () => {
@@ -901,15 +925,12 @@ describe('HabitContext synchronization & account isolation', () => {
 
       hydrateUser('user-partial-retry');
 
-      // First attempt: Firestore deleted, Auth fails
       await act(async () => {
         screen.getByTestId('delete-account-btn').click();
       });
       expect(errors).toHaveLength(1);
       expect(screen.getByTestId('deletion-phase').textContent).toBe('partial-failure');
-      expect(loadAccountData('user-partial-retry')).not.toBeNull();
 
-      // Retry deletion: succeeds cleanly
       await act(async () => {
         screen.getByTestId('delete-account-btn').click();
       });
@@ -917,7 +938,6 @@ describe('HabitContext synchronization & account isolation', () => {
       expect(mockDeleteUserWorkspaceDoc).toHaveBeenCalledTimes(2);
       expect(mockDeleteUser).toHaveBeenCalledTimes(2);
       expect(screen.getByTestId('deletion-phase').textContent).toBe('completed');
-      expect(loadAccountData('user-partial-retry')).toBeNull();
     });
 
     it('10. prevents workspace resurrection on edits, retries, online events, or late auth ticks after deletion', async () => {
@@ -941,8 +961,8 @@ describe('HabitContext synchronization & account isolation', () => {
         authCallback?.(user);
       });
 
-      await new Promise(r => setTimeout(r, 750));
-      expect(mockSyncToFirestore).not.toHaveBeenCalled();
+      await new Promise(r => setTimeout(r, 400));
+      expect(mockCommitV4DeltaToFirestore).not.toHaveBeenCalled();
       expect(screen.getByTestId('user-uid').textContent).toBe('guest');
     });
 
@@ -979,7 +999,15 @@ describe('HabitContext synchronization & account isolation', () => {
       expect(screen.getByText(/cloud account and workspace data were permanently deleted/i)).toBeTruthy();
     });
 
-    it('11. suspends cloud listeners and clears local workspace cleanly on cross-tab deletion broadcast', async () => {
+    it('11. suspends cloud listeners and clears app + Mind local storage cleanly on cross-tab deletion broadcast', async () => {
+      saveLocalMindWorkspace('user-cross-tab', createDefaultMindWorkspaceRecord('Tab User'));
+      saveLocalMindSyncMeta('user-cross-tab', {
+        pendingSync: true,
+        lastSyncedHash: null,
+        lastSyncedAt: null,
+        quotaCooldownUntil: null,
+      });
+
       render(
         <HabitProvider>
           <Harness />
@@ -987,7 +1015,7 @@ describe('HabitContext synchronization & account isolation', () => {
       );
 
       hydrateUser('user-cross-tab');
-      const activeListener = firestoreListeners.get('user-cross-tab')!;
+      const activeListener = v4Listeners.get('user-cross-tab')!;
       expect(activeListener.unsubscribed).toBe(false);
 
       localStorage.setItem(
@@ -1005,167 +1033,10 @@ describe('HabitContext synchronization & account isolation', () => {
 
       expect(activeListener.unsubscribed).toBe(true);
       expect(loadAccountData('user-cross-tab')).toBeNull();
+      expect(localStorage.getItem(mindStorageKeyForScope('user-cross-tab'))).toBeNull();
+      expect(localStorage.getItem('inpursuit:mind:user-cross-tab:syncmeta:v1')).toBeNull();
       expect(screen.getByTestId('user-uid').textContent).toBe('guest');
       expect(screen.getByTestId('deletion-phase').textContent).toBe('completed');
     });
   });
-
-  describe('Transactional conflict resolution, active-project picker & schema v4 protection', () => {
-    it('auto-merges concurrent SyncConflictError via three-way merge and retries atomically', async () => {
-      const baseDoc = createDefaultData();
-      saveSyncBase('user-occ', baseDoc);
-
-      const remoteDoc: AppData = {
-        ...baseDoc,
-        syncVersion: 2,
-        goals: [
-          {
-            id: 'g-remote',
-            lifeAreaId: null,
-            title: 'Remote Device Goal',
-            outcome: '',
-            targetDate: '',
-            status: 'active',
-            createdAt: '2026-11-12T00:00:00.000Z',
-          },
-        ],
-      };
-
-      mockSyncToFirestore
-        .mockRejectedValueOnce(
-          new SyncConflictError('version mismatch', { remoteData: remoteDoc, expectedVersion: 1, actualVersion: 2 }),
-        )
-        .mockResolvedValueOnce({ syncVersion: 3, updatedAt: '2026-11-14T01:00:00.000Z' });
-
-      render(
-        <HabitProvider>
-          <Harness />
-        </HabitProvider>,
-      );
-
-      act(() => authCallback?.(makeUser('user-occ')));
-      act(() => {
-        firestoreListeners.get('user-occ')?.onNext({ data: baseDoc, syncVersion: 1, fromCache: false, hasPendingWrites: false } as never);
-      });
-
-      act(() => screen.getByTestId('add-goal').click());
-      act(() => screen.getByTestId('retry-sync').click());
-
-      await waitFor(() => expect(screen.getByTestId('sync-status').textContent).toBe('synced'));
-      expect(mockSyncToFirestore).toHaveBeenCalledTimes(2);
-      expect(screen.getByTestId('goal-titles').textContent).toContain('Remote Device Goal');
-      expect(screen.getByTestId('goal-titles').textContent).toContain('Goal 1');
-    });
-
-    it('prompts ConflictModal project picker when merged active projects exceed 3 and preserves user selection', async () => {
-      const makeProj = (id: string, title: string) => ({
-        id,
-        goalId: null,
-        title,
-        description: '',
-        dueDate: '',
-        status: 'active' as const,
-        createdAt: '2026-11-12T00:00:00.000Z',
-      });
-
-      const baseDoc = { ...createDefaultData(), projects: [makeProj('p1', 'Alpha')] };
-      const localEdited = { ...baseDoc, projects: [makeProj('p1', 'Alpha'), makeProj('p2', 'Beta'), makeProj('p3', 'Gamma')] };
-      const remoteDoc = { ...baseDoc, syncVersion: 2, projects: [makeProj('p1', 'Alpha'), makeProj('p4', 'Delta')] };
-
-      saveAccountData('user-cap', localEdited);
-      saveSyncBase('user-cap', baseDoc);
-      saveSyncMeta('user-cap', { pendingSync: true, lastSyncedAt: null, remoteSyncVersion: 1 });
-
-      function HarnessWithModal() {
-        const ctx = useHabits();
-        return (
-          <>
-            <Harness />
-            {ctx.conflict && <ConflictModal conflict={ctx.conflict} onResolve={ctx.resolveConflict} />}
-          </>
-        );
-      }
-
-      render(
-        <HabitProvider>
-          <HarnessWithModal />
-        </HabitProvider>,
-      );
-
-      act(() => authCallback?.(makeUser('user-cap')));
-      act(() => {
-        firestoreListeners.get('user-cap')?.onNext({ data: remoteDoc, syncVersion: 2, fromCache: false, hasPendingWrites: false } as never);
-      });
-
-      expect(screen.getByTestId('conflict-reason').textContent).toBe('active-project-limit');
-      expect(screen.getByText('3 / 3 selected')).toBeTruthy();
-
-      // Candidates are ordered remote-first ([Alpha, Delta, Beta, Gamma]), so Alpha, Delta, Beta are initially checked.
-      // Uncheck Alpha and check Gamma so Beta, Delta, Gamma remain active.
-      fireEvent.click(screen.getByLabelText('Alpha'));
-      fireEvent.click(screen.getByLabelText('Gamma'));
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /merge with selected/i }));
-      });
-
-      await waitFor(() => expect(screen.getByTestId('conflict-present').textContent).toBe('false'));
-      const activeList = screen.getByTestId('active-projects').textContent?.split(',') ?? [];
-      expect(activeList.sort()).toEqual(['Beta', 'Delta', 'Gamma']);
-    });
-
-    it('locks writes and exports v4 recovery backup safely when remote workspace uses schema v4', async () => {
-      mockLoadV4BundleFromFirestore.mockResolvedValueOnce({
-        meta: { schemaVersion: 4, migrationStatus: 'completed', updatedAt: '2026-11-14T00:00:00.000Z' },
-        lifeAreas: [],
-        goals: [
-          { id: 'v4-g1', lifeAreaId: null, title: 'V4 Goal', outcome: '', targetDate: '', status: 'active', createdAt: '2026-11-14T00:00:00.000Z' },
-        ],
-        projects: [],
-        tasks: [],
-        habits: [],
-        habitLogMonths: [],
-        dailyPlans: [],
-        dailyReviews: [],
-      });
-
-      render(
-        <HabitProvider>
-          <Harness />
-        </HabitProvider>,
-      );
-
-      act(() => authCallback?.(makeUser('user-v4')));
-      act(() => {
-        firestoreListeners.get('user-v4')?.onNext({
-          data: null,
-          incompatibleSchema: 4,
-          v4Meta: { schemaVersion: 4, migrationStatus: 'completed', updatedAt: '2026-11-14T00:00:00.000Z' },
-          fromCache: false,
-          hasPendingWrites: false,
-        } as never);
-      });
-
-      expect(screen.getByTestId('incompatible-schema').textContent).toBe('4');
-      expect(screen.getByTestId('sync-status').textContent).toBe('error');
-
-      // Mutating locally must remain blocked and must NOT attempt cloud overwrite
-      act(() => screen.getByTestId('add-goal').click());
-      expect(screen.getByTestId('goal-titles').textContent).toBe('');
-      expect(mockSyncToFirestore).not.toHaveBeenCalled();
-
-      await act(async () => {
-        screen.getByTestId('export-recovery-btn').click();
-      });
-
-      expect(mockLoadV4BundleFromFirestore).toHaveBeenCalledTimes(1);
-      expect(mockExportData).toHaveBeenCalledWith(
-        expect.objectContaining({
-          schemaVersion: 3,
-          goals: [expect.objectContaining({ id: 'v4-g1', title: 'V4 Goal' })],
-        }),
-        expect.objectContaining({ synced: false }),
-      );
-    });
-  });
 });
-

@@ -273,6 +273,18 @@ export async function handleExtractMindHttp(
     };
   }
 
+  if (authUser.emailVerified === false) {
+    return {
+      status: 403,
+      headers,
+      body: {
+        error: 'Please verify your email address before using AI note extraction.',
+        code: 'EMAIL_UNVERIFIED',
+        retryable: false,
+      },
+    };
+  }
+
   const nowMs = params.nowMs ?? Date.now();
   const limitDecision = await (
     params.rateLimiter ??
@@ -284,6 +296,20 @@ export async function handleExtractMindHttp(
       }))
   )(authUser.uid, nowMs);
   if (!limitDecision.allowed) {
+    if (limitDecision.reason === 'unavailable') {
+      return {
+        status: 503,
+        headers: {
+          ...headers,
+          'Retry-After': String(limitDecision.retryAfterSeconds),
+        },
+        body: {
+          error: 'AI rate limiting service is temporarily unavailable. You can still use instant local parsing.',
+          code: 'RATE_LIMIT_UNAVAILABLE',
+          retryable: true,
+        },
+      };
+    }
     const message =
       limitDecision.reason === 'daily'
         ? 'Daily AI quota reached for this account. Try again tomorrow.'

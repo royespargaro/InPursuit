@@ -518,4 +518,147 @@ describe('Living World mountain dashboard experience', () => {
     expect(screen.getByText('Supports long-term independence')).toBeTruthy();
     expect(screen.getByText('Complete First Course')).toBeTruthy();
   });
+
+  it('orders Next step by overdue first, then due today, then priority, then due date within the focused goal', () => {
+    const today = '2026-12-23';
+    const data: AppData = {
+      schemaVersion: 3,
+      lifeAreas: [],
+      goals: [
+        {
+          id: 'g-focus',
+          lifeAreaId: null,
+          title: 'Main Goal',
+          outcome: 'Ship cleanly',
+          targetDate: '2027-01-31',
+          status: 'active',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          id: 'g-other',
+          lifeAreaId: null,
+          title: 'Other Goal',
+          outcome: 'Later',
+          targetDate: '2027-02-28',
+          status: 'active',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      projects: [
+        {
+          id: 'p-focus',
+          goalId: 'g-focus',
+          title: 'Focus Project',
+          description: '',
+          dueDate: '',
+          status: 'active',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          id: 'p-other',
+          goalId: 'g-other',
+          title: 'Other Project',
+          description: '',
+          dueDate: '',
+          status: 'active',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      tasks: [
+        // Unrelated goal has a very overdue high-priority task — must NEVER leak
+        {
+          id: 't-other-overdue',
+          projectId: 'p-other',
+          title: 'Other goal urgent',
+          dueDate: '2026-12-01',
+          priority: 'high',
+          status: 'todo',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          completedAt: null,
+        },
+        // Focused goal tasks across buckets
+        {
+          id: 't-today-high',
+          projectId: 'p-focus',
+          title: 'Due today high',
+          dueDate: today,
+          priority: 'high',
+          status: 'todo',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          completedAt: null,
+        },
+        {
+          id: 't-overdue-low',
+          projectId: 'p-focus',
+          title: 'Overdue low',
+          dueDate: '2026-12-20',
+          priority: 'low',
+          status: 'todo',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          completedAt: null,
+        },
+        {
+          id: 't-overdue-high-later',
+          projectId: 'p-focus',
+          title: 'Overdue high later',
+          dueDate: '2026-12-22',
+          priority: 'high',
+          status: 'todo',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          completedAt: null,
+        },
+        {
+          id: 't-overdue-high-earlier',
+          projectId: 'p-focus',
+          title: 'Overdue high earlier',
+          dueDate: '2026-12-19',
+          priority: 'high',
+          status: 'todo',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          completedAt: null,
+        },
+      ],
+      habits: [],
+      habitLogs: [],
+      dailyPlans: [],
+      dailyReviews: [],
+    };
+
+    const onEditTask = vi.fn();
+    render(
+      <TodayView
+        data={data}
+        today={today}
+        todayTasks={[]}
+        overdueTasks={[]}
+        activeHabits={[]}
+        completedHabitIds={new Set()}
+        skippedHabitIds={new Set()}
+        doneHabits={0}
+        scheduledHabitsCount={0}
+        priorityTasks={[]}
+        priorityIds={[]}
+        showOnboarding={false}
+        onDismissOnboarding={() => {}}
+        onApplyTemplate={() => {}}
+        onToggleHabit={() => {}}
+        onToggleSkipHabit={() => {}}
+        onToggleTask={() => {}}
+        onRestoreTask={() => {}}
+        onMoveToToday={() => {}}
+        onPriorities={() => {}}
+        onAddTask={() => {}}
+        onEditTask={onEditTask}
+        onReview={() => {}}
+        onOpenGoals={() => {}}
+        onEditGoal={() => {}}
+        onAddGoal={() => {}}
+      />,
+    );
+
+    const nextBtn = screen.getByRole('button', { name: /NEXT STEP/i });
+    expect(nextBtn.textContent).toContain('Overdue high earlier');
+    fireEvent.click(nextBtn);
+    expect(onEditTask).toHaveBeenCalledWith('t-overdue-high-earlier');
+  });
 });

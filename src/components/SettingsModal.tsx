@@ -1,12 +1,24 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { useHabits } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useModalFocus } from '../hooks/useModalFocus';
 import {
-  PRO_TIER_ANNUAL_IDR,
-  PRO_TIER_MONTHLY_IDR,
+  isEntitlementActivePro,
+  isLifetimeFounder,
 } from '../services/entitlementService';
+import {
+  cancelServerPaymentRequest,
+  createServerPaymentRequest,
+  generateIdempotencyKey,
+  listMyPaymentRequests,
+} from '../services/paymentClient';
+import {
+  formatPlanPrice,
+  getOrderedPlans,
+  PLAN_CATALOG,
+} from '../services/planCatalog';
+import type { PaymentRequestV2, PaymentRequestV2Status, PurchasablePlanId } from '../types';
 import { getReadableAuthError } from '../utils/authErrors';
 import { User, X } from './Icon';
 import { LegalModal } from './LegalModal';
@@ -53,11 +65,130 @@ export const SettingsModal = ({
   const [deletePhrase, setDeletePhrase] = useState('');
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
   const [showPlanOverview, setShowPlanOverview] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState<PurchasablePlanId>('pro_monthly');
+  const [paymentRefInput, setPaymentRefInput] = useState('');
+  const [paymentNoteInput, setPaymentNoteInput] = useState('');
+  const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
+  const [paymentRequests, setPaymentRequests] = useState<PaymentRequestV2[]>([]);
+  const [paymentInstructions, setPaymentInstructions] = useState<string | null>(null);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsBusy, setPaymentsBusy] = useState(false);
+  const [paymentsError, setPaymentsError] = useState('');
+  const [paymentsNotice, setPaymentsNotice] = useState('');
 
   const modalRef = useRef<HTMLDivElement>(null);
-  useModalFocus(modalRef, onClose, busy || legalDoc !== null);
+  useModalFocus(modalRef, onClose, busy || paymentsBusy || legalDoc !== null);
 
   const avatarPhotoUrl = user?.photoURL && user.photoURL !== failedPhotoUrl ? user.photoURL : null;
+  const activePro = isEntitlementActivePro(entitlement);
+  const lifetimeFounder = isLifetimeFounder(entitlement);
+  const orderedPlans = getOrderedPlans();
+  const purchasablePlans = orderedPlans.filter(
+    (plan): plan is (typeof orderedPlans)[number] & { id: PurchasablePlanId } => plan.id !== 'free',
+  );
+  const pendingForSelectedPlan = paymentRequests.some(
+    item => item.planId === selectedPlanId && item.status === 'pending',
+  );
+
+  useEffect(() => {
+    if (!showPlanOverview || !user || user.emailVerified === false || lifetimeFounder) {
+      return;
+    }
+    let cancelled = false;
+    setPaymentsLoading(true);
+    setPaymentsError('');
+    void listMyPaymentRequests()
+      .then(result => {
+        if (cancelled) return;
+        setPaymentRequests(result.requests);
+        setPaymentInstructions(result.paymentInstructions);
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setPaymentsError(
+          err instanceof Error
+            ? err.message
+            : l('Could not load payment requests right now.', 'Tidak dapat memuat permintaan pembayaran saat ini.'),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setPaymentsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showPlanOverview, user, lifetimeFounder, l]);
+
+  const paymentStatusLabel = (status: PaymentRequestV2Status): string => {
+    switch (status) {
+      case 'pending':
+        return l('Pending review', 'Menunggu tinjauan');
+      case 'approved':
+        return l('Approved', 'Disetujui');
+      case 'rejected':
+        return l('Rejected', 'Ditolak');
+      case 'cancelled':
+        return l('Cancelled', 'Dibatalkan');
+      case 'expired':
+        return l('Expired', 'Kedaluwarsa');
+    }
+  };
+
+  const handleSubmitPaymentRequest = async () => {
+    if (paymentsBusy || pendingForSelectedPlan || !user || user.emailVerified === false) return;
+    setPaymentsError('');
+    setPaymentsNotice('');
+    setPaymentsBusy(true);
+    try {
+      const result = await createServerPaymentRequest({
+        planId: selectedPlanId,
+        idempotencyKey,
+        referenceCode: paymentRefInput,
+        note: paymentNoteInput,
+      });
+      setPaymentRequests(prev => {
+        const withoutDup = prev.filter(item => item.id !== result.request.id);
+        return [result.request, ...withoutDup];
+      });
+      setPaymentInstructions(result.paymentInstructions);
+      setPaymentRefInput('');
+      setPaymentNoteInput('');
+      setIdempotencyKey(generateIdempotencyKey());
+      setPaymentsNotice(
+        result.idempotentReplay
+          ? l('Your existing payment request was retrieved.', 'Permintaan pembayaran Anda yang sudah ada ditampilkan kembali.')
+          : l('Payment request submitted for admin review.', 'Permintaan pembayaran telah dikirim untuk ditinjau admin.'),
+      );
+    } catch (err) {
+      setPaymentsError(
+        err instanceof Error
+          ? err.message
+          : l('Could not submit payment request.', 'Tidak dapat mengirim permintaan pembayaran.'),
+      );
+    } finally {
+      setPaymentsBusy(false);
+    }
+  };
+
+  const handleCancelPaymentRequest = async (requestId: string) => {
+    if (paymentsBusy) return;
+    setPaymentsError('');
+    setPaymentsNotice('');
+    setPaymentsBusy(true);
+    try {
+      const result = await cancelServerPaymentRequest(requestId);
+      setPaymentRequests(prev => prev.map(item => (item.id === requestId ? result.request : item)));
+      setPaymentsNotice(l('Payment request cancelled.', 'Permintaan pembayaran dibatalkan.'));
+    } catch (err) {
+      setPaymentsError(
+        err instanceof Error
+          ? err.message
+          : l('Could not cancel payment request.', 'Tidak dapat membatalkan permintaan pembayaran.'),
+      );
+    } finally {
+      setPaymentsBusy(false);
+    }
+  };
 
   const handleSignIn = async () => {
     setError('');
@@ -231,7 +362,9 @@ export const SettingsModal = ({
                 <p className="settings-card-title">{user ? (user.displayName || l('Signed in', 'Sudah masuk')) : l('Local workspace', 'Ruang kerja lokal')}</p>
                 <p className="settings-card-sub">{user ? (user.email ?? l('Connected account', 'Akun terhubung')) : l('Saved in this browser only', 'Tersimpan di browser ini saja')}</p>
               </div>
-              <span className="tier-badge">{entitlement.isPro ? 'PRO' : l('FREE', 'GRATIS')}</span>
+              <span className="tier-badge">
+                {lifetimeFounder ? l('FOUNDER', 'FOUNDER') : activePro ? 'PRO' : l('FREE', 'GRATIS')}
+              </span>
             </div>
 
             <div className="settings-backup-box">
@@ -278,23 +411,170 @@ export const SettingsModal = ({
               <div className="eyebrow">{l('plan & tier', 'paket & tingkatan')}</div>
               <p className="settings-note">
                 {l('Current tier:', 'Paket saat ini:')} <strong>{entitlement.planLabel}</strong>
-                {entitlement.expiresAt ? l(` · expires ${new Date(entitlement.expiresAt).toLocaleDateString()}`, ` · berakhir ${new Date(entitlement.expiresAt).toLocaleDateString(locale)}`) : ''}.
-                {' '}
+                {lifetimeFounder
+                  ? l(' · Lifetime access (no expiry)', ' · Akses seumur hidup (tanpa kedaluwarsa)')
+                  : entitlement.expiresAt
+                    ? entitlement.isExpired
+                      ? l(` · expired ${entitlement.expiresAt.slice(0, 10)}`, ` · berakhir ${entitlement.expiresAt.slice(0, 10)}`)
+                      : activePro
+                        ? l(` · active until ${entitlement.expiresAt.slice(0, 10)}`, ` · aktif hingga ${entitlement.expiresAt.slice(0, 10)}`)
+                        : entitlement.status === 'revoked'
+                          ? l(` · ended ${entitlement.expiresAt.slice(0, 10)}`, ` · dihentikan ${entitlement.expiresAt.slice(0, 10)}`)
+                          : ''
+                    : ''}
+                .{' '}
                 {l('Your workspace and JSON backups are always yours on any tier.', 'Ruang kerja dan cadangan JSON selalu menjadi milik Anda di paket apa pun.')}
               </p>
-              {!entitlement.isPro && (
+              {!activePro && (
                 <button type="button" className="text-action" onClick={() => setShowPlanOverview(v => !v)}>
                   {showPlanOverview ? l('Hide plan roadmap', 'Sembunyikan rencana paket') : l('View proposed Pro plans', 'Lihat rencana paket Pro')}
                 </button>
               )}
-              {showPlanOverview && !entitlement.isPro && (
+              {showPlanOverview && !activePro && (
                 <div className="upgrade-preview-box">
                   <p className="settings-note">
                     {l(
-                      `Planned tiers: Free (Rp0), Monthly Pro (Rp${PRO_TIER_MONTHLY_IDR.toLocaleString('id-ID')}/mo), Annual Pro (Rp${PRO_TIER_ANNUAL_IDR.toLocaleString('id-ID')}/yr). Self-serve checkout and payment verification are not enabled yet—all current features and portable backups remain unlocked on Free.`,
-                      `Rencana paket: Gratis (Rp0), Pro Bulanan (Rp${PRO_TIER_MONTHLY_IDR.toLocaleString('id-ID')}/bln), Pro Tahunan (Rp${PRO_TIER_ANNUAL_IDR.toLocaleString('id-ID')}/thn). Pembayaran mandiri belum diaktifkan—seluruh fitur saat ini dan ekspor cadangan tetap terbuka pada paket Gratis.`,
+                      `Proposed global pricing (USD): ${orderedPlans
+                        .map(plan =>
+                          plan.purchaseLimit
+                            ? `${plan.name} (${formatPlanPrice(plan, { language: 'en' })}, limited to ${plan.purchaseLimit} purchases)`
+                            : `${plan.name} (${formatPlanPrice(plan, { language: 'en' })})`,
+                        )
+                        .join(', ')}. Self-serve checkout and payment verification are not enabled yet—all current features and portable backups remain unlocked on Free.`,
+                      `Rencana harga global (USD): ${orderedPlans
+                        .map(plan =>
+                          plan.purchaseLimit
+                            ? `${plan.name} (${formatPlanPrice(plan, { language: 'id' })}, terbatas ${plan.purchaseLimit} pembelian)`
+                            : `${plan.name} (${formatPlanPrice(plan, { language: 'id' })})`,
+                        )
+                        .join(', ')}. Pembayaran mandiri belum diaktifkan—seluruh fitur saat ini dan ekspor cadangan tetap terbuka pada paket Gratis.`,
                     )}
                   </p>
+
+                  {!user ? (
+                    <p className="settings-note">
+                      {l('Sign in with a verified account to submit a plan request.', 'Masuk dengan akun terverifikasi untuk mengirim permintaan paket.')}
+                    </p>
+                  ) : user.emailVerified === false ? (
+                    <p className="settings-note">
+                      {l('Verify your email address before submitting a plan request.', 'Verifikasi alamat email Anda sebelum mengirim permintaan paket.')}
+                    </p>
+                  ) : (
+                    <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
+                      <label className="block">
+                        <span className="mb-1 block text-xs text-white/60">
+                          {l('Plan to request (canonical USD price)', 'Paket yang diminta (harga USD resmi)')}
+                        </span>
+                        <select
+                          className="w-full rounded-[4px] border border-white/15 bg-black/50 px-2.5 py-2 text-xs text-white"
+                          value={selectedPlanId}
+                          disabled={paymentsBusy}
+                          onChange={e => {
+                            setSelectedPlanId(e.target.value as PurchasablePlanId);
+                            setIdempotencyKey(generateIdempotencyKey());
+                            setPaymentsNotice('');
+                          }}
+                        >
+                          {purchasablePlans.map(plan => (
+                            <option key={plan.id} value={plan.id}>
+                              {plan.name} — {formatPlanPrice(plan, { language })}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block">
+                        <span className="mb-1 block text-xs text-white/60">
+                          {l('Payment reference (optional)', 'Referensi pembayaran (opsional)')}
+                        </span>
+                        <input
+                          type="text"
+                          className="w-full rounded-[4px] border border-white/15 bg-black/50 px-2.5 py-2 text-xs text-white"
+                          value={paymentRefInput}
+                          maxLength={120}
+                          disabled={paymentsBusy}
+                          placeholder={l('Transfer or receipt code', 'Kode transfer atau bukti')}
+                          onChange={e => setPaymentRefInput(e.target.value)}
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="mb-1 block text-xs text-white/60">
+                          {l('Note (optional)', 'Catatan (opsional)')}
+                        </span>
+                        <input
+                          type="text"
+                          className="w-full rounded-[4px] border border-white/15 bg-black/50 px-2.5 py-2 text-xs text-white"
+                          value={paymentNoteInput}
+                          maxLength={500}
+                          disabled={paymentsBusy}
+                          placeholder={l('Optional context for reviewer', 'Catatan opsional untuk peninjau')}
+                          onChange={e => setPaymentNoteInput(e.target.value)}
+                        />
+                      </label>
+
+                      {paymentInstructions && (
+                        <p className="settings-note">{paymentInstructions}</p>
+                      )}
+
+                      {paymentsError && (
+                        <p className="modal-error" role="alert">{paymentsError}</p>
+                      )}
+
+                      {paymentsNotice && (
+                        <p className="settings-note text-emerald-300" role="status">{paymentsNotice}</p>
+                      )}
+
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn-outline"
+                        disabled={paymentsBusy || paymentsLoading || pendingForSelectedPlan}
+                        onClick={() => void handleSubmitPaymentRequest()}
+                      >
+                        {paymentsBusy
+                          ? l('Submitting…', 'Mengirim…')
+                          : pendingForSelectedPlan
+                            ? l('Request already pending', 'Permintaan sedang diproses')
+                            : l(
+                                `Request ${PLAN_CATALOG[selectedPlanId].name} (${formatPlanPrice(selectedPlanId, { language: 'en' })})`,
+                                `Ajukan ${PLAN_CATALOG[selectedPlanId].name} (${formatPlanPrice(selectedPlanId, { language: 'id' })})`,
+                              )}
+                      </button>
+
+                      {paymentsLoading && (
+                        <p className="settings-note">{l('Loading your requests…', 'Memuat permintaan Anda…')}</p>
+                      )}
+
+                      {!paymentsLoading && paymentRequests.length > 0 && (
+                        <div className="space-y-2 border-t border-white/10 pt-2">
+                          <div className="eyebrow">{l('your requests', 'permintaan Anda')}</div>
+                          {paymentRequests.map(reqItem => (
+                            <div key={reqItem.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-white/10 px-2.5 py-2 text-xs">
+                              <div>
+                                <div className="font-medium text-white">
+                                  {PLAN_CATALOG[reqItem.planId].name} · {formatPlanPrice(reqItem.planId, { language })}
+                                </div>
+                                <div className="text-white/60">
+                                  {paymentStatusLabel(reqItem.status)} · {reqItem.createdAt.slice(0, 10)}
+                                  {reqItem.rejectionReason ? ` · ${reqItem.rejectionReason}` : ''}
+                                </div>
+                              </div>
+                              {reqItem.status === 'pending' && (
+                                <button
+                                  type="button"
+                                  className="text-action"
+                                  disabled={paymentsBusy}
+                                  onClick={() => void handleCancelPaymentRequest(reqItem.id)}
+                                >
+                                  {l('Cancel request', 'Batalkan permintaan')}
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

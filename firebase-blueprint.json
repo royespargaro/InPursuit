@@ -46,6 +46,16 @@
           "type": "array",
           "description": "Daily reflection entries keyed by YYYY-MM-DD (v3, max 1000 items)"
         },
+        "dailyHabitSteps": {
+          "type": "object",
+          "description": "Locked daily habit step snapshots (0..1) keyed by goalId then YYYY-MM-DD (v3, max 200 goals)"
+        },
+        "dailyHabitStepsBackfilledAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40,
+          "description": "One-time backfill completion timestamp for locked daily habit steps"
+        },
         "personalOS": {
           "type": "object",
           "description": "Personal OS principles, decisions, knowledge claims, guided reflections, and capacity settings"
@@ -194,6 +204,17 @@
       },
       "required": ["month", "logs"]
     },
+    "HabitStepDoc": {
+      "title": "HabitStepDoc",
+      "description": "Normalized v4 locked daily habit steps (0..1) keyed by goalId and YYYY-MM-DD",
+      "type": "object",
+      "properties": {
+        "goalId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "steps": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["goalId", "steps"]
+    },
     "DailyPlanDoc": {
       "title": "DailyPlanDoc",
       "description": "Normalized v4 daily top-3 priority plan keyed by YYYY-MM-DD",
@@ -224,10 +245,15 @@
       "properties": {
         "tier": { "type": "string", "enum": ["free", "pro"] },
         "status": { "type": "string", "enum": ["active", "expired", "revoked"] },
-        "expiresAt": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "planId": { "type": "string", "enum": ["free", "pro_monthly", "pro_annual", "founder_lifetime"] },
+        "billingType": { "type": "string", "enum": ["none", "recurring", "one_time"] },
+        "source": { "type": "string", "enum": ["system", "manual_payment", "admin_grant", "promo", "legacy"] },
+        "startedAt": { "type": "object", "format": "firestore-timestamp", "description": "Firestore Timestamp when entitlement started, or null/omitted on legacy records" },
+        "expiresAt": { "type": "object", "format": "firestore-timestamp", "description": "Firestore Timestamp when recurring Pro expires; null or omitted for Free and Founder Lifetime" },
+        "isLifetime": { "type": "boolean" },
         "planLabel": { "type": "string", "maxLength": 80 },
         "paymentRef": { "type": "string", "maxLength": 120 },
-        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "updatedAt": { "type": "object", "format": "firestore-timestamp", "description": "Firestore Timestamp (or legacy ISO-8601 string up to 40 chars)" },
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["tier", "status", "updatedAt", "updatedBy"]
@@ -287,6 +313,78 @@
         "updatedAt": { "type": "string", "format": "date-time", "maxLength": 40 }
       },
       "required": ["schemaVersion", "profile", "customDataset", "hypothesisDecisions", "recentExplorations", "updatedAt"]
+    },
+    "PaymentRequestV2": {
+      "title": "PaymentRequestV2",
+      "description": "Server-authoritative USD payment request managed exclusively via backend Admin SDK transactions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "schemaVersion": { "type": "integer", "enum": [2] },
+        "userId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "enum": ["pro_monthly", "pro_annual", "founder_lifetime"] },
+        "billingType": { "type": "string", "enum": ["recurring", "one_time"] },
+        "amountCents": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["USD"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "cancelled", "expired"] },
+        "referenceCode": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 500 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "object", "format": "firestore-timestamp" },
+        "updatedAt": { "type": "object", "format": "firestore-timestamp" },
+        "requestExpiresAt": { "type": "object", "format": "firestore-timestamp" },
+        "reviewedAt": { "type": "object", "format": "firestore-timestamp" },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "cancelledAt": { "type": "object", "format": "firestore-timestamp" },
+        "cancellationReason": { "type": "string", "maxLength": 500 },
+        "grantedEntitlementExpiresAt": { "type": "object", "format": "firestore-timestamp" }
+      },
+      "required": ["id", "schemaVersion", "userId", "planId", "billingType", "amountCents", "currency", "status", "idempotencyKey", "createdAt", "updatedAt", "requestExpiresAt"]
+    },
+    "PaymentAuditEvent": {
+      "title": "PaymentAuditEvent",
+      "description": "Immutable server-generated audit event for payment lifecycle transitions",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128 },
+        "paymentRequestId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "enum": ["request_created", "request_approved", "request_rejected", "request_cancelled", "request_expired"] },
+        "previousStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "cancelled", "expired"] },
+        "newStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "cancelled", "expired"] },
+        "planId": { "type": "string", "enum": ["pro_monthly", "pro_annual", "founder_lifetime"] },
+        "amountCents": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["USD"] },
+        "timestamp": { "type": "object", "format": "firestore-timestamp" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "adminNote": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["eventId", "paymentRequestId", "userId", "action", "newStatus", "planId", "amountCents", "currency", "timestamp"]
+    },
+    "FounderCapCounter": {
+      "title": "FounderCapCounter",
+      "description": "Server-managed atomic counter enforcing the 50-purchase Founder Lifetime cap",
+      "type": "object",
+      "properties": {
+        "approvedCount": { "type": "integer" },
+        "limit": { "type": "integer" },
+        "updatedAt": { "type": "object", "format": "firestore-timestamp" }
+      },
+      "required": ["approvedCount", "limit", "updatedAt"]
+    },
+    "FounderClaim": {
+      "title": "FounderClaim",
+      "description": "Per-user lock document ensuring a single Founder Lifetime entitlement per account",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "paymentRequestId": { "type": "string", "maxLength": 128 },
+        "grantedAt": { "type": "object", "format": "firestore-timestamp" }
+      },
+      "required": ["userId", "paymentRequestId", "grantedAt"]
     }
   },
   "firestore": {
@@ -326,6 +424,10 @@
       "schema": "HabitLogMonthDoc",
       "description": "Normalized v4 monthly habit log buckets"
     },
+    "/users/{userId}/habitSteps/{goalId}": {
+      "schema": "HabitStepDoc",
+      "description": "Normalized v4 locked daily habit steps per goal"
+    },
     "/users/{userId}/dailyPlans/{dateKey}": {
       "schema": "DailyPlanDoc",
       "description": "Normalized v4 daily top-3 priority records"
@@ -339,8 +441,28 @@
       "description": "Admin-controlled Free/Pro subscription entitlement"
     },
     "/paymentRequests/{requestId}": {
-      "schema": "PaymentRequest",
-      "description": "Manual payment verification submissions"
+      "schema": "PaymentRequestV2",
+      "description": "Server-authoritative USD payment requests (legacy v1 IDR records retained for backward compatibility)"
+    },
+    "/paymentAuditEvents/{eventId}": {
+      "schema": "PaymentAuditEvent",
+      "description": "Immutable server-generated payment & entitlement audit log (admin read-only)"
+    },
+    "/systemCounters/{counterId}": {
+      "schema": "FounderCapCounter",
+      "description": "Server-managed atomic global counters (e.g. founder_lifetime cap of 50)"
+    },
+    "/founderClaims/{userId}": {
+      "schema": "FounderClaim",
+      "description": "Per-user Founder Lifetime uniqueness claim (owner/admin get-only; server-writable only)"
+    },
+    "/paymentIdempotency/{keyId}": {
+      "schema": "PaymentRequestV2",
+      "description": "Server-internal idempotency index (client access completely denied)"
+    },
+    "/activePaymentLocks/{lockId}": {
+      "schema": "PaymentRequestV2",
+      "description": "Server-internal duplicate active request lock (client access completely denied)"
     },
     "/admins/{userId}": {
       "schema": "AdminRecord",

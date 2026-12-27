@@ -20,10 +20,17 @@ import {
   inspectBackupText,
   LOCAL_MODE_STORAGE_KEY,
   ONBOARDING_KEY_PREFIX,
+  preserveHistoricalStepsOnRestore,
   type ParsedBackup,
 } from './services/appStore';
 import type { DailyReview, Extraction, Goal, Habit, LifeArea, PlanImportRecord, Project, Task } from './types';
-import { isHabitScheduledOnDate, localDateKey } from './utils/habitUtils';
+import { isHabitScheduledOnDate, localDateKey, shiftDateKey } from './utils/habitUtils';
+import {
+  backfillDailyHabitSteps,
+  isHabitLogDateEditable,
+  lockFinishedHabitSteps,
+  updateYesterdayHabitStep,
+} from './utils/journeyProgress';
 import {
   applyImportedPlanToWorkspace,
   readLastImportRecord,
@@ -195,6 +202,26 @@ export default function App() {
       return { ...current, projects: next.projects };
     });
   }, [authReady, user, syncStatus, today, data.projects, updateData]);
+
+  // Backfill locked daily habit steps once, then lock newly finished days as the date advances.
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user ? syncStatus !== 'local' : syncStatus !== 'synced') return;
+    if (!data.dailyHabitStepsBackfilledAt) {
+      updateData(current => {
+        if (current.dailyHabitStepsBackfilledAt) return current;
+        const result = backfillDailyHabitSteps(current, today);
+        return result.changed ? result.data : current;
+      });
+      return;
+    }
+    const check = lockFinishedHabitSteps(data, today);
+    if (!check.changed) return;
+    updateData(current => {
+      const result = lockFinishedHabitSteps(current, today);
+      return result.changed ? result.data : current;
+    });
+  }, [authReady, user, syncStatus, today, data, updateData]);
 
   const avatarPhotoUrl = user?.photoURL && user.photoURL !== failedPhotoUrl ? user.photoURL : null;
 
@@ -392,28 +419,48 @@ export default function App() {
     );
   };
 
+  const finalizeHabitLogChange = (
+    current: typeof data,
+    habit: Habit,
+    date: string,
+    nextLogs: typeof data.habitLogs,
+  ) => {
+    const nextState = { ...current, habitLogs: nextLogs };
+    if (date !== shiftDateKey(today, -1)) return nextState;
+    const latestHabit = current.habits.find(h => h.id === habit.id) ?? habit;
+    const goalId = latestHabit.goalId;
+    return goalId ? updateYesterdayHabitStep(nextState, today, [goalId]) : nextState;
+  };
+
   const setHabitStatusOnDate = (habit: Habit, date: string, nextStatus: 'done' | 'skipped' | 'clear') => {
     updateData(current => {
-      if (date > today) return current;
+      if (!isHabitLogDateEditable(date, today)) return current;
       const filtered = current.habitLogs.filter(l => !(l.habitId === habit.id && l.date === date));
-      if (nextStatus === 'clear') return { ...current, habitLogs: filtered };
-      return { ...current, habitLogs: [...filtered, { id: uid(), habitId: habit.id, date, status: nextStatus }] };
+      const nextLogs =
+        nextStatus === 'clear'
+          ? filtered
+          : [...filtered, { id: uid(), habitId: habit.id, date, status: nextStatus }];
+      return finalizeHabitLogChange(current, habit, date, nextLogs);
     });
   };
 
   const addWeeklyHabitLogOnDate = (habit: Habit, date: string) => {
     updateData(current => {
-      if (date > today) return current;
+      if (!isHabitLogDateEditable(date, today)) return current;
       // Clear any skipped marker on that date while keeping existing done completions intact
       const kept = current.habitLogs.filter(
         l => !(l.habitId === habit.id && l.date === date && l.status === 'skipped'),
       );
-      return { ...current, habitLogs: [...kept, { id: uid(), habitId: habit.id, date, status: 'done' }] };
+      return finalizeHabitLogChange(current, habit, date, [
+        ...kept,
+        { id: uid(), habitId: habit.id, date, status: 'done' as const },
+      ]);
     });
   };
 
   const removeLastDoneHabitLogOnDate = (habit: Habit, date: string) => {
     updateData(current => {
+      if (!isHabitLogDateEditable(date, today)) return current;
       let targetIdx = -1;
       for (let i = current.habitLogs.length - 1; i >= 0; i -= 1) {
         const log = current.habitLogs[i];
@@ -423,10 +470,12 @@ export default function App() {
         }
       }
       if (targetIdx === -1) return current;
-      return {
-        ...current,
-        habitLogs: current.habitLogs.filter((_, idx) => idx !== targetIdx),
-      };
+      return finalizeHabitLogChange(
+        current,
+        habit,
+        date,
+        current.habitLogs.filter((_, idx) => idx !== targetIdx),
+      );
     });
   };
 
@@ -450,7 +499,7 @@ export default function App() {
 
   const cycleHabitMatrixDay = (habit: Habit, date: string) => {
     updateData(current => {
-      if (date > today) return current;
+      if (!isHabitLogDateEditable(date, today)) return current;
       if (habit.cadence === 'weekly_count') {
         const doneOnDate = current.habitLogs.filter(
           l => l.habitId === habit.id && l.date === date && l.status === 'done',
@@ -459,15 +508,33 @@ export default function App() {
           const kept = current.habitLogs.filter(
             l => !(l.habitId === habit.id && l.date === date && l.status === 'skipped'),
           );
-          return { ...current, habitLogs: [...kept, { id: uid(), habitId: habit.id, date, status: 'done' }] };
+          return finalizeHabitLogChange(current, habit, date, [
+            ...kept,
+            { id: uid(), habitId: habit.id, date, status: 'done' },
+          ]);
         }
-        return { ...current, habitLogs: current.habitLogs.filter(l => !(l.habitId === habit.id && l.date === date)) };
+        return finalizeHabitLogChange(
+          current,
+          habit,
+          date,
+          current.habitLogs.filter(l => !(l.habitId === habit.id && l.date === date)),
+        );
       }
       const existing = current.habitLogs.find(l => l.habitId === habit.id && l.date === date)?.status;
       const filtered = current.habitLogs.filter(l => !(l.habitId === habit.id && l.date === date));
-      if (!existing) return { ...current, habitLogs: [...filtered, { id: uid(), habitId: habit.id, date, status: 'done' }] };
-      if (existing === 'done') return { ...current, habitLogs: [...filtered, { id: uid(), habitId: habit.id, date, status: 'skipped' }] };
-      return { ...current, habitLogs: filtered };
+      if (!existing) {
+        return finalizeHabitLogChange(current, habit, date, [
+          ...filtered,
+          { id: uid(), habitId: habit.id, date, status: 'done' },
+        ]);
+      }
+      if (existing === 'done') {
+        return finalizeHabitLogChange(current, habit, date, [
+          ...filtered,
+          { id: uid(), habitId: habit.id, date, status: 'skipped' },
+        ]);
+      }
+      return finalizeHabitLogChange(current, habit, date, filtered);
     });
   };
 
@@ -626,10 +693,14 @@ export default function App() {
         };
       }
       if (target.kind === 'goal') {
+        const nextDailyHabitSteps = current.dailyHabitSteps
+          ? Object.fromEntries(Object.entries(current.dailyHabitSteps).filter(([goalId]) => goalId !== target.id))
+          : undefined;
         return {
           ...current,
           goals: current.goals.filter(x => x.id !== target.id),
           projects: current.projects.map(p => (p.goalId === target.id ? { ...p, goalId: null } : p)),
+          ...(current.dailyHabitSteps ? { dailyHabitSteps: nextDailyHabitSteps } : {}),
         };
       }
       if (target.kind === 'project') {
@@ -652,10 +723,11 @@ export default function App() {
           dailyReviews: current.dailyReviews.filter(r => r.date !== target.id),
         };
       }
+      const frozen = lockFinishedHabitSteps(current, today).data;
       return {
-        ...current,
-        habits: current.habits.filter(x => x.id !== target.id),
-        habitLogs: current.habitLogs.filter(x => x.habitId !== target.id),
+        ...frozen,
+        habits: frozen.habits.filter(x => x.id !== target.id),
+        habitLogs: frozen.habitLogs.filter(x => x.habitId !== target.id),
       };
     });
     setDeleteTarget(null);
@@ -695,7 +767,8 @@ export default function App() {
             ` (${pendingRestore.archivedExcessProjects} kelebihan proyek aktif diarsipkan demi batas fokus ${MAX_ACTIVE_PROJECTS})`,
           )
         : '';
-    saveData(pendingRestore.data);
+    const nextWorkspace = preserveHistoricalStepsOnRestore(data, pendingRestore.data);
+    saveData(nextWorkspace);
     setPendingRestore(null);
     notify(l(`Backup restored successfully${archivedNote}`, `Cadangan berhasil dipulihkan${archivedNote}`));
   };
@@ -1062,7 +1135,7 @@ export default function App() {
                 habits={data.habits}
                 logs={data.habitLogs}
                 completedHabitIds={completedHabitIds}
-                scheduledActiveCount={activeHabits.length}
+                scheduledActiveCount={scheduledNonSkippedHabits}
                 today={today}
                 onAdd={() => openModal('habit')}
                 onEdit={id => openModal('habit', id)}
@@ -1202,9 +1275,10 @@ export default function App() {
                 }
                 if (kind === 'habit') {
                   const item = value as Habit;
+                  const frozen = lockFinishedHabitSteps(current, today).data;
                   return {
-                    ...current,
-                    habits: current.habits.some(x => x.id === item.id) ? current.habits.map(x => (x.id === item.id ? item : x)) : [...current.habits, item],
+                    ...frozen,
+                    habits: frozen.habits.some(x => x.id === item.id) ? frozen.habits.map(x => (x.id === item.id ? item : x)) : [...frozen.habits, item],
                   };
                 }
                 const item = value as DailyReview;

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useHabits } from '../context/HabitContext';
 import { useLanguage } from '../context/LanguageContext';
 import { createId } from '../services/appStore';
-import { localDateKey, shiftDateKey } from '../utils/habitUtils';
+import { localDateKey } from '../utils/habitUtils';
+import { getHabitConsistency } from '../utils/intelligence';
+import { lockFinishedHabitSteps } from '../utils/journeyProgress';
 import type { DecisionEntry, GuidedReflection, KnowledgeClaim, PersonalOSData, PersonalPrinciple } from '../types';
 
 type StudioTab = 'direction' | 'capacity' | 'decisions' | 'behavior' | 'evidence' | 'reflection';
@@ -200,7 +202,6 @@ export function PersonalOSStudio() {
 
   const os = data.personalOS ?? emptyOS();
   const today = localDateKey();
-  const behaviorCutoff = shiftDateKey(today, -13);
   const openTasks = useMemo(
     () =>
       data.tasks
@@ -330,10 +331,13 @@ export function PersonalOSStudio() {
   };
 
   const updateHabit = (habitId: string, patch: Record<string, unknown>) =>
-    updateData(current => ({
-      ...current,
-      habits: current.habits.map(habit => (habit.id === habitId ? { ...habit, ...patch } : habit)),
-    }));
+    updateData(current => {
+      const frozen = lockFinishedHabitSteps(current, today).data;
+      return {
+        ...frozen,
+        habits: frozen.habits.map(habit => (habit.id === habitId ? { ...habit, ...patch } : habit)),
+      };
+    });
 
   const saveDecisionOutcome = (decisionId: string, outcome: string) => {
     updateOS(currentOS => ({
@@ -660,10 +664,7 @@ export function PersonalOSStudio() {
             </div>
           )}
           {activeHabits.map(habit => {
-            const logs = data.habitLogs.filter(
-              log => log.habitId === habit.id && log.date >= behaviorCutoff && log.date <= today && log.status === 'done',
-            );
-            const rate = Math.min(100, Math.round((new Set(logs.map(log => log.date)).size / 14) * 100));
+            const rate = getHabitConsistency(habit, data.habitLogs, 14, new Date(`${today}T12:00:00`)).rate;
             return (
               <article className={panelClass} key={habit.id}>
                 <div className="personal-os-item-head"><h3>{habit.name}</h3><span className="personal-os-muted">{rate}% · {l('14-day check-ins', 'check-in 14 hari')}</span></div>

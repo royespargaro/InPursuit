@@ -131,6 +131,14 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
   const [notesText, setNotesText] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [previewBatch, setPreviewBatch] = useState<ExtractedMindBatch | null>(null);
+  const extractAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      extractAbortRef.current?.abort();
+      extractAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (selectableNodes.length === 0) {
@@ -275,6 +283,10 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
 
     let aiFallbackUsed = false;
     if (preferAi && auth.currentUser) {
+      extractAbortRef.current?.abort();
+      const controller = new AbortController();
+      extractAbortRef.current = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
       setIsExtracting(true);
       try {
         const [token, appCheckHeaders] = await Promise.all([
@@ -292,18 +304,22 @@ export const MindEditorModal: React.FC<MindEditorModalProps> = ({
             notesText: trimmed,
             sourceLabel: notesLabel.trim() || 'Personal Notes',
           }),
+          signal: controller.signal,
         });
         if (res.ok) {
           const data = (await res.json()) as ExtractedMindBatch;
           setPreviewBatch(data);
           showNotice(`Extracted ${data.nodes.length} nodes & ${data.edges.length} links.`);
-          setIsExtracting(false);
           return;
         }
         aiFallbackUsed = true;
       } catch {
         aiFallbackUsed = true;
       } finally {
+        window.clearTimeout(timeoutId);
+        if (extractAbortRef.current === controller) {
+          extractAbortRef.current = null;
+        }
         setIsExtracting(false);
       }
     }

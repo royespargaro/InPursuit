@@ -92,9 +92,9 @@ describe('syncService.deleteUserWorkspaceDoc', () => {
     remoteDocState = { exists: false, data: null };
   });
 
-  it('deletes all eight v4 subcollections and root user doc without touching other users or billing collections', async () => {
+  it('deletes all nine v4 subcollections and root user doc without touching other users or billing collections', async () => {
     expect([...V4_SUBCOLLECTIONS].sort()).toEqual(
-      ['dailyPlans', 'dailyReviews', 'goals', 'habitLogMonths', 'habits', 'lifeAreas', 'projects', 'tasks'].sort(),
+      ['dailyPlans', 'dailyReviews', 'goals', 'habitLogMonths', 'habitSteps', 'habits', 'lifeAreas', 'projects', 'tasks'].sort(),
     );
 
     mockGetDocs.mockImplementation(async (colRef: { path: string }) => {

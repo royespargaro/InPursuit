@@ -251,6 +251,8 @@ export function HabitsView({
                         const logStatus = logStatusMap.get(cellKey);
                         const dayDoneCount = dayDoneCountMap.get(cellKey) ?? 0;
                         const future = col.date > today;
+                        const yesterday = shiftDateKey(today, -1);
+                        const locked = future || col.date < yesterday;
                         const statusText =
                           dayDoneCount > 1
                             ? l(`${dayDoneCount} done`, `${dayDoneCount} selesai`)
@@ -263,7 +265,7 @@ export function HabitsView({
                           <td key={col.date}>
                             <button
                               type="button"
-                              disabled={future || !h.active}
+                              disabled={locked || !h.active}
                               aria-label={`${h.name} ${col.date}: ${statusText}`}
                               className={cx('matrix-cell', (dayDoneCount > 0 || logStatus === 'done') && 'done', logStatus === 'skipped' && dayDoneCount === 0 && 'skipped', future && 'future')}
                               onClick={() => onToggle(h, col.date)}
@@ -297,7 +299,7 @@ export function HabitsView({
           <span><i className="legend-square done" /> {l('Completed', 'Selesai')}</span>
           <span><i className="legend-square skipped" /> {l('Skipped', 'Dilewati')}</span>
           <span><i className="legend-square" /> {l('Not completed', 'Belum selesai')}</span>
-          <span>{l('Future dates are locked', 'Tanggal mendatang terkunci')}</span>
+          <span>{l('Only today and yesterday are editable', 'Hanya hari ini dan kemarin yang dapat diubah')}</span>
         </div>
       </section>
     </div>

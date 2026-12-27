@@ -1,12 +1,14 @@
 import { collection, doc, getDoc, getDocs, writeBatch, type Firestore } from 'firebase/firestore';
 import type {
   AppData,
+  DailyHabitStepsMap,
   DailyPlan,
   DailyReview,
   Goal,
   Habit,
   HabitLog,
   HabitLogMonthDoc,
+  HabitStepDoc,
   LifeArea,
   PersonalOSData,
   Project,
@@ -23,6 +25,7 @@ export interface V4WorkspaceBundle {
   tasks: Task[];
   habits: Habit[];
   habitLogMonths: HabitLogMonthDoc[];
+  habitSteps?: HabitStepDoc[];
   dailyPlans: DailyPlan[];
   dailyReviews: DailyReview[];
   personalOS?: PersonalOSData;
@@ -85,12 +88,19 @@ export function buildV4DocumentsFromV3(source: AppData): V4WorkspaceBundle {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, logs]) => ({ month, logs, updatedAt }));
 
+  const habitSteps: HabitStepDoc[] = clean.dailyHabitSteps
+    ? Object.entries(clean.dailyHabitSteps)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([goalId, steps]) => ({ goalId, steps, updatedAt }))
+    : [];
+
   return {
     meta: {
       schemaVersion: 4,
       migrationStatus: 'completed',
       migratedFromSchema: 3,
       ...(clean.ultimateGoal ? { ultimateGoal: clean.ultimateGoal } : {}),
+      ...(clean.dailyHabitStepsBackfilledAt ? { dailyHabitStepsBackfilledAt: clean.dailyHabitStepsBackfilledAt } : {}),
       updatedAt,
     },
     lifeAreas: clean.lifeAreas,
@@ -99,6 +109,7 @@ export function buildV4DocumentsFromV3(source: AppData): V4WorkspaceBundle {
     tasks: clean.tasks,
     habits: clean.habits,
     habitLogMonths,
+    ...(habitSteps.length > 0 ? { habitSteps } : {}),
     dailyPlans: clean.dailyPlans,
     dailyReviews: clean.dailyReviews,
     ...(clean.personalOS ? { personalOS: clean.personalOS } : {}),
@@ -116,6 +127,15 @@ export function reconstructV3FromV4(bundle: V4WorkspaceBundle): AppData {
     }
   }
 
+  const dailyHabitSteps: DailyHabitStepsMap = {};
+  if (bundle.habitSteps) {
+    for (const stepDoc of bundle.habitSteps) {
+      if (stepDoc && stepDoc.goalId && stepDoc.steps) {
+        dailyHabitSteps[stepDoc.goalId] = { ...stepDoc.steps };
+      }
+    }
+  }
+
   return sanitizeAppData({
     schemaVersion: 3,
     lifeAreas: bundle.lifeAreas,
@@ -126,6 +146,10 @@ export function reconstructV3FromV4(bundle: V4WorkspaceBundle): AppData {
     habitLogs,
     dailyPlans: bundle.dailyPlans,
     dailyReviews: bundle.dailyReviews,
+    ...(Object.keys(dailyHabitSteps).length > 0 ? { dailyHabitSteps } : {}),
+    ...(bundle.meta.dailyHabitStepsBackfilledAt
+      ? { dailyHabitStepsBackfilledAt: bundle.meta.dailyHabitStepsBackfilledAt }
+      : {}),
     ...(bundle.personalOS ? { personalOS: bundle.personalOS } : {}),
     ...(bundle.meta.ultimateGoal ? { ultimateGoal: bundle.meta.ultimateGoal } : {}),
     updatedAt: bundle.meta.updatedAt,
@@ -188,6 +212,7 @@ export async function migrateWorkspaceV3ToV4(
     ...bundle.tasks.map(item => ({ ref: doc(firestore, 'users', uid, 'tasks', item.id), data: stripUndefinedDeep({ ...item }) })),
     ...bundle.habits.map(item => ({ ref: doc(firestore, 'users', uid, 'habits', item.id), data: stripUndefinedDeep({ ...item }) })),
     ...bundle.habitLogMonths.map(item => ({ ref: doc(firestore, 'users', uid, 'habitLogMonths', item.month), data: stripUndefinedDeep({ ...item }) })),
+    ...(bundle.habitSteps ?? []).map(item => ({ ref: doc(firestore, 'users', uid, 'habitSteps', item.goalId), data: stripUndefinedDeep({ ...item }) })),
     ...bundle.dailyPlans.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyPlans', item.date), data: stripUndefinedDeep({ ...item }) })),
     ...bundle.dailyReviews.map(item => ({ ref: doc(firestore, 'users', uid, 'dailyReviews', item.date), data: stripUndefinedDeep({ ...item }) })),
     ...(bundle.personalOS
@@ -232,7 +257,7 @@ export async function loadV4BundleFromFirestore(
   uid: string,
   meta: WorkspaceMetaV4,
 ): Promise<V4WorkspaceBundle> {
-  const [lifeAreasSnap, goalsSnap, projectsSnap, tasksSnap, habitsSnap, monthsSnap, plansSnap, reviewsSnap, personalOSSnap] =
+  const [lifeAreasSnap, goalsSnap, projectsSnap, tasksSnap, habitsSnap, monthsSnap, stepsSnap, plansSnap, reviewsSnap, personalOSSnap] =
     await Promise.all([
       getDocs(collection(firestore, 'users', uid, 'lifeAreas')),
       getDocs(collection(firestore, 'users', uid, 'goals')),
@@ -240,12 +265,14 @@ export async function loadV4BundleFromFirestore(
       getDocs(collection(firestore, 'users', uid, 'tasks')),
       getDocs(collection(firestore, 'users', uid, 'habits')),
       getDocs(collection(firestore, 'users', uid, 'habitLogMonths')),
+      getDocs(collection(firestore, 'users', uid, 'habitSteps')),
       getDocs(collection(firestore, 'users', uid, 'dailyPlans')),
       getDocs(collection(firestore, 'users', uid, 'dailyReviews')),
       getDoc(doc(firestore, 'users', uid, 'personalOS', 'default')),
     ]);
 
   const personalOS = personalOSSnap.exists() ? (personalOSSnap.data() as PersonalOSData) : undefined;
+  const habitSteps = stepsSnap.docs.map(d => d.data() as HabitStepDoc);
 
   return {
     meta,
@@ -255,6 +282,7 @@ export async function loadV4BundleFromFirestore(
     tasks: tasksSnap.docs.map(d => d.data() as Task),
     habits: habitsSnap.docs.map(d => d.data() as Habit),
     habitLogMonths: monthsSnap.docs.map(d => d.data() as HabitLogMonthDoc),
+    ...(habitSteps.length > 0 ? { habitSteps } : {}),
     dailyPlans: plansSnap.docs.map(d => d.data() as DailyPlan),
     dailyReviews: reviewsSnap.docs.map(d => d.data() as DailyReview),
     ...(personalOS ? { personalOS } : {}),

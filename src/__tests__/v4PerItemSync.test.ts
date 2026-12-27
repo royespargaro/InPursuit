@@ -190,4 +190,132 @@ describe('v4 per-item Firestore sync & ultimateGoal persistence', () => {
     const rebuilt = reconstructV3FromV4(bundle);
     expect(rebuilt.ultimateGoal).toEqual(ws.ultimateGoal);
   });
+
+  it('syncs habitSteps per-goal/per-day with merge:true, deleteField(), doc delete, and root backfill marker', async () => {
+    const prev = baseWorkspace();
+    const withBackfill: AppData = {
+      ...prev,
+      updatedAt: '2026-12-24T11:00:00.000Z',
+      dailyHabitStepsBackfilledAt: '2026-12-24T11:00:00.000Z',
+      dailyHabitSteps: {
+        'g-1': { '2026-12-22': 0.5, '2026-12-23': 1 },
+      },
+    };
+
+    await commitV4DeltaToFirestore('u-1', prev, withBackfill);
+    expect(mocks.ops).toHaveLength(2);
+    const metaOp = mocks.ops.find(op => op.path === 'users/u-1');
+    const stepOp = mocks.ops.find(op => op.path === 'users/u-1/habitSteps/g-1');
+    expect(metaOp?.type).toBe('set');
+    expect(metaOp?.options).toEqual({ merge: true });
+    expect((metaOp?.data as { dailyHabitStepsBackfilledAt?: string }).dailyHabitStepsBackfilledAt).toBe(
+      '2026-12-24T11:00:00.000Z',
+    );
+    expect(stepOp?.type).toBe('set');
+    expect(stepOp?.options).toEqual({ merge: true });
+    expect(stepOp?.data).toEqual({
+      goalId: 'g-1',
+      steps: { '2026-12-22': 0.5, '2026-12-23': 1 },
+      updatedAt: '2026-12-24T11:00:00.000Z',
+    });
+
+    // Updating a single day and removing another day
+    mocks.ops.length = 0;
+    const editedYesterday: AppData = {
+      ...withBackfill,
+      updatedAt: '2026-12-24T11:05:00.000Z',
+      dailyHabitSteps: {
+        'g-1': { '2026-12-23': 0.75 },
+      },
+    };
+    await commitV4DeltaToFirestore('u-1', withBackfill, editedYesterday);
+    expect(mocks.ops).toHaveLength(2);
+    const setDayOp = mocks.ops.find(op => op.type === 'set');
+    const delDayOp = mocks.ops.find(op => op.type === 'update');
+    expect(setDayOp?.path).toBe('users/u-1/habitSteps/g-1');
+    expect(setDayOp?.options).toEqual({ merge: true });
+    expect(setDayOp?.data).toEqual({
+      goalId: 'g-1',
+      steps: { '2026-12-23': 0.75 },
+      updatedAt: '2026-12-24T11:05:00.000Z',
+    });
+    expect(delDayOp?.path).toBe('users/u-1/habitSteps/g-1');
+    expect(delDayOp?.data).toEqual({
+      'steps.2026-12-22': mocks.deleteFieldToken,
+      updatedAt: '2026-12-24T11:05:00.000Z',
+    });
+
+    // Deleting the entire goal's step map deletes the habitSteps doc
+    mocks.ops.length = 0;
+    const removedGoal: AppData = {
+      ...editedYesterday,
+      updatedAt: '2026-12-24T11:10:00.000Z',
+      dailyHabitSteps: {},
+    };
+    await commitV4DeltaToFirestore('u-1', editedYesterday, removedGoal);
+    expect(mocks.ops).toHaveLength(1);
+    expect(mocks.ops[0].type).toBe('delete');
+    expect(mocks.ops[0].path).toBe('users/u-1/habitSteps/g-1');
+
+    // Legacy v3 payload and v3->v4 round-trip preserve both fields
+    const payload = prepareFirestorePayload(withBackfill, 3);
+    expect(payload.dailyHabitSteps).toEqual(withBackfill.dailyHabitSteps);
+    expect(payload.dailyHabitStepsBackfilledAt).toBe('2026-12-24T11:00:00.000Z');
+    const bundle = buildV4DocumentsFromV3(withBackfill);
+    expect(bundle.meta.dailyHabitStepsBackfilledAt).toBe('2026-12-24T11:00:00.000Z');
+    expect(bundle.habitSteps).toEqual([
+      {
+        goalId: 'g-1',
+        steps: { '2026-12-22': 0.5, '2026-12-23': 1 },
+        updatedAt: '2026-12-24T11:00:00.000Z',
+      },
+    ]);
+    const rebuilt = reconstructV3FromV4(bundle);
+    expect(rebuilt.dailyHabitSteps).toEqual(withBackfill.dailyHabitSteps);
+    expect(rebuilt.dailyHabitStepsBackfilledAt).toBe('2026-12-24T11:00:00.000Z');
+  });
+
+  it('deletes habitSteps doc for empty day map, orders backfill marker after step ops, and stays idempotent', async () => {
+    const prev = baseWorkspace();
+    const withSteps: AppData = {
+      ...prev,
+      updatedAt: '2026-12-24T12:00:00.000Z',
+      dailyHabitStepsBackfilledAt: '2026-12-24T12:00:00.000Z',
+      dailyHabitSteps: {
+        'g-1': { '2026-12-22': 0.5 },
+        'g-2': { '2026-12-23': 1 },
+      },
+    };
+
+    await commitV4DeltaToFirestore('u-1', prev, withSteps);
+    const metaIndex = mocks.ops.findIndex(op => op.path === 'users/u-1');
+    const stepIndices = mocks.ops
+      .map((op, idx) => (op.path.startsWith('users/u-1/habitSteps/') ? idx : -1))
+      .filter(idx => idx >= 0);
+    expect(stepIndices).toHaveLength(2);
+    expect(metaIndex).toBeGreaterThan(Math.max(...stepIndices));
+
+    // Repeating the same state produces zero ops (idempotent)
+    mocks.ops.length = 0;
+    const noopResult = await commitV4DeltaToFirestore('u-1', withSteps, withSteps);
+    expect(noopResult.opsCount).toBe(0);
+    expect(mocks.ops).toHaveLength(0);
+
+    // An explicit empty object map deletes the habitSteps doc instead of leaving an empty doc
+    mocks.ops.length = 0;
+    const emptied: AppData = {
+      ...withSteps,
+      updatedAt: '2026-12-24T12:05:00.000Z',
+      dailyHabitSteps: {
+        'g-1': {},
+        'g-2': { '2026-12-23': 1 },
+      },
+    };
+    const deleteResult = await commitV4DeltaToFirestore('u-1', withSteps, emptied);
+    expect(deleteResult.opsCount).toBe(1);
+    expect(mocks.ops[0]).toMatchObject({
+      type: 'delete',
+      path: 'users/u-1/habitSteps/g-1',
+    });
+  });
 });

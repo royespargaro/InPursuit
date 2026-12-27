@@ -42,6 +42,7 @@ import {
 } from '../services/appStore';
 import { DEFAULT_FREE_ENTITLEMENT, subscribeToEntitlement } from '../services/entitlementService';
 import { migrateWorkspaceV3ToV4 } from '../services/migrationV4';
+import { clearLocalMindStorage } from '../modules/mind-architecture/services/mindStore';
 import * as sync from '../services/syncService';
 import type { SyncErrorClassification } from '../services/syncService';
 
@@ -222,6 +223,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
 
   const migratingUidRef = useRef<string | null>(null);
   const initializingUidRef = useRef<string | null>(null);
+  const pendingLegacyEditRef = useRef(false);
 
   const unsubscribeFirestoreRef = useRef<(() => void) | null>(null);
   const unsubscribeEntitlementRef = useRef<(() => void) | null>(null);
@@ -260,6 +262,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     workspaceModeRef.current = 'none';
     migratingUidRef.current = null;
     initializingUidRef.current = null;
+    pendingLegacyEditRef.current = false;
     unsubscribeFirestoreRef.current?.();
     unsubscribeFirestoreRef.current = null;
     unsubscribeEntitlementRef.current?.();
@@ -395,6 +398,15 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       clearRetryTimer();
       if (isCloudWriteBlocked(uid)) return;
 
+      const activeUser = userRef.current;
+      if (activeUser && activeUser.uid === uid && activeUser.emailVerified === false) {
+        setPendingSync(true);
+        setSyncStatus('error');
+        setSyncErrorKind('auth-unverified');
+        setSyncError(UNVERIFIED_EMAIL_MESSAGE);
+        return;
+      }
+
       const sessionGen = sessionGenRef.current;
       setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'syncing');
       debounceTimerRef.current = window.setTimeout(() => {
@@ -470,8 +482,10 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
             workspaceModeRef.current = 'v3-legacy';
             hydratedRef.current = true;
             lastCommittedRef.current = event.data;
-            dataRef.current = event.data;
-            setData(event.data);
+            if (!pendingLegacyEditRef.current) {
+              dataRef.current = event.data;
+              setData(event.data);
+            }
             setLastSyncedAt(event.data.updatedAt ?? null);
 
             if (event.fromCache) {
@@ -516,6 +530,14 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
           initializingUidRef.current = null;
           workspaceModeRef.current = 'v4';
           hydratedRef.current = true;
+
+          // Preserve edits made while in v3-legacy mode and flush them onto the migrated v4 workspace
+          if (pendingLegacyEditRef.current) {
+            pendingLegacyEditRef.current = false;
+            lastCommittedRef.current = event.data;
+            void flushV4Delta(uid, sessionGen);
+            return;
+          }
 
           // Do not overwrite un-flushed edits currently waiting inside the short debounce window
           const hasQueuedLocalEdit = debounceTimerRef.current !== null || dirtyCountRef.current > 0;
@@ -567,7 +589,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         },
       );
     },
-    [isCloudWriteBlocked],
+    [flushV4Delta, isCloudWriteBlocked],
   );
 
   useEffect(() => {
@@ -601,6 +623,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
 
       if (previousUser && previousUser.uid !== currentUser?.uid) {
         clearAccountStorage(previousUser.uid, { preserveRecoveryCopy: false });
+        setEntitlement(DEFAULT_FREE_ENTITLEMENT);
         if (deletionLockUidRef.current === previousUser.uid) {
           deletionLockUidRef.current = null;
           setDeletionPhase('idle');
@@ -675,6 +698,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
             deletionLockUidRef.current = null;
             suspendCloudListeners();
             clearAccountStorage(currentUser.uid, { preserveRecoveryCopy: false });
+            clearLocalMindStorage(currentUser.uid);
             clearGuestWorkspace();
             const clean = createDefaultData();
             dataRef.current = clean;
@@ -741,15 +765,26 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
       }
     };
 
+    const handlePageHide = () => {
+      const currentUser = userRef.current;
+      if (!currentUser || isCloudWriteBlocked(currentUser.uid)) return;
+      if (workspaceModeRef.current !== 'v4') return;
+      if (debounceTimerRef.current !== null || dirtyCountRef.current > 0) {
+        void flushV4Delta(currentUser.uid, sessionGenRef.current);
+      }
+    };
+
     window.addEventListener('online', attemptResumeSync);
     window.addEventListener('focus', attemptResumeSync);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
       window.removeEventListener('online', attemptResumeSync);
       window.removeEventListener('focus', attemptResumeSync);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('pagehide', handlePageHide);
     };
   }, [flushV4Delta, isCloudWriteBlocked]);
 
@@ -789,6 +824,12 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         setPendingSync(true);
         setPendingChangesCount(dirtyCountRef.current);
         scheduleDeltaFlush(currentUser.uid);
+      } else if (workspaceModeRef.current === 'v3-legacy') {
+        pendingLegacyEditRef.current = true;
+        writeSeqRef.current += 1;
+        dirtyCountRef.current += 1;
+        setPendingSync(true);
+        setPendingChangesCount(dirtyCountRef.current);
       }
     },
     [isCloudWriteBlocked, scheduleDeltaFlush],
@@ -1018,6 +1059,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     isDeletingRef.current = false;
 
     clearAccountStorage(uid, { preserveRecoveryCopy: false });
+    clearLocalMindStorage(uid);
     clearGuestWorkspace();
 
     const clean = createDefaultData();

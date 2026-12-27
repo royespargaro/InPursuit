@@ -15,6 +15,7 @@ import {
   loadData,
   mergeWorkspaceData,
   mergeWorkspaceDataDetailed,
+  preserveHistoricalStepsOnRestore,
   sanitizeAppData,
   saveAccountData,
   saveData,
@@ -539,6 +540,227 @@ describe('app store schema migration & backup integrity', () => {
     expect(cleaned.personalOS?.decisions).toHaveLength(400);
     expect(cleaned.personalOS?.claims).toHaveLength(400);
     expect(cleaned.personalOS?.reflections).toHaveLength(650);
+  });
+
+  it('preserves and sanitizes dailyHabitSteps and dailyHabitStepsBackfilledAt across backup export/restore and merges', () => {
+    const base = createDefaultData();
+    const withSteps: AppData = {
+      ...base,
+      goals: [
+        {
+          id: 'g1',
+          lifeAreaId: null,
+          title: 'Build consistency',
+          outcome: 'Show up daily',
+          targetDate: '2027-02-01',
+          status: 'active',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      dailyHabitStepsBackfilledAt: '2026-12-24T08:00:00.000Z',
+      dailyHabitSteps: {
+        g1: {
+          '2026-12-20': 1.5, // should clamp to 1
+          '2026-12-21': -0.4, // should clamp to 0
+          '2026-12-22': 0.5,
+          'bad-date': 0.5, // should be dropped
+        },
+      },
+    };
+
+    const envelope = buildBackupEnvelope(withSteps);
+    const inspected = inspectBackupText(JSON.stringify(envelope));
+    expect(inspected.data.dailyHabitStepsBackfilledAt).toBe('2026-12-24T08:00:00.000Z');
+    expect(inspected.data.dailyHabitSteps).toEqual({
+      g1: {
+        '2026-12-20': 1,
+        '2026-12-21': 0,
+        '2026-12-22': 0.5,
+      },
+    });
+
+    const merged = mergeWorkspaceDataDetailed(
+      inspected.data,
+      {
+        ...base,
+        goals: withSteps.goals,
+        dailyHabitStepsBackfilledAt: '2026-12-23T08:00:00.000Z',
+        dailyHabitSteps: {
+          g1: {
+            '2026-12-23': 0.75,
+          },
+        },
+      },
+    );
+    expect(merged.data.dailyHabitStepsBackfilledAt).toBe('2026-12-23T08:00:00.000Z');
+    expect(merged.data.dailyHabitSteps?.g1).toEqual({
+      '2026-12-20': 1,
+      '2026-12-21': 0,
+      '2026-12-22': 0.5,
+      '2026-12-23': 0.75,
+    });
+  });
+
+  it('preserves valid locked dailyHabitSteps when restoring an older or incomplete backup', () => {
+    const goal = {
+      id: 'g1',
+      lifeAreaId: null,
+      title: 'Build consistency',
+      outcome: 'Show up daily',
+      targetDate: '2027-02-01',
+      status: 'active' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    const current: AppData = {
+      ...createDefaultData(),
+      goals: [goal],
+      dailyHabitStepsBackfilledAt: '2026-12-24T08:00:00.000Z',
+      dailyHabitSteps: {
+        g1: { '2026-12-20': 1, '2026-12-21': 0.5 },
+        'g-removed': { '2026-12-20': 1 },
+      },
+    };
+
+    // Legacy backup without dailyHabitSteps at all
+    const legacyBackup: AppData = {
+      ...createDefaultData(),
+      goals: [goal],
+    };
+    const restoredFromLegacy = preserveHistoricalStepsOnRestore(current, legacyBackup);
+    expect(restoredFromLegacy.dailyHabitSteps).toEqual({
+      g1: { '2026-12-20': 1, '2026-12-21': 0.5 },
+    });
+    expect(restoredFromLegacy.dailyHabitStepsBackfilledAt).toBe('2026-12-24T08:00:00.000Z');
+
+    // Partial backup with newer day value preserves older locked day while honoring backup value
+    const partialBackup: AppData = {
+      ...createDefaultData(),
+      goals: [goal],
+      dailyHabitStepsBackfilledAt: '2026-12-22T08:00:00.000Z',
+      dailyHabitSteps: {
+        g1: { '2026-12-21': 0.75, '2026-12-22': 1 },
+      },
+    };
+    const restoredFromPartial = preserveHistoricalStepsOnRestore(current, partialBackup);
+    expect(restoredFromPartial.dailyHabitSteps?.g1).toEqual({
+      '2026-12-20': 1,
+      '2026-12-21': 0.75,
+      '2026-12-22': 1,
+    });
+    expect(restoredFromPartial.dailyHabitStepsBackfilledAt).toBe('2026-12-22T08:00:00.000Z');
+  });
+
+  it('merges concurrent offline day updates across devices, cleans tombstoned goals, and keeps earliest backfill marker', () => {
+    const g1 = {
+      id: 'g1',
+      lifeAreaId: null,
+      title: 'Surviving goal',
+      outcome: '',
+      targetDate: '',
+      status: 'active' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    const gDeleted = {
+      id: 'g-del',
+      lifeAreaId: null,
+      title: 'Deleted goal',
+      outcome: '',
+      targetDate: '',
+      status: 'active' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    const base: AppData = {
+      ...createDefaultData(),
+      goals: [g1, gDeleted],
+      dailyHabitStepsBackfilledAt: '2026-12-24T12:00:00.000Z',
+      dailyHabitSteps: {
+        g1: { '2026-12-20': 1 },
+        'g-del': { '2026-12-20': 0.5 },
+      },
+    };
+    // Device A locks 2026-12-21 and deletes g-del via tombstone
+    const local: AppData = {
+      ...base,
+      goals: [g1],
+      tombstones: { goals: { 'g-del': '2026-12-24T13:00:00.000Z' } },
+      dailyHabitStepsBackfilledAt: '2026-12-23T08:00:00.000Z',
+      dailyHabitSteps: {
+        g1: { '2026-12-20': 1, '2026-12-21': 0.5 },
+      },
+    };
+    // Device B locks 2026-12-22 on g1 and had a pending update on g-del
+    const remote: AppData = {
+      ...base,
+      goals: [g1, gDeleted],
+      dailyHabitStepsBackfilledAt: '2026-12-25T08:00:00.000Z',
+      dailyHabitSteps: {
+        g1: { '2026-12-20': 1, '2026-12-22': 1 },
+        'g-del': { '2026-12-20': 0.5, '2026-12-21': 1 },
+      },
+    };
+
+    const merged = threeWayMergeWorkspaceDetailed(base, local, remote, true);
+    expect(merged.data.goals.map(g => g.id)).toEqual(['g1']);
+    expect(merged.data.dailyHabitSteps?.g1).toEqual({
+      '2026-12-20': 1,
+      '2026-12-21': 0.5,
+      '2026-12-22': 1,
+    });
+    expect(merged.data.dailyHabitSteps?.['g-del']).toBeUndefined();
+    expect(merged.data.dailyHabitStepsBackfilledAt).toBe('2026-12-23T08:00:00.000Z');
+  });
+
+  it('merges day maps instead of overwriting when colliding local goal IDs remap to the same cloud goal', () => {
+    const cloudGoal = {
+      id: 'cg1',
+      lifeAreaId: null,
+      title: 'Run 5k',
+      outcome: '',
+      targetDate: '',
+      status: 'active' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    const cloud: AppData = {
+      ...createDefaultData(),
+      goals: [cloudGoal],
+      dailyHabitStepsBackfilledAt: '2026-12-24T10:00:00.000Z',
+      dailyHabitSteps: {
+        cg1: { '2026-12-20': 1 },
+      },
+    };
+    const local: AppData = {
+      ...createDefaultData(),
+      goals: [
+        { ...cloudGoal, id: 'lg1', title: 'run 5k' },
+        { ...cloudGoal, id: 'cg1', title: 'Run 5k' },
+      ],
+      dailyHabitStepsBackfilledAt: '2026-12-22T10:00:00.000Z',
+      dailyHabitSteps: {
+        lg1: { '2026-12-21': 0.5 },
+        cg1: { '2026-12-22': 1 },
+      },
+    };
+
+    const merged = mergeWorkspaceDataDetailed(cloud, local);
+    expect(merged.data.dailyHabitSteps?.cg1).toEqual({
+      '2026-12-20': 1,
+      '2026-12-21': 0.5,
+      '2026-12-22': 1,
+    });
+    expect(merged.data.dailyHabitStepsBackfilledAt).toBe('2026-12-22T10:00:00.000Z');
+
+    // Follow-up backup restore then merge preserves valid locked records
+    const restored = preserveHistoricalStepsOnRestore(merged.data, {
+      ...createDefaultData(),
+      goals: [cloudGoal],
+      dailyHabitSteps: { cg1: { '2026-12-23': 0.75 } },
+    });
+    expect(restored.dailyHabitSteps?.cg1).toEqual({
+      '2026-12-20': 1,
+      '2026-12-21': 0.5,
+      '2026-12-22': 1,
+      '2026-12-23': 0.75,
+    });
   });
 });
 

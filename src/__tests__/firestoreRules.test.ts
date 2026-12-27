@@ -13,13 +13,28 @@ describe('firestore.rules static security invariant verification (no emulator ex
     expect(rulesText).toMatch(/match \/admins\/\{userId\}[\s\S]*?allow get: if isOwner\(userId\) && isValidId\(userId\);[\s\S]*?allow list, write: if false;/);
   });
 
-  it('restricts all /entitlements mutations strictly to verified admins', () => {
+  it('restricts all /entitlements mutations strictly to verified admins and enforces plan/lifetime invariants', () => {
     const entBlock = rulesText.match(/match \/entitlements\/\{userId\}[\s\S]*?allow delete: if [^;]+;/)?.[0] ?? '';
     expect(entBlock).toContain('allow get: if (isOwner(userId) || isAdmin())');
     expect(entBlock).toContain('allow list: if isAdmin();');
     expect(entBlock).toContain('allow create: if isAdmin()');
     expect(entBlock).toContain('allow update: if isAdmin()');
     expect(entBlock).toContain('allow delete: if isAdmin()');
+    expect(entBlock).toContain("'planId'");
+    expect(entBlock).toContain("'billingType'");
+    expect(entBlock).toContain("'source'");
+    expect(entBlock).toContain("'startedAt'");
+    expect(entBlock).toContain("'isLifetime'");
+    expect(rulesText).toContain("data.planId in ['free', 'pro_monthly', 'pro_annual', 'founder_lifetime']");
+    expect(rulesText).toContain("data.billingType in ['none', 'recurring', 'one_time']");
+    expect(rulesText).toContain("data.planId == 'founder_lifetime'");
+    expect(rulesText).toContain("data.planId == 'free'");
+    expect(rulesText).toContain("!('billingType' in data)");
+    expect(rulesText).toContain("data.billingType == 'none'");
+    expect(rulesText).toContain("data.billingType == 'recurring'");
+    expect(rulesText).toContain("data.billingType == 'one_time'");
+    expect(rulesText).toMatch(/data\.planId == 'free'[\s\S]*?!\('expiresAt' in data\) \|\| data\.expiresAt == null/);
+    expect(rulesText).toMatch(/data\.billingType == 'one_time'[\s\S]*?'planId' in data && data\.planId == 'founder_lifetime'/);
   });
 
   it('fails closed on client-created paymentRequests and guards admin approval invariants', () => {
@@ -35,10 +50,15 @@ describe('firestore.rules static security invariant verification (no emulator ex
     expect(rulesText).toContain('(data.priorityTaskIds.size() < 1 || isValidId(data.priorityTaskIds[0]))');
     expect(rulesText).toContain('(data.priorityTaskIds.size() < 2 || isValidId(data.priorityTaskIds[1]))');
     expect(rulesText).toContain('(data.priorityTaskIds.size() < 3 || isValidId(data.priorityTaskIds[2]))');
-    expect(rulesText).toContain('existing().schemaVersion == 3');
-    expect(rulesText).toContain('existing().schemaVersion == 2');
-    expect(rulesText).toContain('addedKeys().hasOnly(');
-    expect(rulesText).toContain('changedKeys().hasOnly(');
+    expect(rulesText).toContain('resource.data.schemaVersion in [2, 3]');
+    expect(rulesText).toContain('request.resource.data.schemaVersion == 3');
+    expect(rulesText).toContain('request.resource.data.schemaVersion == 4');
+    // Both V3 and V4 validators strictly forbid unknown keys via hasOnly(...) on incoming data
+    expect(rulesText).toMatch(/function isValidV3Workspace\(data\)[\s\S]*?let k = data\.keys\(\);[\s\S]*?k\.hasAll\(\['schemaVersion', 'lifeAreas', 'goals', 'projects', 'tasks', 'habits', 'habitLogs', 'dailyPlans', 'dailyReviews'\]\)[\s\S]*?k\.hasOnly\(/);
+    expect(rulesText).toMatch(/function isValidV4Meta\(data\)[\s\S]*?let k = data\.keys\(\);[\s\S]*?k\.hasAll\(\['schemaVersion', 'migrationStatus', 'updatedAt'\]\)[\s\S]*?k\.hasOnly\(/);
+    // Preserve deleteField() semantics and V3->V4 cleanup on root /users/{userId}
+    const usersRootUpdate = (rulesText.match(/match \/users\/\{userId\}[\s\S]*?allow delete:/s)?.[0] ?? '').replace(/\/\/.*$/gm, '');
+    expect(usersRootUpdate).not.toContain('affectedKeys().hasOnly(');
     expect(rulesText).toContain("'syncVersion'");
     expect(rulesText).toContain("'personalOS'");
     expect(rulesText).toContain("'tombstones'");
@@ -46,10 +66,6 @@ describe('firestore.rules static security invariant verification (no emulator ex
     expect(rulesText).toContain('isValidPersonalOS');
     expect(rulesText).toContain('isValidTombstones');
     expect(rulesText).toContain('Firestore Rules CEL cannot loop over arbitrary-length lists');
-    const v4MetaBranch = rulesText.match(/isValidV4Meta\(incoming\(\)\)\s*&&[\s\S]*?\);/)?.[0] ?? '';
-    expect(v4MetaBranch).toContain('addedKeys().hasOnly(');
-    expect(v4MetaBranch).toContain('changedKeys().hasOnly(');
-    expect(v4MetaBranch).not.toContain('affectedKeys().hasOnly(');
   });
 
   it('isolates /users/{userId}/mindArchitecture/{docId} strictly to verified owners and enforces bounded v1/v2 schema', () => {
@@ -89,6 +105,6 @@ describe('firestore.rules static security invariant verification (no emulator ex
       expect(stmt).toContain('isVerified()');
     }
     // v3 workspace update branch explicitly refuses existing v4 documents
-    expect(rulesText).toMatch(/\(existing\(\)\.schemaVersion == 3 \|\| existing\(\)\.schemaVersion == 2\)\s*&& isValidV3Workspace\(incoming\(\)\)/);
+    expect(rulesText).toMatch(/request\.resource\.data\.schemaVersion == 3\s*&& resource\.data\.schemaVersion in \[2, 3\]\s*&& isValidV3Workspace\(request\.resource\.data\)/);
   });
 });

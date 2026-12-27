@@ -182,9 +182,13 @@ export function getWeeklyReflectionSummary(data: AppData, today: string, now = n
 
   let habitScheduled = 0;
   let habitDone = 0;
-  const logSet = new Map<string, 'done' | 'skipped'>(
-    data.habitLogs.map(l => [`${l.habitId}:${l.date}`, l.status]),
-  );
+  const logSet = new Map<string, 'done' | 'skipped'>();
+  for (const l of data.habitLogs) {
+    const key = `${l.habitId}:${l.date}`;
+    if (l.status === 'done' || !logSet.has(key)) {
+      logSet.set(key, l.status);
+    }
+  }
 
   for (const habit of data.habits) {
     if (!habit.active) continue;

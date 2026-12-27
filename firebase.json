@@ -1,0 +1,16 @@
+{
+  "firestore": {
+    "database": "ai-studio-habitloop-33f2dc93-28d6-4ce8-ba1a-5396adaf85f7",
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

@@ -4,6 +4,18 @@ import { resolve } from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { handleImportPlanHttp, MAX_IMPORT_REQUEST_BYTES } from './api/_lib/importAuth';
 import { handleExtractMindHttp } from './api/_lib/mindExtract';
+import {
+  handleAdminApprovePaymentHttp,
+  handleAdminGetPaymentHttp,
+  handleAdminListPaymentsHttp,
+  handleAdminRejectPaymentHttp,
+  handleCancelMyPaymentRequestHttp,
+  handleCreatePaymentRequestHttp,
+  handleGetMyPaymentRequestHttp,
+  handleListMyPaymentRequestsHttp,
+  MAX_PAYMENT_REQUEST_BYTES,
+} from './api/_lib/paymentHttp';
+import type { HttpResponseResult } from './api/_lib/importAuth';
 
 const app = express();
 app.disable('x-powered-by');
@@ -92,6 +104,90 @@ app.all('/api/extract-mind', parseAiJsonBody, async (request, response) => {
     response.setHeader(key, value);
   }
   response.status(result.status).json(result.body);
+});
+
+const parsePaymentJsonBody: express.RequestHandler = (request, response, next) => {
+  if (request.method !== 'POST') {
+    next();
+    return;
+  }
+  express.json({ limit: MAX_PAYMENT_REQUEST_BYTES })(request, response, err => {
+    if (err) {
+      response.setHeader('Cache-Control', 'no-store');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      const status = (err as { type?: string }).type === 'entity.too.large' ? 413 : 400;
+      response.status(status).json({
+        error:
+          status === 413
+            ? `Payment request payload too large. Maximum size is ${Math.round(MAX_PAYMENT_REQUEST_BYTES / 1024)}KB.`
+            : 'Malformed JSON request body.',
+        code: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON',
+        retryable: false,
+      });
+      return;
+    }
+    next();
+  });
+};
+
+function sendHttpResult(response: express.Response, result: HttpResponseResult): void {
+  for (const [key, value] of Object.entries(result.headers)) {
+    response.setHeader(key, value);
+  }
+  response.status(result.status).json(result.body);
+}
+
+function extractPaymentReq(request: express.Request) {
+  const appCheckRaw = request.headers['x-firebase-appcheck'];
+  const query: Record<string, string | string[] | undefined> = {};
+  for (const [key, value] of Object.entries(request.query)) {
+    if (typeof value === 'string') {
+      query[key] = value;
+    } else if (Array.isArray(value)) {
+      query[key] = value.filter((item): item is string => typeof item === 'string');
+    }
+  }
+  return {
+    method: request.method,
+    authorizationHeader: request.headers.authorization,
+    appCheckHeader: Array.isArray(appCheckRaw) ? appCheckRaw[0] : appCheckRaw,
+    body: request.body,
+    query,
+    params: request.params,
+  };
+}
+
+app.all('/api/payments/requests', parsePaymentJsonBody, async (request, response) => {
+  const req = extractPaymentReq(request);
+  const result =
+    request.method === 'GET'
+      ? await handleListMyPaymentRequestsHttp(req)
+      : await handleCreatePaymentRequestHttp(req);
+  sendHttpResult(response, result);
+});
+
+app.all('/api/payments/requests/:id/cancel', parsePaymentJsonBody, async (request, response) => {
+  sendHttpResult(response, await handleCancelMyPaymentRequestHttp(extractPaymentReq(request)));
+});
+
+app.all('/api/payments/requests/:id', async (request, response) => {
+  sendHttpResult(response, await handleGetMyPaymentRequestHttp(extractPaymentReq(request)));
+});
+
+app.all('/api/admin/payments', async (request, response) => {
+  sendHttpResult(response, await handleAdminListPaymentsHttp(extractPaymentReq(request)));
+});
+
+app.all('/api/admin/payments/:id/approve', parsePaymentJsonBody, async (request, response) => {
+  sendHttpResult(response, await handleAdminApprovePaymentHttp(extractPaymentReq(request)));
+});
+
+app.all('/api/admin/payments/:id/reject', parsePaymentJsonBody, async (request, response) => {
+  sendHttpResult(response, await handleAdminRejectPaymentHttp(extractPaymentReq(request)));
+});
+
+app.all('/api/admin/payments/:id', async (request, response) => {
+  sendHttpResult(response, await handleAdminGetPaymentHttp(extractPaymentReq(request)));
 });
 
 app.all('/api/*', (_request, response) => {

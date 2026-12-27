@@ -1,6 +1,7 @@
 import type {
   AppData,
   BackupEnvelope,
+  DailyHabitStepsMap,
   DailyPlan,
   DailyReview,
   Goal,
@@ -261,6 +262,17 @@ function isDailyReview(value: unknown): value is DailyReview {
   );
 }
 
+function isDailyHabitStepsMap(value: unknown): value is DailyHabitStepsMap {
+  if (!isRecord(value)) return false;
+  for (const [goalId, dayMap] of Object.entries(value)) {
+    if (!goalId || !isRecord(dayMap)) return false;
+    for (const [dateKey, step] of Object.entries(dayMap)) {
+      if (!DATE_KEY_RE.test(dateKey) || typeof step !== 'number' || !Number.isFinite(step)) return false;
+    }
+  }
+  return true;
+}
+
 function isValidData(value: unknown): value is StoredAppData {
   if (!isRecord(value) || (value.schemaVersion !== 2 && value.schemaVersion !== 3)) return false;
   const isV2 = value.schemaVersion === 2;
@@ -280,6 +292,8 @@ function isValidData(value: unknown): value is StoredAppData {
     value.dailyPlans.every(isDailyPlan) &&
     Array.isArray(value.dailyReviews) &&
     value.dailyReviews.every(isDailyReview) &&
+    (value.dailyHabitSteps === undefined || isDailyHabitStepsMap(value.dailyHabitSteps)) &&
+    (value.dailyHabitStepsBackfilledAt === undefined || isString(value.dailyHabitStepsBackfilledAt)) &&
     (value.updatedAt === undefined || isString(value.updatedAt)) &&
     (value.syncVersion === undefined || (typeof value.syncVersion === 'number' && Number.isInteger(value.syncVersion) && value.syncVersion >= 0))
   );
@@ -481,6 +495,35 @@ function sanitizeUltimateGoal(value: unknown): UltimateGoal | undefined {
   if (!statement && pillars.length === 0) return undefined;
   const updatedAt = isString(value.updatedAt) ? clampStr(value.updatedAt, 40) : '';
   return { statement, pillars, updatedAt };
+}
+
+const VALID_STEP_GOAL_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+function sanitizeDailyHabitSteps(raw: unknown): DailyHabitStepsMap | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: DailyHabitStepsMap = {};
+  let goalCount = 0;
+  for (const [goalId, dayMap] of Object.entries(raw)) {
+    if (!VALID_STEP_GOAL_ID_RE.test(goalId) || !isRecord(dayMap)) continue;
+    const cleanDays: Record<string, number> = {};
+    const validEntries = Object.entries(dayMap)
+      .filter((entry): entry is [string, number] => {
+        const [dateKey, val] = entry;
+        return DATE_KEY_RE.test(dateKey) && typeof val === 'number' && Number.isFinite(val);
+      })
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-4000);
+    for (const [dateKey, val] of validEntries) {
+      const clamped = Math.max(0, Math.min(1, val));
+      cleanDays[dateKey] = Math.round(clamped * 1_000_000) / 1_000_000;
+    }
+    if (Object.keys(cleanDays).length > 0) {
+      out[goalId] = cleanDays;
+      goalCount += 1;
+      if (goalCount >= WORKSPACE_LIMITS.goals) break;
+    }
+  }
+  return goalCount > 0 ? out : undefined;
 }
 
 export function sanitizeAppData(data: AppData): AppData {
@@ -745,6 +788,11 @@ export function sanitizeAppData(data: AppData): AppData {
     dailyReviews,
   };
   if (data.personalOS) normalized.personalOS = sanitizePersonalOS(data.personalOS);
+  const dailyHabitSteps = sanitizeDailyHabitSteps(data.dailyHabitSteps);
+  if (dailyHabitSteps) normalized.dailyHabitSteps = dailyHabitSteps;
+  if (isString(data.dailyHabitStepsBackfilledAt) && data.dailyHabitStepsBackfilledAt.trim()) {
+    normalized.dailyHabitStepsBackfilledAt = clampStr(data.dailyHabitStepsBackfilledAt.trim(), 40);
+  }
   const ultimateGoal = sanitizeUltimateGoal(data.ultimateGoal);
   if (ultimateGoal) normalized.ultimateGoal = ultimateGoal;
   const tombstones = sanitizeTombstones(data.tombstones);
@@ -787,6 +835,9 @@ export function classifyRemoteSnapshot(value: unknown): RemoteSnapshotClassifica
       schemaVersion: 4,
       migrationStatus: value.migrationStatus === 'pending' ? 'pending' : 'completed',
       migratedFromSchema: value.migratedFromSchema === 3 ? 3 : undefined,
+      ...(isString(value.dailyHabitStepsBackfilledAt) && value.dailyHabitStepsBackfilledAt.trim()
+        ? { dailyHabitStepsBackfilledAt: clampStr(value.dailyHabitStepsBackfilledAt.trim(), 40) }
+        : {}),
       updatedAt: isString(value.updatedAt) ? value.updatedAt.slice(0, 40) : new Date().toISOString(),
     };
     return { kind: 'incompatible-v4', schemaVersion: value.schemaVersion, meta };
@@ -1127,6 +1178,47 @@ export function summarizeWorkspace(data: AppData): WorkspaceSummary {
   };
 }
 
+/**
+ * When restoring an older or incomplete backup that lacks locked dailyHabitSteps for a goal
+ * (or lacks the record for a specific finished day), preserve valid existing locked entries
+ * for matching goal IDs while letting any explicit day entries in the backup take precedence.
+ */
+export function preserveHistoricalStepsOnRestore(current: AppData, restored: AppData): AppData {
+  const existingSteps = current.dailyHabitSteps;
+  if (!existingSteps || Object.keys(existingSteps).length === 0) {
+    return restored;
+  }
+
+  const restoredGoalIds = new Set(restored.goals.map(g => g.id));
+  const mergedSteps: DailyHabitStepsMap = {};
+  let preservedAny = false;
+
+  for (const goalId of restoredGoalIds) {
+    const existingForGoal = existingSteps[goalId];
+    const restoredForGoal = restored.dailyHabitSteps?.[goalId];
+    if (existingForGoal && !restoredForGoal) {
+      mergedSteps[goalId] = { ...existingForGoal };
+      preservedAny = true;
+    } else if (existingForGoal && restoredForGoal) {
+      const combined = { ...existingForGoal, ...restoredForGoal };
+      if (Object.keys(combined).length > Object.keys(restoredForGoal).length) {
+        preservedAny = true;
+      }
+      mergedSteps[goalId] = combined;
+    } else if (restoredForGoal) {
+      mergedSteps[goalId] = { ...restoredForGoal };
+    }
+  }
+
+  if (!preservedAny) return restored;
+  const marker = restored.dailyHabitStepsBackfilledAt ?? current.dailyHabitStepsBackfilledAt;
+  return {
+    ...restored,
+    dailyHabitSteps: mergedSteps,
+    ...(marker ? { dailyHabitStepsBackfilledAt: marker } : {}),
+  };
+}
+
 export function hasMeaningfulWorkspaceData(data: AppData): boolean {
   const personalOS = data.personalOS;
   return (
@@ -1138,6 +1230,7 @@ export function hasMeaningfulWorkspaceData(data: AppData): boolean {
     data.habitLogs.length > 0 ||
     data.dailyPlans.length > 0 ||
     data.dailyReviews.length > 0 ||
+    Boolean(data.dailyHabitSteps && Object.keys(data.dailyHabitSteps).length > 0) ||
     Boolean(data.ultimateGoal && (data.ultimateGoal.statement.trim() || data.ultimateGoal.pillars.length > 0)) ||
     Boolean(personalOS && (
       personalOS.principles.length > 0 ||
@@ -1347,6 +1440,68 @@ function mergePersonalOS(
   };
 }
 
+function pickEarliestMarker(
+  baseMarker: string | undefined,
+  localMarker: string | undefined,
+  remoteMarker: string | undefined,
+): string | undefined {
+  const candidates = [localMarker, remoteMarker, baseMarker].filter(
+    (m): m is string => typeof m === 'string' && m.trim().length > 0,
+  );
+  if (candidates.length === 0) return undefined;
+  return candidates.sort()[0];
+}
+
+function mergeDailyHabitSteps(
+  base: DailyHabitStepsMap | undefined,
+  local: DailyHabitStepsMap | undefined,
+  remote: DailyHabitStepsMap | undefined,
+  preferLocalOnConflict: boolean,
+  survivingGoalIds?: ReadonlySet<string>,
+  tombstonedGoalIds?: ReadonlySet<string>,
+): DailyHabitStepsMap | undefined {
+  if (!base && !local && !remote) return undefined;
+  const goalIds = new Set<string>([
+    ...Object.keys(remote ?? {}),
+    ...Object.keys(local ?? {}),
+  ]);
+  if (goalIds.size === 0) return undefined;
+  const out: DailyHabitStepsMap = {};
+  for (const goalId of goalIds) {
+    // Drop history only for goals explicitly deleted (tombstoned) and absent from merged goals.
+    if (tombstonedGoalIds?.has(goalId) && !survivingGoalIds?.has(goalId)) continue;
+    const bMap = base?.[goalId];
+    const lMap = local?.[goalId];
+    const rMap = remote?.[goalId];
+    const dateKeys = new Set<string>([
+      ...Object.keys(rMap ?? {}),
+      ...Object.keys(lMap ?? {}),
+    ]);
+    const mergedDays: Record<string, number> = {};
+    for (const dateKey of dateKeys) {
+      const hasB = bMap !== undefined && Object.prototype.hasOwnProperty.call(bMap, dateKey);
+      const hasL = lMap !== undefined && Object.prototype.hasOwnProperty.call(lMap, dateKey);
+      const hasR = rMap !== undefined && Object.prototype.hasOwnProperty.call(rMap, dateKey);
+      if (hasL && hasR) {
+        const lVal = lMap![dateKey];
+        const rVal = rMap![dateKey];
+        if (lVal === rVal) mergedDays[dateKey] = rVal;
+        else if (hasB && lVal === bMap![dateKey]) mergedDays[dateKey] = rVal;
+        else if (hasB && rVal === bMap![dateKey]) mergedDays[dateKey] = lVal;
+        else mergedDays[dateKey] = preferLocalOnConflict ? lVal : rVal;
+      } else if (hasL) {
+        mergedDays[dateKey] = lMap![dateKey];
+      } else if (hasR) {
+        mergedDays[dateKey] = rMap![dateKey];
+      }
+    }
+    if (Object.keys(mergedDays).length > 0) {
+      out[goalId] = mergedDays;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function threeWayMergeWorkspaceDetailed(
   base: AppData,
   local: AppData,
@@ -1412,6 +1567,25 @@ export function threeWayMergeWorkspaceDetailed(
     return preferLocalOnConflict ? local.ultimateGoal : remote.ultimateGoal;
   })();
 
+  const mergedBackfillMarker = pickEarliestMarker(
+    base.dailyHabitStepsBackfilledAt,
+    local.dailyHabitStepsBackfilledAt,
+    remote.dailyHabitStepsBackfilledAt,
+  );
+  const survivingGoalIds = new Set(goals.map(g => g.id));
+  const tombstonedGoalIds = new Set<string>([
+    ...Object.keys(lt?.goals ?? {}),
+    ...Object.keys(rt?.goals ?? {}),
+  ]);
+  const mergedDailyHabitSteps = mergeDailyHabitSteps(
+    base.dailyHabitSteps,
+    local.dailyHabitSteps,
+    remote.dailyHabitSteps,
+    preferLocalOnConflict,
+    survivingGoalIds,
+    tombstonedGoalIds,
+  );
+
   const data = sanitizeAppData({
     schemaVersion: 3,
     lifeAreas,
@@ -1422,6 +1596,8 @@ export function threeWayMergeWorkspaceDetailed(
     habitLogs,
     dailyPlans,
     dailyReviews,
+    ...(mergedDailyHabitSteps ? { dailyHabitSteps: mergedDailyHabitSteps } : {}),
+    ...(mergedBackfillMarker ? { dailyHabitStepsBackfilledAt: mergedBackfillMarker } : {}),
     ...(local.personalOS || remote.personalOS
       ? { personalOS: mergePersonalOS(base.personalOS, local.personalOS, remote.personalOS, preferLocalOnConflict, lt, rt) }
       : {}),
@@ -1687,6 +1863,35 @@ export function mergeWorkspaceDataDetailed(
       ? local.ultimateGoal
       : cloud.ultimateGoal;
   })();
+  const mergedBackfillMarker = pickEarliestMarker(
+    undefined,
+    local.dailyHabitStepsBackfilledAt,
+    cloud.dailyHabitStepsBackfilledAt,
+  );
+  let mappedLocalSteps: DailyHabitStepsMap | undefined;
+  if (local.dailyHabitSteps) {
+    mappedLocalSteps = {};
+    for (const [gid, dayMap] of Object.entries(local.dailyHabitSteps)) {
+      const targetGid = goalIdMap.get(gid) ?? gid;
+      mappedLocalSteps[targetGid] = mappedLocalSteps[targetGid]
+        ? { ...mappedLocalSteps[targetGid], ...dayMap }
+        : { ...dayMap };
+    }
+  }
+  const survivingGoalIds = new Set(goals.map(g => g.id));
+  const tombstonedGoalIds = new Set<string>([
+    ...Object.keys(lt?.goals ?? {}),
+    ...Object.keys(ct?.goals ?? {}),
+  ]);
+  const mergedDailyHabitSteps = mergeDailyHabitSteps(
+    undefined,
+    mappedLocalSteps,
+    cloud.dailyHabitSteps,
+    false,
+    survivingGoalIds,
+    tombstonedGoalIds,
+  );
+
   const data = sanitizeAppData({
     schemaVersion: 3,
     lifeAreas,
@@ -1697,6 +1902,8 @@ export function mergeWorkspaceDataDetailed(
     habitLogs,
     dailyPlans: [...planMap.values()],
     dailyReviews: [...reviewMap.values()],
+    ...(mergedDailyHabitSteps ? { dailyHabitSteps: mergedDailyHabitSteps } : {}),
+    ...(mergedBackfillMarker ? { dailyHabitStepsBackfilledAt: mergedBackfillMarker } : {}),
     ...(cloud.personalOS || local.personalOS
       ? { personalOS: mergePersonalOS(undefined, local.personalOS, cloud.personalOS, true, lt, ct) }
       : {}),

@@ -35,42 +35,50 @@ service cloud.firestore {
     }
 
     function isValidPersonalOS(pos) {
+      let k = pos.keys();
+      let c = pos.capacity;
+      let ck = c.keys();
       return pos is map
-        && pos.keys().hasAll(['principles', 'decisions', 'claims', 'reflections', 'capacity'])
-        && pos.keys().hasOnly(['principles', 'decisions', 'claims', 'reflections', 'capacity'])
-        && isBoundedMapList(pos.principles, 200)
-        && isBoundedMapList(pos.decisions, 400)
-        && isBoundedMapList(pos.claims, 400)
-        && isBoundedMapList(pos.reflections, 1000)
-        && pos.capacity is map
-        && pos.capacity.keys().hasAll(['dailyMinutes', 'focusMinutes', 'taskEstimates'])
-        && pos.capacity.keys().hasOnly(['dailyMinutes', 'focusMinutes', 'taskEstimates'])
-        && pos.capacity.dailyMinutes is int && pos.capacity.dailyMinutes >= 15 && pos.capacity.dailyMinutes <= 1440
-        && pos.capacity.focusMinutes is int && pos.capacity.focusMinutes >= 5 && pos.capacity.focusMinutes <= 480
-        && pos.capacity.taskEstimates is map && pos.capacity.taskEstimates.size() <= 1000;
+        && k.hasAll(['principles', 'decisions', 'claims', 'reflections', 'capacity'])
+        && k.size() == 5
+        && pos.principles is list && pos.principles.size() <= 200
+        && pos.decisions is list && pos.decisions.size() <= 400
+        && pos.claims is list && pos.claims.size() <= 400
+        && pos.reflections is list && pos.reflections.size() <= 1000
+        && c is map
+        && ck.hasAll(['dailyMinutes', 'focusMinutes', 'taskEstimates'])
+        && ck.size() == 3
+        && c.dailyMinutes is int && c.dailyMinutes >= 15 && c.dailyMinutes <= 1440
+        && c.focusMinutes is int && c.focusMinutes >= 5 && c.focusMinutes <= 480
+        && c.taskEstimates is map && c.taskEstimates.size() <= 1000;
     }
 
     function isOptionalTombstoneBucket(ts, key) {
-      return !(key in ts) || (ts[key] is map && ts[key].size() <= 200);
+      let b = ts.get(key, {});
+      return b is map && b.size() <= 200;
     }
 
     function isOptionalShortStr(data, key, maxLen) {
-      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+      let s = data.get(key, '');
+      return s is string && s.size() <= maxLen;
     }
 
     function isValidUltimateGoal(ug) {
+      let k = ug.keys();
+      let p = ug.pillars;
+      let n = p.size();
       return ug is map
-        && ug.keys().hasAll(['statement', 'pillars', 'updatedAt'])
-        && ug.keys().hasOnly(['statement', 'pillars', 'updatedAt'])
+        && k.hasAll(['statement', 'pillars', 'updatedAt'])
+        && k.size() == 3
         && ug.statement is string && ug.statement.size() <= 400
-        && ug.pillars is list && ug.pillars.size() <= 6
-        && (ug.pillars.size() < 1 || (ug.pillars[0] is string && ug.pillars[0].size() <= 40))
-        && (ug.pillars.size() < 2 || (ug.pillars[1] is string && ug.pillars[1].size() <= 40))
-        && (ug.pillars.size() < 3 || (ug.pillars[2] is string && ug.pillars[2].size() <= 40))
-        && (ug.pillars.size() < 4 || (ug.pillars[3] is string && ug.pillars[3].size() <= 40))
-        && (ug.pillars.size() < 5 || (ug.pillars[4] is string && ug.pillars[4].size() <= 40))
-        && (ug.pillars.size() < 6 || (ug.pillars[5] is string && ug.pillars[5].size() <= 40))
-        && isValidTimestampStr(ug.updatedAt);
+        && p is list && n <= 6
+        && ug.updatedAt is string && ug.updatedAt.size() <= 40
+        && (n < 1 || (p[0] is string && p[0].size() <= 40))
+        && (n < 2 || (p[1] is string && p[1].size() <= 40))
+        && (n < 3 || (p[2] is string && p[2].size() <= 40))
+        && (n < 4 || (p[3] is string && p[3].size() <= 40))
+        && (n < 5 || (p[4] is string && p[4].size() <= 40))
+        && (n < 6 || (p[5] is string && p[5].size() <= 40));
     }
 
     function isValidTombstones(ts) {
@@ -93,65 +101,52 @@ service cloud.firestore {
     }
 
     // v3 workspace validation blueprint (preserved for non-destructive live sync & rollback)
+    // Note: Index-0 map spot-checks on the 8 legacy V3 lists were removed solely to keep
+    // fully populated 17-key V3 documents under the Firestore Rules 1,000-expression cap.
+    // List type and length bounds remain enforced here; per-element field validation is
+    // enforced in client sanitizeAppData() and per-doc in the v4 subcollection rules below.
     function isValidV3Workspace(data) {
-      let reqKeys = [
-        'schemaVersion',
-        'lifeAreas',
-        'goals',
-        'projects',
-        'tasks',
-        'habits',
-        'habitLogs',
-        'dailyPlans',
-        'dailyReviews'
-      ];
-      let allowedKeys = [
-        'schemaVersion',
-        'syncVersion',
-        'lifeAreas',
-        'goals',
-        'projects',
-        'tasks',
-        'habits',
-        'habitLogs',
-        'dailyPlans',
-        'dailyReviews',
-        'personalOS',
-        'ultimateGoal',
-        'tombstones',
-        'lastModifiedByDevice',
-        'updatedAt'
-      ];
-      return data.keys().hasAll(reqKeys)
-        && data.keys().hasOnly(allowedKeys)
-        && data.schemaVersion is int
-        && data.schemaVersion == 3
+      let k = data.keys();
+      return data.schemaVersion == 3
+        && k.hasAll(['schemaVersion', 'lifeAreas', 'goals', 'projects', 'tasks', 'habits', 'habitLogs', 'dailyPlans', 'dailyReviews'])
+        && k.hasOnly([
+          'schemaVersion', 'syncVersion', 'lifeAreas', 'goals', 'projects', 'tasks',
+          'habits', 'habitLogs', 'dailyPlans', 'dailyReviews', 'dailyHabitSteps',
+          'dailyHabitStepsBackfilledAt', 'personalOS', 'ultimateGoal', 'tombstones',
+          'lastModifiedByDevice', 'updatedAt'
+        ])
         && (!('syncVersion' in data) || (data.syncVersion is int && data.syncVersion >= 0))
-        && isBoundedMapList(data.lifeAreas, 50)
-        && isBoundedMapList(data.goals, 200)
-        && isBoundedMapList(data.projects, 200)
-        && isBoundedMapList(data.tasks, 1000)
-        && isBoundedMapList(data.habits, 100)
-        && isBoundedMapList(data.habitLogs, 10000)
-        && isBoundedMapList(data.dailyPlans, 1000)
-        && isBoundedMapList(data.dailyReviews, 1000)
+        && data.lifeAreas is list && data.lifeAreas.size() <= 50
+        && data.goals is list && data.goals.size() <= 200
+        && data.projects is list && data.projects.size() <= 200
+        && data.tasks is list && data.tasks.size() <= 1000
+        && data.habits is list && data.habits.size() <= 100
+        && data.habitLogs is list && data.habitLogs.size() <= 10000
+        && data.dailyPlans is list && data.dailyPlans.size() <= 1000
+        && data.dailyReviews is list && data.dailyReviews.size() <= 1000
+        && (!('dailyHabitSteps' in data) || (data.dailyHabitSteps is map && data.dailyHabitSteps.size() <= 200))
+        && isOptionalShortStr(data, 'dailyHabitStepsBackfilledAt', 40)
+        && isOptionalShortStr(data, 'lastModifiedByDevice', 128)
+        && isOptionalShortStr(data, 'updatedAt', 40)
         && (!('personalOS' in data) || isValidPersonalOS(data.personalOS))
         && (!('ultimateGoal' in data) || isValidUltimateGoal(data.ultimateGoal))
-        && (!('tombstones' in data) || isValidTombstones(data.tombstones))
-        && (!('lastModifiedByDevice' in data) || (data.lastModifiedByDevice is string && data.lastModifiedByDevice.size() <= 128))
-        && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
+        && (!('tombstones' in data) || isValidTombstones(data.tombstones));
     }
 
     // v4 lightweight workspace metadata doc
     function isValidV4Meta(data) {
-      return data.keys().hasAll(['schemaVersion', 'migrationStatus', 'updatedAt'])
-        && data.keys().hasOnly(['schemaVersion', 'migrationStatus', 'migratedFromSchema', 'ultimateGoal', 'updatedAt'])
-        && data.schemaVersion is int
-        && data.schemaVersion == 4
+      let k = data.keys();
+      return data.schemaVersion == 4
+        && k.hasAll(['schemaVersion', 'migrationStatus', 'updatedAt'])
+        && k.hasOnly([
+          'schemaVersion', 'migrationStatus', 'migratedFromSchema',
+          'ultimateGoal', 'dailyHabitStepsBackfilledAt', 'updatedAt'
+        ])
         && data.migrationStatus in ['pending', 'completed']
         && (!('migratedFromSchema' in data) || (data.migratedFromSchema is int && data.migratedFromSchema == 3))
         && (!('ultimateGoal' in data) || isValidUltimateGoal(data.ultimateGoal))
-        && isValidTimestampStr(data.updatedAt);
+        && (!('dailyHabitStepsBackfilledAt' in data) || (data.dailyHabitStepsBackfilledAt is string && data.dailyHabitStepsBackfilledAt.size() <= 40))
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
     }
 
     // v4 entity validators (strict field-level schema enforcement)
@@ -275,6 +270,18 @@ service cloud.firestore {
         && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
     }
 
+    // Note: Firestore Rules CEL cannot iterate arbitrary map keys; per-day 0..1 clamping
+    // is enforced in client sanitizeAppData() and journeyProgress helpers.
+    function isValidHabitStepDoc(data, goalId) {
+      return data.keys().hasAll(['goalId', 'steps'])
+        && data.keys().hasOnly(['goalId', 'steps', 'updatedAt'])
+        && data.goalId == goalId
+        && isValidId(data.goalId)
+        && data.steps is map
+        && data.steps.size() <= 4000
+        && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
+    }
+
     function isValidDailyPlanDoc(data, dateKey) {
       return data.keys().hasAll(['date', 'priorityTaskIds'])
         && data.keys().hasOnly(['date', 'priorityTaskIds'])
@@ -351,10 +358,58 @@ service cloud.firestore {
     // Monetization validators
     function isValidEntitlement(data) {
       return data.keys().hasAll(['tier', 'status', 'updatedAt', 'updatedBy'])
-        && data.keys().hasOnly(['tier', 'status', 'expiresAt', 'planLabel', 'paymentRef', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly([
+          'tier', 'status', 'planId', 'billingType', 'source',
+          'startedAt', 'expiresAt', 'isLifetime',
+          'planLabel', 'paymentRef', 'updatedAt', 'updatedBy'
+        ])
         && data.tier in ['free', 'pro']
         && data.status in ['active', 'expired', 'revoked']
+        && (!('planId' in data) || data.planId in ['free', 'pro_monthly', 'pro_annual', 'founder_lifetime'])
+        && (!('billingType' in data) || data.billingType in ['none', 'recurring', 'one_time'])
+        && (!('source' in data) || data.source in ['system', 'manual_payment', 'admin_grant', 'promo', 'legacy'])
+        && (!('startedAt' in data) || data.startedAt == null || data.startedAt is timestamp)
         && (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp)
+        && (!('isLifetime' in data) || data.isLifetime is bool)
+        // Explicit consistency invariants: prevent confusing lifetime Founder with Free or expiring Pro
+        && (
+          !('planId' in data)
+          || (data.planId == 'free'
+              && data.tier == 'free'
+              && (!('billingType' in data) || data.billingType == 'none')
+              && (!('isLifetime' in data) || data.isLifetime == false)
+              && (!('expiresAt' in data) || data.expiresAt == null))
+          || (data.planId in ['pro_monthly', 'pro_annual']
+              && data.tier == 'pro'
+              && (!('billingType' in data) || data.billingType == 'recurring')
+              && (!('isLifetime' in data) || data.isLifetime == false)
+              && ('expiresAt' in data && data.expiresAt is timestamp))
+          || (data.planId == 'founder_lifetime'
+              && data.tier == 'pro'
+              && (!('billingType' in data) || data.billingType == 'one_time')
+              && (!('isLifetime' in data) || data.isLifetime == true)
+              && (!('expiresAt' in data) || data.expiresAt == null))
+        )
+        && (
+          !('billingType' in data)
+          || (data.billingType == 'none'
+              && data.tier == 'free'
+              && (!('isLifetime' in data) || data.isLifetime == false)
+              && (!('expiresAt' in data) || data.expiresAt == null))
+          || (data.billingType == 'recurring'
+              && data.tier == 'pro'
+              && (!('isLifetime' in data) || data.isLifetime == false)
+              && ('expiresAt' in data && data.expiresAt is timestamp))
+          || (data.billingType == 'one_time'
+              && data.tier == 'pro'
+              && 'planId' in data && data.planId == 'founder_lifetime'
+              && (!('expiresAt' in data) || data.expiresAt == null))
+        )
+        && (
+          !('isLifetime' in data)
+          || data.isLifetime == false
+          || (data.tier == 'pro' && 'planId' in data && data.planId == 'founder_lifetime')
+        )
         && (!('planLabel' in data) || (data.planLabel is string && data.planLabel.size() <= 80))
         && (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 120))
         && (data.updatedAt is timestamp || isValidTimestampStr(data.updatedAt))
@@ -391,7 +446,9 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidEntitlement(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'tier', 'status', 'expiresAt', 'planLabel', 'paymentRef', 'updatedAt', 'updatedBy'
+          'tier', 'status', 'planId', 'billingType', 'source',
+          'startedAt', 'expiresAt', 'isLifetime',
+          'planLabel', 'paymentRef', 'updatedAt', 'updatedBy'
         ]);
       allow delete: if isAdmin() && isValidId(userId);
     }
@@ -403,8 +460,11 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
       allow create: if false;
+      // Only legacy v1 IDR pending docs may be reviewed directly via admin client SDK.
+      // Server-authoritative v2 USD payment requests (schemaVersion == 2) are strictly server-only mutations.
       allow update: if isAdmin()
         && isValidId(requestId)
+        && !('schemaVersion' in existing())
         && existing().status == 'pending'
         && isValidPaymentRequestUpdate(incoming())
         && incoming().userId == existing().userId
@@ -413,7 +473,34 @@ service cloud.firestore {
         && incoming().referenceCode == existing().referenceCode
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy', 'adminNote']);
-      allow delete: if isAdmin() && isValidId(requestId);
+      allow delete: if isAdmin() && isValidId(requestId) && !('schemaVersion' in existing());
+    }
+
+    // Immutable server-generated payment & entitlement audit events (admin read-only; never client-writable)
+    match /paymentAuditEvents/{eventId} {
+      allow get: if isAdmin() && isValidId(eventId);
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Atomic global counters (e.g. founder_lifetime 50-purchase cap): admin get-only; server-writable only
+    match /systemCounters/{counterId} {
+      allow get: if isAdmin() && isValidId(counterId);
+      allow list, write: if false;
+    }
+
+    // Per-user Founder Lifetime uniqueness claims: owner/admin get-only; server-writable only
+    match /founderClaims/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list, write: if false;
+    }
+
+    // Server-internal idempotency and duplicate-request locks: completely closed to client SDKs
+    match /paymentIdempotency/{keyId} {
+      allow read, write: if false;
+    }
+    match /activePaymentLocks/{lockId} {
+      allow read, write: if false;
     }
 
     // User workspace root (supports v3 single-doc sync and v4 metadata doc)
@@ -424,67 +511,30 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && isVerified()
         && isValidId(userId)
-        && (isValidV3Workspace(incoming()) || isValidV4Meta(incoming()));
+        && (
+          (request.resource.data.schemaVersion == 3 && isValidV3Workspace(request.resource.data))
+          || (request.resource.data.schemaVersion == 4 && isValidV4Meta(request.resource.data))
+        );
 
+      // Both isValidV3Workspace and isValidV4Meta enforce incoming().keys().hasAll(req)
+      // and incoming().keys().hasOnly(allowed), which strictly implies any added or
+      // non-deleted changed key is in allowed without invoking incoming().diff(existing())
+      // twice per branch. Optional field removals (deleteField()) and V3->V4 migration
+      // cleanup remain permitted because removed keys are absent from incoming().
+      // Do NOT replace with affectedKeys().hasOnly(...), which would break deletions.
       allow update: if isOwner(userId)
         && isVerified()
         && isValidId(userId)
         && (
           (
-            (existing().schemaVersion == 3 || existing().schemaVersion == 2)
-            && isValidV3Workspace(incoming())
-            && incoming().diff(existing()).addedKeys().hasOnly([
-              'schemaVersion',
-              'syncVersion',
-              'lifeAreas',
-              'goals',
-              'projects',
-              'tasks',
-              'habits',
-              'habitLogs',
-              'dailyPlans',
-              'dailyReviews',
-              'personalOS',
-              'ultimateGoal',
-              'tombstones',
-              'lastModifiedByDevice',
-              'updatedAt'
-            ])
-            && incoming().diff(existing()).changedKeys().hasOnly([
-              'schemaVersion',
-              'syncVersion',
-              'lifeAreas',
-              'goals',
-              'projects',
-              'tasks',
-              'habits',
-              'habitLogs',
-              'dailyPlans',
-              'dailyReviews',
-              'personalOS',
-              'ultimateGoal',
-              'tombstones',
-              'lastModifiedByDevice',
-              'updatedAt'
-            ])
+            request.resource.data.schemaVersion == 3
+            && resource.data.schemaVersion in [2, 3]
+            && isValidV3Workspace(request.resource.data)
           )
           ||
           (
-            isValidV4Meta(incoming())
-            && incoming().diff(existing()).addedKeys().hasOnly([
-              'schemaVersion',
-              'migrationStatus',
-              'migratedFromSchema',
-              'ultimateGoal',
-              'updatedAt'
-            ])
-            && incoming().diff(existing()).changedKeys().hasOnly([
-              'schemaVersion',
-              'migrationStatus',
-              'migratedFromSchema',
-              'ultimateGoal',
-              'updatedAt'
-            ])
+            request.resource.data.schemaVersion == 4
+            && isValidV4Meta(request.resource.data)
           )
         );
 
@@ -567,6 +617,16 @@ service cloud.firestore {
           && isValidHabitLogMonthDoc(incoming(), monthKey)
           && incoming().diff(existing()).affectedKeys().hasOnly(['logs', 'updatedAt']);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidMonthKey(monthKey);
+      }
+
+      match /habitSteps/{goalId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(goalId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(goalId) && isValidHabitStepDoc(incoming(), goalId);
+        allow update: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(goalId)
+          && isValidHabitStepDoc(incoming(), goalId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['steps', 'updatedAt']);
+        allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(goalId);
       }
 
       match /dailyPlans/{dateKey} {
