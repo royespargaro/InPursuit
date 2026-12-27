@@ -514,7 +514,7 @@ describe('Living World mountain dashboard experience', () => {
         onAddGoal={() => {}}
       />,
     );
-    expect(screen.getByText('Live with integrity and creative autonomy')).toBeTruthy();
+    expect(screen.getAllByText('Live with integrity and creative autonomy').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Supports long-term independence')).toBeTruthy();
     expect(screen.getByText('Complete First Course')).toBeTruthy();
   });

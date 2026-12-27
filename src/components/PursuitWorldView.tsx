@@ -31,6 +31,8 @@ interface PursuitWorldViewProps {
   onToggleHabit: (habit: Habit) => void;
   onOpenMindArchitecture?: () => void;
   onOpenUltimateGoal?: () => void;
+  focusedGoalId?: string | null;
+  onFocusGoalChange?: (goalId: string) => void;
 }
 
 interface Point {
@@ -283,11 +285,18 @@ export function PursuitWorldView({
   onAddGoal,
   onToggleHabit,
   onOpenUltimateGoal,
+  focusedGoalId: controlledFocusedGoalId,
+  onFocusGoalChange,
 }: PursuitWorldViewProps) {
   const { l } = useLanguage();
   const [showFormula, setShowFormula] = useState(false);
-  const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
+  const [internalFocusedGoalId, setInternalFocusedGoalId] = useState<string | null>(null);
   const [selectedDot, setSelectedDot] = useState<SelectedDot>(null);
+  const focusedGoalId = controlledFocusedGoalId !== undefined ? controlledFocusedGoalId : internalFocusedGoalId;
+  const setFocusedGoalId = (nextId: string) => {
+    setInternalFocusedGoalId(nextId);
+    onFocusGoalChange?.(nextId);
+  };
 
   const allActiveGoals = useMemo(
     () => data.goals.filter(goal => goal.status === 'active'),

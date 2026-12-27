@@ -1058,6 +1058,7 @@ export default function App() {
             <TodayView
               data={data}
               today={today}
+              userId={user?.uid ?? null}
               todayTasks={todayTasks}
               overdueTasks={overdueTasks}
               activeHabits={activeHabits}

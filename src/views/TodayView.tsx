@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { PursuitWorldView } from '../components/PursuitWorldView';
+import { VisionBoardSection } from '../components/VisionBoardSection';
 import { OnboardingCard, type StarterTemplateOption } from '../components/OnboardingCard';
 import {
   ArrowDown, ArrowUp, ArrowUpRight, Check, FileInput, Plus, RotateCcw, X,
@@ -8,6 +9,7 @@ import { Button, cx, Empty, Progress, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
+import { MAX_VISIBLE_SUMMITS, selectVisibleSummits } from '../utils/journeyProgress';
 import { buildTodaySchedule } from '../utils/todayScheduler';
 
 type TaskTab = 'today' | 'upcoming' | 'nodate' | 'all' | 'skipped';
@@ -15,6 +17,7 @@ type TaskTab = 'today' | 'upcoming' | 'nodate' | 'all' | 'skipped';
 interface TodayViewProps {
   data: AppData;
   today: string;
+  userId?: string | null;
   todayTasks: Task[];
   overdueTasks: Task[];
   activeHabits: Habit[];
@@ -56,6 +59,7 @@ const TODAY_QUEUE_CAP = 5;
 export function TodayView({
   data,
   today,
+  userId,
   todayTasks,
   overdueTasks,
   activeHabits,
@@ -98,6 +102,21 @@ export function TodayView({
   const [queueExpanded, setQueueExpanded] = useState(false);
   const [showTaskManager, setShowTaskManager] = useState(false);
   const [roughDay, setRoughDay] = useState(false);
+  const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
+
+  const visibleSummitIds = useMemo(
+    () => new Set(selectVisibleSummits(data.goals, MAX_VISIBLE_SUMMITS).map(g => g.id)),
+    [data.goals],
+  );
+
+  const handleVisionFocusGoal = (goalId: string) => {
+    if (visibleSummitIds.has(goalId)) {
+      setFocusedGoalId(goalId);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      onEditGoal(goalId);
+    }
+  };
 
   const schedule = useMemo(() => buildTodaySchedule(data, today), [data, today]);
   const capacityMinutes = data.personalOS?.capacity?.dailyMinutes ?? 360;
@@ -256,6 +275,17 @@ export function TodayView({
         onAddGoal={onAddGoal}
         onToggleHabit={onToggleHabit}
         onOpenMindArchitecture={onOpenMindArchitecture}
+        onOpenUltimateGoal={onOpenUltimateGoal}
+        focusedGoalId={focusedGoalId}
+        onFocusGoalChange={setFocusedGoalId}
+      />
+
+      <VisionBoardSection
+        data={data}
+        today={today}
+        userId={userId}
+        focusedGoalId={focusedGoalId}
+        onFocusGoal={handleVisionFocusGoal}
         onOpenUltimateGoal={onOpenUltimateGoal}
       />
 

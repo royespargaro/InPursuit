@@ -15,6 +15,11 @@ import {
   handleListMyPaymentRequestsHttp,
   MAX_PAYMENT_REQUEST_BYTES,
 } from './api/_lib/paymentHttp';
+import {
+  handleVisionPreviewHttp,
+  handleVisionSearchHttp,
+  MAX_VISION_PREVIEW_REQUEST_BYTES,
+} from './api/_lib/visionMedia';
 import type { HttpResponseResult } from './api/_lib/importAuth';
 
 const app = express();
@@ -25,7 +30,7 @@ const SECURITY_CSP = [
   "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://www.google.com https://www.recaptcha.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob: https://*.googleusercontent.com https://lh3.googleusercontent.com https://www.gstatic.com",
+  "img-src 'self' data: blob: https:",
   "media-src 'self' https://d2ol7oe51mr4n9.cloudfront.net",
   "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://www.google.com https://www.recaptcha.net wss://*.firebaseio.com",
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net",
@@ -188,6 +193,32 @@ app.all('/api/admin/payments/:id/reject', parsePaymentJsonBody, async (request, 
 
 app.all('/api/admin/payments/:id', async (request, response) => {
   sendHttpResult(response, await handleAdminGetPaymentHttp(extractPaymentReq(request)));
+});
+
+const parseVisionJsonBody: express.RequestHandler = (request, response, next) => {
+  if (request.method !== 'POST') {
+    next();
+    return;
+  }
+  express.json({ limit: MAX_VISION_PREVIEW_REQUEST_BYTES })(request, response, err => {
+    if (err) {
+      response.setHeader('Cache-Control', 'no-store');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.status(400).json({ error: 'Invalid link preview request payload.' });
+      return;
+    }
+    next();
+  });
+};
+
+app.all('/api/vision-preview', parseVisionJsonBody, async (request, response) => {
+  const req = extractPaymentReq(request);
+  sendHttpResult(response, await handleVisionPreviewHttp(req));
+});
+
+app.all('/api/vision-search', async (request, response) => {
+  const req = extractPaymentReq(request);
+  sendHttpResult(response, await handleVisionSearchHttp(req));
 });
 
 app.all('/api/*', (_request, response) => {

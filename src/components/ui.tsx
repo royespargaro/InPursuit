@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { X } from './Icon';
@@ -81,7 +82,7 @@ export function Modal({ title, eyebrow, onClose, children, className = '' }: {
   const { l } = useLanguage();
   useModalFocus(modalRef, onClose);
 
-  return (
+  const dialog = (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
         ref={modalRef}
@@ -105,6 +106,11 @@ export function Modal({ title, eyebrow, onClose, children, className = '' }: {
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(dialog, document.body);
+  }
+  return dialog;
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {

@@ -305,6 +305,33 @@ service cloud.firestore {
         && data.energy is int && data.energy >= 1 && data.energy <= 5;
     }
 
+    function isValidVisionBoardDoc(data, docId) {
+      return data.keys().hasAll(['id', 'imageUrl', 'sourceType', 'order', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'imageUrl', 'caption', 'sourceUrl', 'sourceType',
+          'attribution', 'goalId', 'pillar', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.imageUrl is string
+        && data.imageUrl.size() >= 1
+        && data.imageUrl.size() <= 220000
+        && data.imageUrl.matches('^(https://|data:image/(jpeg|jpg|png|webp);base64,).*')
+        && data.sourceType in ['upload', 'pinterest', 'url', 'unsplash', 'pexels']
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && isValidTimestampStr(data.createdAt)
+        && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt))
+        && isOptionalShortStr(data, 'caption', 160)
+        && isOptionalShortStr(data, 'attribution', 160)
+        && isOptionalShortStr(data, 'pillar', 60)
+        && (!('sourceUrl' in data) || (
+          data.sourceUrl is string
+          && data.sourceUrl.size() <= 2000
+          && data.sourceUrl.matches('^($|https://.*)')
+        ))
+        && (!('goalId' in data) || isNullableId(data.goalId));
+    }
+
     function isValidMindProfile(profile) {
       return profile is map
         && profile.keys().hasAll(['title', 'subtitle', 'mode', 'updatedAt'])
@@ -668,6 +695,17 @@ service cloud.firestore {
             'schemaVersion', 'model', 'profile', 'customDataset', 'hypothesisDecisions', 'recentExplorations', 'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default';
+      }
+
+      match /visionBoard/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(itemId) && isValidVisionBoardDoc(incoming(), itemId);
+        allow update: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(itemId)
+          && isValidVisionBoardDoc(incoming(), itemId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'goalId', 'pillar', 'order', 'updatedAt']);
+        allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(itemId);
       }
     }
   }

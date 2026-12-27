@@ -72,6 +72,22 @@ export interface UltimateGoal {
   updatedAt: string;
 }
 
+export type VisionBoardSourceType = 'upload' | 'pinterest' | 'url' | 'unsplash' | 'pexels';
+
+export interface VisionBoardItem {
+  id: ID;
+  imageUrl: string;
+  caption?: string;
+  sourceUrl?: string;
+  sourceType: VisionBoardSourceType;
+  attribution?: string;
+  goalId?: ID | null;
+  pillar?: string;
+  order: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface Project {
   id: ID;
   goalId: ID | null;

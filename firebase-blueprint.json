@@ -385,6 +385,25 @@
         "grantedAt": { "type": "object", "format": "firestore-timestamp" }
       },
       "required": ["userId", "paymentRequestId", "grantedAt"]
+    },
+    "VisionBoardItem": {
+      "title": "VisionBoardItem",
+      "description": "User vision board image tile linked optionally to a Goal or Ultimate Goal pillar",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 220000, "pattern": "^(https://|data:image/(jpeg|jpg|png|webp);base64,)" },
+        "caption": { "type": "string", "maxLength": 160 },
+        "sourceUrl": { "type": "string", "maxLength": 2000, "pattern": "^($|https://)" },
+        "sourceType": { "type": "string", "enum": ["upload", "pinterest", "url", "unsplash", "pexels"] },
+        "attribution": { "type": "string", "maxLength": 160 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "pillar": { "type": "string", "maxLength": 60 },
+        "order": { "type": "number", "minimum": 0, "maximum": 10000 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "imageUrl", "sourceType", "order", "createdAt"]
     }
   },
   "firestore": {
@@ -435,6 +454,10 @@
     "/users/{userId}/dailyReviews/{dateKey}": {
       "schema": "DailyReviewDoc",
       "description": "Normalized v4 daily reflection records"
+    },
+    "/users/{userId}/visionBoard/{itemId}": {
+      "schema": "VisionBoardItem",
+      "description": "Per-user vision board picture tiles optionally linked to goals or pillars"
     },
     "/entitlements/{userId}": {
       "schema": "UserEntitlement",
