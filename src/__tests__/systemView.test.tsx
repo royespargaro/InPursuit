@@ -54,6 +54,7 @@ function renderWithProviders(ui: React.ReactNode) {
     retrySync: vi.fn(async () => {}),
     signIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
+    resetWorkspaceData: vi.fn(async () => {}),
     deleteAccount: vi.fn(async () => {}),
     storageNotice: '',
     authNotice: '',

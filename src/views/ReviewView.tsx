@@ -30,7 +30,7 @@ export function ReviewView({ data, today, onWrite, onDeleteReview, onOpenSystem 
   const latestReview = recordedReviews[0];
 
   return (
-    <div className="view-stack">
+    <div className="view-stack" data-tour="review-view">
       <SectionTitle
         eyebrow={l('evidence · adjustment', 'bukti · penyesuaian')}
         title={l('Weekly review', 'Evaluasi mingguan')}

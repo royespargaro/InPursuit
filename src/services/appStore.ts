@@ -24,6 +24,11 @@ import type {
 } from '../types';
 import { localDateKey } from '../utils/habitUtils';
 import { enforceActiveProjectLimit, MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
+import {
+  sanitizeIdentityProfile,
+  sanitizeOnboardingState,
+  sanitizeReviewSchedule,
+} from './onboardingUtils';
 
 export const STORAGE_KEY = 'habitloop.execution.v2';
 export const LEGACY_KEY = 'habitmatrix.v1';
@@ -574,6 +579,11 @@ export function sanitizeAppData(data: AppData): AppData {
       } else {
         delete cleanGoal.ultimateLink;
       }
+      if (isPriority(goal.priority)) {
+        cleanGoal.priority = goal.priority;
+      } else {
+        delete cleanGoal.priority;
+      }
       if (Array.isArray(goal.successCriteria)) {
         cleanGoal.successCriteria = goal.successCriteria
           .filter(c => isRecord(c) && isString(c.id) && isString(c.text))
@@ -795,6 +805,12 @@ export function sanitizeAppData(data: AppData): AppData {
   }
   const ultimateGoal = sanitizeUltimateGoal(data.ultimateGoal);
   if (ultimateGoal) normalized.ultimateGoal = ultimateGoal;
+  const identity = sanitizeIdentityProfile(data.identity);
+  if (identity) normalized.identity = identity;
+  const reviewSchedule = sanitizeReviewSchedule(data.reviewSchedule);
+  if (reviewSchedule) normalized.reviewSchedule = reviewSchedule;
+  const onboarding = sanitizeOnboardingState(data.onboarding);
+  if (onboarding) normalized.onboarding = onboarding;
   const tombstones = sanitizeTombstones(data.tombstones);
   if (tombstones) normalized.tombstones = tombstones;
   if (isString(data.lastModifiedByDevice) && data.lastModifiedByDevice.trim()) {

@@ -44,7 +44,7 @@ export function GoalsView({
         : l('active', 'aktif');
 
   return (
-    <div className="view-stack">
+    <div className="view-stack" data-tour="goals-view">
       <SectionTitle
         eyebrow={l('direction · outcomes', 'arah · hasil')}
         title={l('Goals', 'Tujuan')}
@@ -54,7 +54,7 @@ export function GoalsView({
           {onOpenImportPlan && (
             <Button variant="outline" onClick={onOpenImportPlan}><FileInput size={14} /> {l('Import plan', 'Impor rencana')}</Button>
           )}
-          <Button variant="outline" onClick={onManageAreas}>{l('Manage areas', 'Kelola area')}</Button>
+          <Button variant="outline" data-tour="life-areas" onClick={onManageAreas}>{l('Manage areas', 'Kelola area')}</Button>
           <Button variant="solid" onClick={onAdd}><Plus size={15} /> {l('New goal', 'Tujuan baru')}</Button>
         </div>
       </SectionTitle>

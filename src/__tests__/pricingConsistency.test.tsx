@@ -34,6 +34,7 @@ function renderWithEntitlement(entitlement: EffectiveEntitlement, ui: React.Reac
     retrySync: vi.fn(async () => {}),
     signIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
+    resetWorkspaceData: vi.fn(async () => {}),
     deleteAccount: vi.fn(async () => {}),
     storageNotice: '',
     authNotice: '',

@@ -20,8 +20,10 @@ import {
 } from '../services/planCatalog';
 import type { PaymentRequestV2, PaymentRequestV2Status, PurchasablePlanId } from '../types';
 import { getReadableAuthError } from '../utils/authErrors';
+import { countWorkspaceRecords } from '../services/onboardingUtils';
 import { User, X } from './Icon';
 import { LegalModal } from './LegalModal';
+import './onboarding.css';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -29,6 +31,8 @@ interface SettingsModalProps {
   onExportBackup?: () => void;
   onRestoreBackup?: () => void;
   onShowOnboarding?: () => void;
+  onRestartOnboarding?: () => void;
+  onStartTour?: () => void;
 }
 
 export const SettingsModal = ({
@@ -37,12 +41,16 @@ export const SettingsModal = ({
   onExportBackup,
   onRestoreBackup,
   onShowOnboarding,
+  onRestartOnboarding,
+  onStartTour,
 }: SettingsModalProps) => {
   const { language, locale, setLanguage, l } = useLanguage();
   const {
+    data,
     user,
     signIn,
     signOut,
+    resetWorkspaceData,
     deleteAccount,
     syncStatus,
     syncError,
@@ -61,6 +69,8 @@ export const SettingsModal = ({
   const [error, setError] = useState('');
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
   const [confirmPendingSignOut, setConfirmPendingSignOut] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetPhrase, setResetPhrase] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePhrase, setDeletePhrase] = useState('');
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
@@ -221,6 +231,30 @@ export const SettingsModal = ({
     }
   };
 
+  const handleResetWorkspace = async () => {
+    if (resetPhrase.trim().toUpperCase() !== 'RESET') {
+      setError(
+        l(
+          'Type RESET to clear your personal workspace data.',
+          'Ketik RESET untuk mengosongkan data ruang kerja pribadi Anda.',
+        ),
+      );
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      await resetWorkspaceData();
+      setResetPhrase('');
+      setShowResetConfirm(false);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : l('Could not reset workspace data.', 'Tidak dapat mereset data ruang kerja.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
     if (deletePhrase.trim().toUpperCase() !== 'DELETE') {
       setError(
@@ -243,6 +277,8 @@ export const SettingsModal = ({
       setBusy(false);
     }
   };
+
+  const recordCounts = countWorkspaceRecords(data);
 
   const handleRetrySync = async () => {
     setError('');
@@ -579,13 +615,63 @@ export const SettingsModal = ({
               )}
             </div>
 
-            {(onExportBackup || onRestoreBackup || onShowOnboarding) && (
+            {(onShowOnboarding || onRestartOnboarding || onStartTour) && (
               <div className="settings-backup-box">
-                <div className="eyebrow">{l('portable snapshots & guide', 'cadangan portabel & panduan')}</div>
+                <div className="eyebrow">{l('guided setup', 'panduan awal')}</div>
                 <p className="settings-note">
                   {l(
-                    'Export or restore versioned JSON backups of your goals, projects, habits, and reviews.',
-                    'Ekspor atau pulihkan cadangan JSON berversi untuk tujuan, proyek, kebiasaan, dan evaluasi Anda.',
+                    'Restart onboarding or the product tour anytime without duplicating or deleting your data.',
+                    'Mulai ulang panduan awal atau tur aplikasi kapan saja tanpa menduplikasi atau menghapus data Anda.',
+                  )}
+                </p>
+                <div className="settings-backup-actions">
+                  {onRestartOnboarding && (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-outline"
+                      onClick={() => {
+                        onRestartOnboarding();
+                        onClose();
+                      }}
+                    >
+                      {l('Restart onboarding', 'Mulai ulang panduan')}
+                    </button>
+                  )}
+                  {onStartTour && (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-outline"
+                      onClick={() => {
+                        onStartTour();
+                        onClose();
+                      }}
+                    >
+                      {l('Start product tour', 'Mulai tur aplikasi')}
+                    </button>
+                  )}
+                  {onShowOnboarding && !onRestartOnboarding && (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-outline"
+                      onClick={() => {
+                        onShowOnboarding();
+                        onClose();
+                      }}
+                    >
+                      {l('Show onboarding guide', 'Tampilkan panduan awal')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {(onExportBackup || onRestoreBackup) && (
+              <div className="settings-backup-box">
+                <div className="eyebrow">{l('portable backups', 'cadangan portabel')}</div>
+                <p className="settings-note">
+                  {l(
+                    'Export or restore versioned JSON snapshots of your entire workspace.',
+                    'Ekspor atau pulihkan cadangan JSON berversi dari seluruh ruang kerja Anda.',
                   )}
                 </p>
                 <div className="settings-backup-actions">
@@ -606,21 +692,66 @@ export const SettingsModal = ({
                       {l('Restore backup', 'Pulihkan cadangan')}
                     </button>
                   )}
-                  {onShowOnboarding && (
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn-outline"
-                      onClick={() => {
-                        onShowOnboarding();
-                        onClose();
-                      }}
-                    >
-                      {l('Show onboarding guide', 'Tampilkan panduan awal')}
-                    </button>
-                  )}
                 </div>
               </div>
             )}
+
+            <div className="settings-caution-box">
+              <div className="eyebrow">{l('reset workspace data', 'reset data ruang kerja')}</div>
+              <p className="settings-note">
+                {user
+                  ? l(
+                      'Clears your personal workspace records while keeping your Google account signed in. Other accounts are never affected.',
+                      'Menghapus data ruang kerja pribadi Anda sambil menjaga akun Google tetap masuk. Akun lain tidak pernah terpengaruh.',
+                    )
+                  : l(
+                      'Clears your local workspace stored in this browser. Export a JSON backup first if you want a copy.',
+                      'Menghapus data ruang kerja lokal di browser ini. Ekspor cadangan JSON terlebih dahulu jika ingin menyimpan salinannya.',
+                    )}
+              </p>
+              {!showResetConfirm ? (
+                <button type="button" className="text-action settings-caution-btn" onClick={() => setShowResetConfirm(true)}>
+                  {l('Reset personal workspace data…', 'Reset data ruang kerja pribadi…')}
+                </button>
+              ) : (
+                <div className="delete-account-confirm">
+                  <p className="settings-confirm-counts">
+                    {l(
+                      `This will remove: ${recordCounts.lifeAreas} life areas, ${recordCounts.goals} goals, ${recordCounts.projects} projects, ${recordCounts.tasks} tasks, ${recordCounts.habits} habits, ${recordCounts.habitLogs} logs, ${recordCounts.dailyReviews} reviews, ${recordCounts.principles} principles, ${recordCounts.decisions} decisions, ${recordCounts.claims} claims, ${recordCounts.reflections} reflections, plus your Vision Board & Mind Architecture.`,
+                      `Tindakan ini akan menghapus: ${recordCounts.lifeAreas} area hidup, ${recordCounts.goals} tujuan, ${recordCounts.projects} proyek, ${recordCounts.tasks} tugas, ${recordCounts.habits} kebiasaan, ${recordCounts.habitLogs} catatan, ${recordCounts.dailyReviews} evaluasi, ${recordCounts.principles} prinsip, ${recordCounts.decisions} keputusan, ${recordCounts.claims} klaim, ${recordCounts.reflections} refleksi, serta Papan Visi & Arsitektur Pikiran.`,
+                    )}
+                  </p>
+                  <input
+                    className="settings-field-input"
+                    type="text"
+                    placeholder={l('Type RESET to confirm', 'Ketik RESET untuk konfirmasi')}
+                    value={resetPhrase}
+                    onChange={e => setResetPhrase(e.target.value)}
+                  />
+                  <div className="settings-backup-actions">
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-outline"
+                      disabled={busy}
+                      onClick={() => {
+                        setShowResetConfirm(false);
+                        setResetPhrase('');
+                      }}
+                    >
+                      {l('Cancel', 'Batal')}
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-danger"
+                      disabled={busy || resetPhrase.trim().toUpperCase() !== 'RESET'}
+                      onClick={() => void handleResetWorkspace()}
+                    >
+                      {busy ? l('Resetting…', 'Mereset…') : l('Confirm workspace reset', 'Konfirmasi reset ruang kerja')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {confirmPendingSignOut && (
               <div className="settings-danger-box" role="alert">
@@ -671,7 +802,7 @@ export const SettingsModal = ({
                 ) : (
                   <div className="delete-account-confirm">
                     <input
-                      className="search-input"
+                      className="settings-field-input"
                       type="text"
                       placeholder={l('Type DELETE to confirm', 'Ketik DELETE untuk konfirmasi')}
                       value={deletePhrase}
@@ -728,7 +859,7 @@ export const SettingsModal = ({
                 {l('Close', 'Tutup')}
               </button>
               {user ? (
-                <button className="ui-btn ui-btn-danger" type="button" disabled={busy} onClick={() => void handleSignOut(false)}>
+                <button className="ui-btn ui-btn-outline" type="button" disabled={busy} onClick={() => void handleSignOut(false)}>
                   <LogOut size={15} /> {busy ? l('Signing out…', 'Keluar…') : l('Sign out', 'Keluar')}
                 </button>
               ) : (

@@ -41,6 +41,12 @@ import {
 import { canActivateProject, MAX_ACTIVE_PROJECTS, promoteDuePlannedProjects } from './utils/projectLimits';
 import { TodayView } from './views/TodayView';
 
+import {
+  createDefaultOnboardingState,
+  shouldAutoLaunchOnboarding,
+  type SetupChecklistId,
+} from './services/onboardingUtils';
+
 const GoalsView = lazy(() => import('./views/GoalsView').then(m => ({ default: m.GoalsView })));
 const ProjectsView = lazy(() => import('./views/ProjectsView').then(m => ({ default: m.ProjectsView })));
 const HabitsView = lazy(() => import('./views/HabitsView').then(m => ({ default: m.HabitsView })));
@@ -55,6 +61,8 @@ const ConflictModal = lazy(() => import('./components/ConflictModal').then(m => 
 const SettingsModal = lazy(() => import('./components/SettingsModal').then(m => ({ default: m.SettingsModal })));
 const SignInPage = lazy(() => import('./components/SignInPage').then(m => ({ default: m.SignInPage })));
 const PlanImportModal = lazy(() => import('./components/PlanImportModal').then(m => ({ default: m.PlanImportModal })));
+const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
+const ProductTour = lazy(() => import('./components/ProductTour').then(m => ({ default: m.ProductTour })));
 const EnergyFibresBackdrop = lazy(() => import('./components/EnergyFibresBackdrop').then(m => ({ default: m.EnergyFibresBackdrop })));
 
 type View = 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
@@ -143,6 +151,10 @@ export default function App() {
   const onboardingScope = user?.uid ?? 'guest';
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => readOnboardingDismissed('guest'));
   const [onboardingPinned, setOnboardingPinned] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardStage, setWizardStage] = useState<number | undefined>(undefined);
+  const [tourOpen, setTourOpen] = useState(false);
+  const onboardingCheckedScopeRef = useRef<string | null>(null);
   const [lastImportRecord, setLastImportRecord] = useState<PlanImportRecord | null>(() => readLastImportRecord('guest'));
 
   const importRef = useRef<HTMLInputElement>(null);
@@ -157,8 +169,24 @@ export default function App() {
   useEffect(() => {
     setOnboardingDismissed(readOnboardingDismissed(onboardingScope));
     setOnboardingPinned(false);
+    setWizardOpen(false);
+    setTourOpen(false);
+    onboardingCheckedScopeRef.current = null;
     setLastImportRecord(readLastImportRecord(onboardingScope));
   }, [onboardingScope]);
+
+  // Automatically open 6-stage onboarding once per workspace entry ONLY for genuinely new or in-progress workspaces
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user && !localWorkspaceActive) return;
+    if (user && syncStatus === 'hydrating') return;
+    if (onboardingCheckedScopeRef.current === onboardingScope) return;
+    onboardingCheckedScopeRef.current = onboardingScope;
+    if (shouldAutoLaunchOnboarding(data)) {
+      setWizardStage(data.onboarding?.currentStage ?? 1);
+      setWizardOpen(true);
+    }
+  }, [authReady, user, localWorkspaceActive, syncStatus, onboardingScope, data]);
 
   // Clear local mode flag once signed in with Firebase
   useEffect(() => {
@@ -269,7 +297,56 @@ export default function App() {
   const activeProjects = useMemo(() => data.projects.filter(p => p.status === 'active'), [data.projects]);
 
   const showOnboarding =
-    onboardingPinned || (!onboardingDismissed && data.goals.length === 0 && data.projects.length === 0 && data.tasks.length === 0);
+    !wizardOpen &&
+    (onboardingPinned || (!onboardingDismissed && !data.onboarding && data.goals.length === 0 && data.projects.length === 0 && data.tasks.length === 0));
+
+  const openOnboardingWizard = (stage = 1) => {
+    setWizardStage(stage);
+    setWizardOpen(true);
+    setTourOpen(false);
+  };
+
+  const handleRestartOnboarding = () => {
+    const now = new Date().toISOString().slice(0, 40);
+    updateData(current => ({
+      ...current,
+      onboarding: {
+        ...(current.onboarding ?? createDefaultOnboardingState({ startedAt: now })),
+        status: 'in_progress',
+        currentStage: 1,
+        checklistDismissed: false,
+        updatedAt: now,
+      },
+    }));
+    openOnboardingWizard(1);
+  };
+
+  const handleStartTour = () => {
+    setWizardOpen(false);
+    setTourOpen(true);
+  };
+
+  const handleChecklistAction = (id: SetupChecklistId, onboardingStage?: number) => {
+    if (id === 'review') {
+      openModal('review', undefined, today);
+      return;
+    }
+    if (onboardingStage) {
+      openOnboardingWizard(onboardingStage);
+    }
+  };
+
+  const handleDismissChecklist = () => {
+    const now = new Date().toISOString().slice(0, 40);
+    updateData(current => ({
+      ...current,
+      onboarding: {
+        ...(current.onboarding ?? createDefaultOnboardingState({ startedAt: now, status: 'skipped' })),
+        checklistDismissed: true,
+        updatedAt: now,
+      },
+    }));
+  };
 
   const notify = (message: string) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -867,7 +944,7 @@ export default function App() {
           <img className="brand-wordmark" src="/inpursuit-wordmark.svg" alt="InPursuit" />
         </a>
         <div className="side-label">{l('workspace', 'ruang kerja')}</div>
-        <nav className="side-nav" aria-label={l('Workspace views', 'Menu ruang kerja')}>
+        <nav className="side-nav" data-tour="nav" aria-label={l('Workspace views', 'Menu ruang kerja')}>
           {primaryNav.map(item => (
             <button
               key={item.id}
@@ -949,7 +1026,7 @@ export default function App() {
               <Icon name="calendar" size={14} />
               {prettyDate(today, { day: 'numeric', month: 'short', year: 'numeric' }, locale)}
             </span>
-            <button className="avatar" type="button" onClick={() => setModal('settings')} aria-label={l('Open settings', 'Buka pengaturan')}>
+            <button className="avatar" type="button" data-tour="settings-trigger" onClick={() => setModal('settings')} aria-label={l('Open settings', 'Buka pengaturan')}>
               {avatarPhotoUrl ? (
                 <img
                   className="avatar-img"
@@ -1093,6 +1170,10 @@ export default function App() {
               onOpenUltimateGoal={() => setModal('ultimate')}
               lastImportRecord={activeLastImport}
               onUndoImport={handleUndoPlanImport}
+              showSetupChecklist={!wizardOpen && !data.onboarding?.checklistDismissed}
+              onChecklistAction={handleChecklistAction}
+              onStartTour={handleStartTour}
+              onDismissChecklist={handleDismissChecklist}
             />
           )}
 
@@ -1154,7 +1235,9 @@ export default function App() {
               />
             )}
             {view === 'mind' && (
-              <MindArchitectureModule className="flex-1 min-h-0" />
+              <div className="flex flex-1 min-h-0 flex-col" data-tour="mind-view">
+                <MindArchitectureModule className="flex-1 min-h-0" />
+              </div>
             )}
             {view === 'system' && (
               <SystemView
@@ -1175,7 +1258,7 @@ export default function App() {
         </div>
       </main>
 
-      <nav className="mobile-nav" aria-label={l('Primary navigation', 'Navigasi utama')}>
+      <nav className="mobile-nav" data-tour="mobile-nav" aria-label={l('Primary navigation', 'Navigasi utama')}>
         {primaryNav.map(item => (
           <button
             key={item.id}
@@ -1376,6 +1459,8 @@ export default function App() {
               setOnboardingPinned(true);
               setView('today');
             }}
+            onRestartOnboarding={handleRestartOnboarding}
+            onStartTour={handleStartTour}
             onOpenSignIn={() => {
               writeLocalModeFlag(false);
               setLocalWorkspaceActive(false);
@@ -1541,6 +1626,65 @@ export default function App() {
           />
         );
       })()}
+      <Suspense fallback={null}>
+        {wizardOpen && (
+          <OnboardingWizard
+            data={data}
+            today={today}
+            initialStage={wizardStage}
+            onUpdateData={updateData}
+            onSaveAndExit={() => {
+              setWizardOpen(false);
+              notify(l('Onboarding progress saved. Resume anytime in Settings.', 'Progres panduan disimpan. Lanjutkan kapan saja di Pengaturan.'));
+            }}
+            onFinish={({ startTour }) => {
+              setWizardOpen(false);
+              setView('today');
+              writeOnboardingDismissed(onboardingScope, true);
+              setOnboardingDismissed(true);
+              setOnboardingPinned(false);
+              if (startTour) {
+                setTourOpen(true);
+              } else {
+                notify(l('Welcome to InPursuit', 'Selamat datang di InPursuit'));
+              }
+            }}
+          />
+        )}
+        {tourOpen && (
+          <ProductTour
+            onNavigateView={targetView => setView(targetView)}
+            onComplete={() => {
+              const now = new Date().toISOString().slice(0, 40);
+              updateData(current => ({
+                ...current,
+                onboarding: {
+                  ...(current.onboarding ?? createDefaultOnboardingState({ startedAt: now, status: 'completed' })),
+                  tourCompleted: true,
+                  tourSkipped: false,
+                  updatedAt: now,
+                },
+              }));
+              setTourOpen(false);
+              setView('today');
+              notify(l('Tour complete. Restart anytime in Settings.', 'Tur selesai. Mulai ulang kapan saja di Pengaturan.'));
+            }}
+            onSkip={() => {
+              const now = new Date().toISOString().slice(0, 40);
+              updateData(current => ({
+                ...current,
+                onboarding: {
+                  ...(current.onboarding ?? createDefaultOnboardingState({ startedAt: now, status: 'skipped' })),
+                  tourSkipped: true,
+                  updatedAt: now,
+                },
+              }));
+              setTourOpen(false);
+            }}
+          />
+        )}
+      </Suspense>
+
       {toast && <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div>}
       {storageNotice && <div className="storage-warning" role="status">{storageNotice}</div>}
     </div>

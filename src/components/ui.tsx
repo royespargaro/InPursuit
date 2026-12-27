@@ -15,7 +15,7 @@ export const prettyDate = (
 export const shortDate = (value: string, locale = 'en-GB') =>
   new Date(`${value}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
 
-export function Button({ children, onClick, variant = 'ghost', className = '', title, type = 'button', disabled = false }: {
+export function Button({ children, onClick, variant = 'ghost', className = '', title, type = 'button', disabled = false, 'data-tour': dataTour }: {
   children: ReactNode;
   onClick?: () => void;
   variant?: 'ghost' | 'solid' | 'outline' | 'danger';
@@ -23,9 +23,10 @@ export function Button({ children, onClick, variant = 'ghost', className = '', t
   title?: string;
   type?: 'button' | 'submit';
   disabled?: boolean;
+  'data-tour'?: string;
 }) {
   return (
-    <button type={type} title={title} disabled={disabled} onClick={onClick} className={cx('ui-btn', `ui-btn-${variant}`, className)}>
+    <button type={type} title={title} disabled={disabled} onClick={onClick} data-tour={dataTour} className={cx('ui-btn', `ui-btn-${variant}`, className)}>
       {children}
     </button>
   );

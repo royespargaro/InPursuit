@@ -79,6 +79,7 @@ type HabitContextValue = {
   retrySync: () => Promise<void>;
   signIn: () => Promise<unknown>;
   signOut: (options?: { force?: boolean }) => Promise<void>;
+  resetWorkspaceData: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   storageNotice: string;
   authNotice: string;
@@ -1079,6 +1080,58 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
     setAccountNotice('Your cloud account and workspace data were permanently deleted.');
   };
 
+  const resetWorkspaceData = async () => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (inFlightFlushRef.current) {
+      await inFlightFlushRef.current.catch(() => {});
+    }
+
+    const clean = createDefaultData();
+    const currentUser = userRef.current;
+
+    if (!currentUser) {
+      clearGuestWorkspace();
+      clearLocalMindStorage('guest');
+      dataRef.current = clean;
+      setData(clean);
+      lastCommittedRef.current = null;
+      dirtyCountRef.current = 0;
+      setPendingSync(false);
+      setPendingChangesCount(0);
+      setSyncError('');
+      setSyncErrorKind('none');
+      setAccountNotice('Your local workspace was reset. You can start fresh anytime.');
+      return;
+    }
+
+    const uid = currentUser.uid;
+    setSyncStatus('syncing');
+    setSyncError('');
+    setSyncErrorKind('none');
+    try {
+      await sync.resetUserWorkspaceInFirestore(uid, { includeVisionBoard: true });
+      clearLocalMindStorage(uid);
+      dataRef.current = clean;
+      lastCommittedRef.current = clean;
+      dirtyCountRef.current = 0;
+      setData(clean);
+      setPendingSync(false);
+      setPendingChangesCount(0);
+      setLastSyncedAt(new Date().toISOString());
+      setSyncStatus('synced');
+      setAccountNotice('Your workspace data was cleared. Your account sign-in was preserved.');
+    } catch (err) {
+      const classified = sync.classifySyncError(err);
+      setSyncError(classified.userMessage);
+      setSyncErrorKind(classified.kind);
+      setSyncStatus('error');
+      throw new Error(classified.userMessage);
+    }
+  };
+
   const storageNotice = [recoveryWarning, storageError].filter(Boolean).join(' ');
 
   return (
@@ -1106,6 +1159,7 @@ export const HabitProvider = ({ children }: { children: React.ReactNode }) => {
         retrySync,
         signIn,
         signOut,
+        resetWorkspaceData,
         deleteAccount,
         storageNotice,
         authNotice,

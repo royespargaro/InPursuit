@@ -119,6 +119,7 @@
         "pillarWeightPct": { "type": "number", "minimum": 0, "maximum": 100 },
         "isMainSummit": { "type": "boolean" },
         "ultimateLink": { "type": "string", "maxLength": 240 },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
         "successCriteria": { "type": "array" },
         "principles": { "type": "array" },
         "importId": { "type": "string", "maxLength": 128 },
@@ -404,6 +405,18 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "imageUrl", "sourceType", "order", "createdAt"]
+    },
+    "OnboardingDoc": {
+      "title": "OnboardingDoc",
+      "description": "Per-user identity profile, review schedule preferences, and onboarding/tour/checklist state ('default')",
+      "type": "object",
+      "properties": {
+        "identity": { "type": "object" },
+        "reviewSchedule": { "type": "object" },
+        "onboarding": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 40 }
+      },
+      "required": ["updatedAt"]
     }
   },
   "firestore": {
@@ -458,6 +471,10 @@
     "/users/{userId}/visionBoard/{itemId}": {
       "schema": "VisionBoardItem",
       "description": "Per-user vision board picture tiles optionally linked to goals or pillars"
+    },
+    "/users/{userId}/onboarding/{docId}": {
+      "schema": "OnboardingDoc",
+      "description": "Per-user identity profile, review schedule preferences, and onboarding/tour lifecycle document ('default')"
     },
     "/entitlements/{userId}": {
       "schema": "UserEntitlement",

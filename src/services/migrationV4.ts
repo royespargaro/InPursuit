@@ -9,9 +9,12 @@ import type {
   HabitLog,
   HabitLogMonthDoc,
   HabitStepDoc,
+  IdentityProfile,
   LifeArea,
+  OnboardingState,
   PersonalOSData,
   Project,
+  ReviewSchedule,
   Task,
   WorkspaceMetaV4,
 } from '../types';
@@ -29,6 +32,9 @@ export interface V4WorkspaceBundle {
   dailyPlans: DailyPlan[];
   dailyReviews: DailyReview[];
   personalOS?: PersonalOSData;
+  identity?: IdentityProfile;
+  reviewSchedule?: ReviewSchedule;
+  onboarding?: OnboardingState;
 }
 
 export interface MigrationPlanReport {
@@ -152,6 +158,9 @@ export function reconstructV3FromV4(bundle: V4WorkspaceBundle): AppData {
       : {}),
     ...(bundle.personalOS ? { personalOS: bundle.personalOS } : {}),
     ...(bundle.meta.ultimateGoal ? { ultimateGoal: bundle.meta.ultimateGoal } : {}),
+    ...(bundle.identity ? { identity: bundle.identity } : {}),
+    ...(bundle.reviewSchedule ? { reviewSchedule: bundle.reviewSchedule } : {}),
+    ...(bundle.onboarding ? { onboarding: bundle.onboarding } : {}),
     updatedAt: bundle.meta.updatedAt,
   });
 }

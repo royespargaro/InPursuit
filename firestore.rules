@@ -164,7 +164,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'status', 'createdAt'])
         && data.keys().hasOnly([
           'id', 'lifeAreaId', 'title', 'outcome', 'targetDate', 'startDate', 'status', 'createdAt',
-          'pillarWeightPct', 'isMainSummit', 'ultimateLink', 'successCriteria', 'principles', 'importId', 'sourceQuote'
+          'pillarWeightPct', 'isMainSummit', 'ultimateLink', 'priority', 'successCriteria', 'principles', 'importId', 'sourceQuote'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -178,6 +178,7 @@ service cloud.firestore {
         && (!('pillarWeightPct' in data) || (data.pillarWeightPct is number && data.pillarWeightPct >= 0 && data.pillarWeightPct <= 100))
         && (!('isMainSummit' in data) || data.isMainSummit is bool)
         && isOptionalShortStr(data, 'ultimateLink', 240)
+        && (!('priority' in data) || data.priority in ['high', 'medium', 'low'])
         && (!('successCriteria' in data) || isBoundedMapList(data.successCriteria, 100))
         && (!('principles' in data) || isBoundedMapList(data.principles, 100))
         && isOptionalShortStr(data, 'importId', 128)
@@ -330,6 +331,63 @@ service cloud.firestore {
           && data.sourceUrl.matches('^($|https://.*)')
         ))
         && (!('goalId' in data) || isNullableId(data.goalId));
+    }
+
+    function isValidIdentityProfile(idProf) {
+      let k = idProf.keys();
+      let vals = idProf.coreValues;
+      return idProf is map
+        && k.hasAll(['preferredName', 'description', 'coreValues', 'becoming', 'aspirations', 'successDefinition', 'updatedAt'])
+        && k.hasOnly(['preferredName', 'description', 'coreValues', 'becoming', 'aspirations', 'successDefinition', 'updatedAt'])
+        && idProf.preferredName is string && idProf.preferredName.size() <= 80
+        && idProf.description is string && idProf.description.size() <= 1000
+        && vals is list && vals.size() <= 12 && (vals.size() == 0 || (vals[0] is string && vals[0].size() <= 48))
+        && idProf.becoming is string && idProf.becoming.size() <= 1000
+        && idProf.aspirations is string && idProf.aspirations.size() <= 1500
+        && idProf.successDefinition is string && idProf.successDefinition.size() <= 1500
+        && isValidTimestampStr(idProf.updatedAt);
+    }
+
+    function isValidReviewSchedule(rs) {
+      let k = rs.keys();
+      return rs is map
+        && k.hasAll(['dailyPlanTime', 'dailyReviewTime', 'weeklyReviewDay', 'enabled'])
+        && k.hasOnly(['dailyPlanTime', 'dailyReviewTime', 'weeklyReviewDay', 'enabled'])
+        && rs.dailyPlanTime is string && (rs.dailyPlanTime == '' || rs.dailyPlanTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$'))
+        && rs.dailyReviewTime is string && (rs.dailyReviewTime == '' || rs.dailyReviewTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$'))
+        && rs.weeklyReviewDay in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+        && rs.enabled is bool;
+    }
+
+    function isValidOnboardingState(ob) {
+      let k = ob.keys();
+      let sk = ob.skippedStages;
+      let cp = ob.completedStages;
+      return ob is map
+        && k.hasAll(['version', 'status', 'currentStage', 'skippedStages', 'completedStages', 'tourCompleted', 'tourSkipped', 'checklistDismissed', 'updatedAt'])
+        && k.hasOnly(['version', 'status', 'currentStage', 'skippedStages', 'completedStages', 'tourCompleted', 'tourSkipped', 'checklistDismissed', 'startedAt', 'completedAt', 'updatedAt'])
+        && ob.version == 1
+        && ob.status in ['not_started', 'in_progress', 'skipped', 'completed']
+        && ob.currentStage is int && ob.currentStage >= 1 && ob.currentStage <= 6
+        && sk is list && sk.size() <= 6 && (sk.size() == 0 || (sk[0] is int && sk[0] >= 1 && sk[0] <= 6))
+        && cp is list && cp.size() <= 6 && (cp.size() == 0 || (cp[0] is int && cp[0] >= 1 && cp[0] <= 6))
+        && ob.tourCompleted is bool
+        && ob.tourSkipped is bool
+        && ob.checklistDismissed is bool
+        && (!('startedAt' in ob) || isValidTimestampStr(ob.startedAt))
+        && (!('completedAt' in ob) || isValidTimestampStr(ob.completedAt))
+        && isValidTimestampStr(ob.updatedAt);
+    }
+
+    function isValidOnboardingDoc(data, docId) {
+      let k = data.keys();
+      return docId == 'default'
+        && k.hasAll(['updatedAt'])
+        && k.hasOnly(['identity', 'reviewSchedule', 'onboarding', 'updatedAt'])
+        && isValidTimestampStr(data.updatedAt)
+        && (!('identity' in data) || isValidIdentityProfile(data.identity))
+        && (!('reviewSchedule' in data) || isValidReviewSchedule(data.reviewSchedule))
+        && (!('onboarding' in data) || isValidOnboardingState(data.onboarding));
     }
 
     function isValidMindProfile(profile) {
@@ -588,7 +646,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'lifeAreaId', 'title', 'outcome', 'targetDate', 'startDate', 'status',
-            'pillarWeightPct', 'isMainSummit', 'ultimateLink', 'successCriteria', 'principles', 'importId', 'sourceQuote'
+            'pillarWeightPct', 'isMainSummit', 'ultimateLink', 'priority', 'successCriteria', 'principles', 'importId', 'sourceQuote'
           ]);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(goalId);
       }
@@ -706,6 +764,16 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'goalId', 'pillar', 'order', 'updatedAt']);
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && isValidId(itemId);
+      }
+
+      match /onboarding/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'default';
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isVerified() && isValidId(userId) && isValidOnboardingDoc(incoming(), docId);
+        allow update: if isOwner(userId) && isVerified() && isValidId(userId)
+          && isValidOnboardingDoc(incoming(), docId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['identity', 'reviewSchedule', 'onboarding', 'updatedAt']);
+        allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default';
       }
     }
   }

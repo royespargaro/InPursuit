@@ -52,7 +52,7 @@ export function ProjectsView({
     priority === 'high' ? l('high', 'tinggi') : priority === 'medium' ? l('medium', 'sedang') : l('low', 'rendah');
 
   return (
-    <div className="view-stack">
+    <div className="view-stack" data-tour="projects-view">
       <SectionTitle
         eyebrow={l('strategy · deliverables', 'strategi · target nyata')}
         title={l('Projects', 'Proyek')}

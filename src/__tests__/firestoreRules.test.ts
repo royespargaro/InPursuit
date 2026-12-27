@@ -107,4 +107,13 @@ describe('firestore.rules static security invariant verification (no emulator ex
     // v3 workspace update branch explicitly refuses existing v4 documents
     expect(rulesText).toMatch(/request\.resource\.data\.schemaVersion == 3\s*&& resource\.data\.schemaVersion in \[2, 3\]\s*&& isValidV3Workspace\(request\.resource\.data\)/);
   });
+
+  it('secures /users/{userId}/onboarding/{docId} strictly to verified owners and allows optional Goal priority', () => {
+    expect(rulesText).toContain("&& (!('priority' in data) || data.priority in ['high', 'medium', 'low'])");
+    const obBlock = rulesText.match(/match \/onboarding\/\{docId\}[\s\S]*?allow delete: if [^;]+;/)?.[0] ?? '';
+    expect(obBlock).toContain("allow get: if isOwner(userId) && isValidId(userId) && docId == 'default'");
+    expect(obBlock).toContain('allow create: if isOwner(userId) && isVerified() && isValidId(userId) && isValidOnboardingDoc(incoming(), docId)');
+    expect(obBlock).toContain("incoming().diff(existing()).affectedKeys().hasOnly(['identity', 'reviewSchedule', 'onboarding', 'updatedAt'])");
+    expect(obBlock).toContain("allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default'");
+  });
 });

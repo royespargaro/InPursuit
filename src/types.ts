@@ -60,6 +60,7 @@ export interface Goal {
   pillarWeightPct?: number;
   isMainSummit?: boolean;
   ultimateLink?: string;
+  priority?: Priority;
   successCriteria?: SuccessCriterion[];
   principles?: PlanPrinciple[];
   importId?: string;
@@ -69,6 +70,46 @@ export interface Goal {
 export interface UltimateGoal {
   statement: string;
   pillars: string[];
+  updatedAt: string;
+}
+
+export interface IdentityProfile {
+  preferredName: string;
+  description: string;
+  coreValues: string[];
+  becoming: string;
+  aspirations: string;
+  successDefinition: string;
+  updatedAt: string;
+}
+
+export interface ReviewSchedule {
+  dailyPlanTime: string;
+  dailyReviewTime: string;
+  weeklyReviewDay: WeekdayKey;
+  enabled: boolean;
+}
+
+export type OnboardingStatus = 'not_started' | 'in_progress' | 'skipped' | 'completed';
+
+export interface OnboardingState {
+  version: 1;
+  status: OnboardingStatus;
+  currentStage: number;
+  skippedStages: number[];
+  completedStages: number[];
+  tourCompleted: boolean;
+  tourSkipped: boolean;
+  checklistDismissed: boolean;
+  startedAt?: string;
+  completedAt?: string;
+  updatedAt: string;
+}
+
+export interface OnboardingBundleDoc {
+  identity?: IdentityProfile;
+  reviewSchedule?: ReviewSchedule;
+  onboarding?: OnboardingState;
   updatedAt: string;
 }
 
@@ -252,6 +293,9 @@ export interface AppData {
   dailyHabitStepsBackfilledAt?: string;
   personalOS?: PersonalOSData;
   ultimateGoal?: UltimateGoal;
+  identity?: IdentityProfile;
+  reviewSchedule?: ReviewSchedule;
+  onboarding?: OnboardingState;
   tombstones?: WorkspaceTombstones;
   lastModifiedByDevice?: string;
   updatedAt?: string;

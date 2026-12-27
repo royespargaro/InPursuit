@@ -21,6 +21,7 @@ import type {
   HabitLogMonthDoc,
   HabitStepDoc,
   LifeArea,
+  OnboardingBundleDoc,
   PersonalOSData,
   Project,
   SyncErrorKind,
@@ -39,6 +40,7 @@ import {
 } from './appStore';
 import { auth, db } from './firebase';
 import { habitLogEntryKey, reconstructV3FromV4 } from './migrationV4';
+import { buildOnboardingBundleDoc } from './onboardingUtils';
 
 export enum OperationType {
   CREATE = 'create',
@@ -574,6 +576,7 @@ export const subscribeToV4Workspace = (
   let dailyPlans: DailyPlan[] = [];
   let dailyReviews: DailyReview[] = [];
   let personalOS: PersonalOSData | undefined;
+  let onboardingBundle: OnboardingBundleDoc | undefined;
 
   const EXPECTED_PARTS = [
     'lifeAreas',
@@ -586,6 +589,7 @@ export const subscribeToV4Workspace = (
     'dailyPlans',
     'dailyReviews',
     'personalOS',
+    'onboarding',
   ] as const;
 
   const emitV4IfReady = () => {
@@ -605,6 +609,9 @@ export const subscribeToV4Workspace = (
       dailyPlans,
       dailyReviews,
       ...(personalOS ? { personalOS } : {}),
+      ...(onboardingBundle?.identity ? { identity: onboardingBundle.identity } : {}),
+      ...(onboardingBundle?.reviewSchedule ? { reviewSchedule: onboardingBundle.reviewSchedule } : {}),
+      ...(onboardingBundle?.onboarding ? { onboarding: onboardingBundle.onboarding } : {}),
     });
     callback({
       kind: 'v4-data',
@@ -703,6 +710,22 @@ export const subscribeToV4Workspace = (
       err => reportError(err, OperationType.GET, osPath),
     );
     subUnsubs.push(osUnsub);
+
+    const onboardingPath = `users/${uid}/onboarding/default`;
+    const onboardingUnsub = onSnapshot(
+      doc(db, 'users', uid, 'onboarding', 'default'),
+      { includeMetadataChanges: true },
+      snap => {
+        if (disposed) return;
+        onboardingBundle = snap.exists() ? (snap.data() as OnboardingBundleDoc) : undefined;
+        ready.add('onboarding');
+        cacheFlags.set('onboarding', snap.metadata.fromCache);
+        pendingFlags.set('onboarding', snap.metadata.hasPendingWrites);
+        emitV4IfReady();
+      },
+      err => reportError(err, OperationType.GET, onboardingPath),
+    );
+    subUnsubs.push(onboardingUnsub);
   };
 
   const rootPath = `users/${uid}`;
@@ -957,6 +980,24 @@ export const commitV4DeltaToFirestore = async (
     }
   }
 
+  // Onboarding, identity & review schedule singleton doc
+  const prevOnboardingBundle = buildOnboardingBundleDoc(prev);
+  const nextOnboardingBundle = buildOnboardingBundleDoc(next);
+  if (!canonicalEqual(prevOnboardingBundle, nextOnboardingBundle)) {
+    const onboardingPath = `users/${uid}/onboarding/default`;
+    const onboardingRef = doc(db, 'users', uid, 'onboarding', 'default');
+    if (nextOnboardingBundle) {
+      ops.push({
+        kind: 'set',
+        path: onboardingPath,
+        ref: onboardingRef,
+        data: stripUndefinedDeep({ ...nextOnboardingBundle }) as Record<string, unknown>,
+      });
+    } else if (prevOnboardingBundle) {
+      ops.push({ kind: 'delete', path: onboardingPath, ref: onboardingRef });
+    }
+  }
+
   // Root v4 metadata fields (ultimateGoal and one-time dailyHabitStepsBackfilledAt marker)
   const ultimateChanged = !canonicalEqual(prev.ultimateGoal, next.ultimateGoal);
   const backfillChanged = prev.dailyHabitStepsBackfilledAt !== next.dailyHabitStepsBackfilledAt;
@@ -1050,6 +1091,7 @@ export const V4_SUBCOLLECTIONS = [
 export const V4_SINGLETON_DOCS = [
   { subcollection: 'personalOS', docId: 'default' },
   { subcollection: 'mindArchitecture', docId: 'default' },
+  { subcollection: 'onboarding', docId: 'default' },
 ] as const;
 
 export interface DeleteWorkspaceResult {
@@ -1105,6 +1147,60 @@ export const deleteUserWorkspaceDoc = async (uid: string): Promise<DeleteWorkspa
       path: currentPath,
       partial: deletedSubcollectionDocs > 0,
       deletedSubcollectionDocs,
+    });
+  }
+};
+
+/**
+ * Clears all personal workspace records in Firestore for a signed-in owner while
+ * preserving the user's Firebase Auth account, entitlements, and other users' data.
+ * Resets the root v4 metadata doc to an empty workspace state.
+ */
+export const resetUserWorkspaceInFirestore = async (
+  uid: string,
+  options?: { includeVisionBoard?: boolean },
+): Promise<{ deletedDocs: number; meta: WorkspaceMetaV4 }> => {
+  let deletedDocs = 0;
+  let currentPath = `users/${uid}`;
+  const collectionsToClear: readonly string[] = options?.includeVisionBoard === false
+    ? V4_SUBCOLLECTIONS
+    : [...V4_SUBCOLLECTIONS, 'visionBoard'];
+
+  try {
+    for (const sub of collectionsToClear) {
+      currentPath = `users/${uid}/${sub}`;
+      const snap = await getDocs(collection(db, 'users', uid, sub));
+      if (!snap.empty) {
+        for (let i = 0; i < snap.docs.length; i += MAX_BATCH_OPS) {
+          const slice = snap.docs.slice(i, i + MAX_BATCH_OPS);
+          const batch = writeBatch(db);
+          for (const d of slice) {
+            batch.delete(d.ref);
+          }
+          await batch.commit();
+          deletedDocs += slice.length;
+        }
+      }
+    }
+    for (const singleton of V4_SINGLETON_DOCS) {
+      currentPath = `users/${uid}/${singleton.subcollection}/${singleton.docId}`;
+      await deleteDoc(doc(db, 'users', uid, singleton.subcollection, singleton.docId));
+    }
+    const updatedAt = new Date().toISOString().slice(0, 40);
+    const meta: WorkspaceMetaV4 = {
+      schemaVersion: 4,
+      migrationStatus: 'completed',
+      updatedAt,
+    };
+    currentPath = `users/${uid}`;
+    await setDoc(doc(db, 'users', uid), meta);
+    return { deletedDocs, meta };
+  } catch (error) {
+    const wrapped = handleFirestoreError(error, OperationType.DELETE, currentPath);
+    throw new WorkspaceDeletionError(wrapped.message, {
+      path: currentPath,
+      partial: deletedDocs > 0,
+      deletedSubcollectionDocs: deletedDocs,
     });
   }
 };

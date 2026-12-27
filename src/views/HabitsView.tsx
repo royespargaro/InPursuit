@@ -137,7 +137,7 @@ export function HabitsView({
   };
 
   return (
-    <div className="view-stack">
+    <div className="view-stack" data-tour="habits-view">
       <SectionTitle
         eyebrow={l('consistency · repeatable actions', 'konsistensi · aksi berulang')}
         title={l('Habits', 'Kebiasaan')}

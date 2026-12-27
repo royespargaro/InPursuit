@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react';
 import { PursuitWorldView } from '../components/PursuitWorldView';
 import { VisionBoardSection } from '../components/VisionBoardSection';
 import { OnboardingCard, type StarterTemplateOption } from '../components/OnboardingCard';
+import { SetupChecklist } from '../components/SetupChecklist';
 import {
   ArrowDown, ArrowUp, ArrowUpRight, Check, FileInput, Plus, RotateCcw, X,
 } from '../components/Icon';
 import { Button, cx, Empty, Progress, shortDate } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
+import type { SetupChecklistId } from '../services/onboardingUtils';
 import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
 import { MAX_VISIBLE_SUMMITS, selectVisibleSummits } from '../utils/journeyProgress';
@@ -52,6 +54,10 @@ interface TodayViewProps {
   onOpenUltimateGoal?: () => void;
   lastImportRecord?: PlanImportRecord | null;
   onUndoImport?: () => void;
+  showSetupChecklist?: boolean;
+  onChecklistAction?: (id: SetupChecklistId, onboardingStage?: number) => void;
+  onStartTour?: () => void;
+  onDismissChecklist?: () => void;
 }
 
 const TODAY_QUEUE_CAP = 5;
@@ -93,6 +99,10 @@ export function TodayView({
   onOpenUltimateGoal,
   lastImportRecord,
   onUndoImport,
+  showSetupChecklist,
+  onChecklistAction,
+  onStartTour,
+  onDismissChecklist,
 }: TodayViewProps) {
   const { locale, l } = useLanguage();
   const [showPriorityPicker, setShowPriorityPicker] = useState(false);
@@ -289,6 +299,15 @@ export function TodayView({
         onOpenUltimateGoal={onOpenUltimateGoal}
       />
 
+      {showSetupChecklist && onChecklistAction && onStartTour && onDismissChecklist && (
+        <SetupChecklist
+          data={data}
+          onSelectStep={onChecklistAction}
+          onStartTour={onStartTour}
+          onDismiss={onDismissChecklist}
+        />
+      )}
+
       {showOnboarding && (
         <OnboardingCard
           onDismiss={onDismissOnboarding}
@@ -311,7 +330,7 @@ export function TodayView({
         </div>
       )}
 
-      <section className="panel today-queue-panel" aria-label={l("Today's execution queue", 'Antrean eksekusi hari ini')}>
+      <section className="panel today-queue-panel" data-tour="today-queue" aria-label={l("Today's execution queue", 'Antrean eksekusi hari ini')}>
         <div className="panel-head">
           <div>
             <div className="eyebrow">{l(`auto-scheduled · ${schedule.weekStart} to ${schedule.weekEnd}`, `terjadwal otomatis · ${schedule.weekStart} s.d. ${schedule.weekEnd}`)}</div>
@@ -338,7 +357,7 @@ export function TodayView({
         </div>
 
         {/* Pinned Top 3 Priorities merged into the unified focus queue */}
-        <div className="queue-priorities-block" aria-label={l("Today's priorities", 'Prioritas hari ini')}>
+        <div className="queue-priorities-block" data-tour="top-priorities" aria-label={l("Today's priorities", 'Prioritas hari ini')}>
           <div className="queue-subhead">
             <span className="eyebrow">{l('top 3 priorities', '3 prioritas utama')} · {priorityTasks.length}/3</span>
             <button type="button" className="text-action" onClick={() => setShowPriorityPicker(v => !v)}>
