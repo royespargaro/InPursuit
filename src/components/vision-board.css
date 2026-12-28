@@ -8,10 +8,10 @@
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* Header: Ultimate Goal editorial quote + sleek Add visual CTA */
+/* Header: Ultimate Goal editorial quote + crisp Add visual CTA */
 .vb-header {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
@@ -46,18 +46,17 @@
 }
 
 .vb-anchor-btn {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
+  display: block;
+  max-width: 68ch;
   padding: 0;
   border: 0;
   background: transparent;
   color: #f5f5f3;
   font-family: var(--font-editorial), Georgia, serif;
-  font-size: clamp(20px, 2.2vw, 25px);
+  font-size: clamp(18px, 1.9vw, 22px);
   font-style: italic;
-  line-height: 1.22;
-  letter-spacing: -0.012em;
+  line-height: 1.26;
+  letter-spacing: -0.01em;
   text-align: left;
   cursor: pointer;
   transition: color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
@@ -72,9 +71,12 @@
 }
 
 .vb-anchor-btn span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .vb-head-actions {
@@ -82,38 +84,34 @@
   align-items: center;
   gap: 8px;
   flex: none;
+  padding-top: 14px;
 }
 
 .vb-add-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(14, 16, 20, 0.72);
-  backdrop-filter: blur(8px);
+  padding: 6px 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(14, 16, 20, 0.52);
   color: #f5f5f3;
-  font-family: var(--font-sans);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 500;
+  letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 4px 16px -8px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
 .vb-add-btn:hover {
-  border-color: rgba(212, 255, 58, 0.58);
+  border-color: rgba(212, 255, 58, 0.55);
   background: rgba(212, 255, 58, 0.08);
   color: #d4ff3a;
-  transform: translateY(-1px);
 }
 
-/* Horizontal filter pills */
+/* Horizontal filter buttons matching Today's focus queue controls */
 .vb-filters {
   display: flex;
   align-items: center;
@@ -129,18 +127,19 @@
 
 .vb-filter-btn {
   flex: none;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.02);
+  padding: 5px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: transparent;
   color: #9ba3b0;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   font-weight: 500;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
 .vb-filter-btn:hover {
@@ -150,7 +149,7 @@
 
 .vb-filter-btn.is-active {
   border-color: rgba(212, 255, 58, 0.56);
-  background: rgba(212, 255, 58, 0.11);
+  background: rgba(212, 255, 58, 0.1);
   color: #d4ff3a;
 }
 
@@ -178,7 +177,7 @@
   position: relative;
   min-width: 0;
   min-height: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: #07080b;
@@ -239,83 +238,71 @@
   filter: saturate(1.04) contrast(1.05);
 }
 
-/* Measured edge vignette preserving center of photograph */
+/* Subtle bottom gradient scrim keeping center of photograph unobstructed */
 .vb-tile-vignette {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: linear-gradient(
     to top,
-    rgba(3, 4, 6, 0.72) 0%,
-    rgba(3, 4, 6, 0.16) 28%,
-    rgba(3, 4, 6, 0) 56%,
-    rgba(3, 4, 6, 0.24) 100%
+    rgba(3, 4, 6, 0.86) 0%,
+    rgba(3, 4, 6, 0.42) 22%,
+    rgba(3, 4, 6, 0.08) 46%,
+    rgba(3, 4, 6, 0) 64%,
+    rgba(3, 4, 6, 0.22) 100%
   );
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
-/* Subtle bottom-left affirmation/caption pill for inspiration tiles */
+/* Borderless editorial micro-text aligned bottom-left */
 .vb-caption-dock {
   position: absolute;
-  left: 9px;
-  right: 9px;
+  left: 10px;
+  right: 10px;
   bottom: 9px;
   display: flex;
   pointer-events: none;
 }
 
-.vb-caption-pill {
-  display: inline-block;
+.vb-caption-micro {
+  display: block;
   max-width: 100%;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(6, 7, 10, 0.62);
-  backdrop-filter: blur(10px);
-  color: #f5f5f3;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
+  color: rgba(245, 245, 243, 0.94);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
   font-weight: 500;
-  line-height: 1.25;
+  letter-spacing: 0.1em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.vb-caption-pill.is-quiet {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(245, 245, 243, 0.85);
+.vb-caption-micro.is-quiet {
+  color: rgba(245, 245, 243, 0.82);
 }
 
-/* Sleek glassmorphic bottom-edge progress strip for goal-linked tiles */
-.vb-goal-bar {
+/* Borderless editorial goal label sitting cleanly above the flush 2px progress bar */
+.vb-goal-overlay {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 7px 10px 6px;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  background: linear-gradient(to top, rgba(4, 5, 8, 0.86), rgba(4, 5, 8, 0.56));
-  backdrop-filter: blur(10px);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 2px;
   pointer-events: none;
-}
-
-.vb-tile.is-focused .vb-goal-bar {
-  border-top-color: rgba(212, 255, 58, 0.28);
 }
 
 .vb-goal-caption {
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
-  line-height: 1.2;
-  color: #f5f5f3;
+  line-height: 1.25;
+  color: rgba(245, 245, 243, 0.9);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -323,17 +310,19 @@
 
 .vb-goal-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 8px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.08em;
+  font-weight: 500;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
 }
 
 .vb-goal-title {
-  color: rgba(245, 245, 243, 0.86);
+  color: rgba(245, 245, 243, 0.92);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -355,18 +344,21 @@
   color: #f5f5f3;
 }
 
+/* Sleek 2px progress bar flush against the very bottom edge of goal-linked tiles */
 .vb-tile-track {
-  width: 100%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   height: 2px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.18);
+  pointer-events: none;
   overflow: hidden;
 }
 
 .vb-tile-fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
   background: #d4ff3a;
   box-shadow: 0 0 8px rgba(212, 255, 58, 0.45);
 }
@@ -379,14 +371,14 @@
 /* Hover / focus quick action bar */
 .vb-quick-actions {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 7px;
+  right: 7px;
   z-index: 3;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 999px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(6, 7, 10, 0.78);
   backdrop-filter: blur(10px);
@@ -414,7 +406,7 @@
   justify-content: center;
   gap: 4px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 2px;
   background: transparent;
   color: rgba(245, 245, 243, 0.88);
   cursor: pointer;
@@ -455,7 +447,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(4, 5, 7, 0.78);
   color: #f5f5f3;
@@ -475,7 +467,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 9px 12px;
-  border-radius: 6px;
+  border-radius: 4px;
   border: 1px dashed rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.015);
   color: #9ba3b0;
@@ -496,13 +488,14 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: transparent;
   color: #f5f5f3;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   font-weight: 500;
+  letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
@@ -521,7 +514,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 18px 20px;
-  border-radius: 6px;
+  border-radius: 4px;
   border: 1px dashed rgba(255, 255, 255, 0.14);
   background: rgba(6, 7, 10, 0.52);
   flex-wrap: wrap;
@@ -558,17 +551,18 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 7px 12px;
-  border-radius: 999px;
+  padding: 6px 11px;
+  border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: transparent;
   color: #f5f5f3;
-  font-family: var(--font-sans);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 500;
+  letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .vb-ghost-btn:hover {
@@ -825,9 +819,13 @@
     -webkit-box-orient: vertical;
   }
 
+  .vb-head-actions {
+    padding-top: 10px;
+  }
+
   .vb-add-btn {
-    padding: 7px 11px;
-    font-size: 11.5px;
+    padding: 6px 10px;
+    font-size: 10.5px;
   }
 
   .vb-bento {

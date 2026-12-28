@@ -109,6 +109,42 @@ function buildBentoSlots(count: number): BentoSlot[] {
   return slots;
 }
 
+const SHORT_PILLAR_RULES: readonly [RegExp, string][] = [
+  [/wealth|financ|money|income|asset|invest|keuangan|kekayaan|finansial/i, 'Wealth'],
+  [/educat|learn|study|degree|school|academic|knowledge|belajar|pendidikan|kuliah/i, 'Education'],
+  [/venture|startup|business|compan|founder|entrepren|bisnis|usaha/i, 'Ventures'],
+  [/career|work|profession|karier|karir/i, 'Career'],
+  [/health|fit|wellness|body|endurance|athlet|marathon|gym|sleep|kesehatan|fisik|olahraga/i, 'Health'],
+  [/family|parent|home|marriage|child|kids|keluarga|rumah/i, 'Family'],
+  [/relation|social|community|friend|love|partner|sosial|hubungan|teman/i, 'People'],
+  [/creativ|art|design|music|craft|writ|kreativ|seni|karya/i, 'Craft'],
+  [/spirit|mind|mental|peace|calm|faith|meditat|spiritual|jiwa|tenang/i, 'Mind'],
+  [/travel|adventur|explor|freedom|world|perjalanan|kebebasan/i, 'Freedom'],
+  [/impact|servic|give|legacy|contribut|dampak|kontribusi/i, 'Impact'],
+];
+
+const TRAILING_STOP_WORDS = new Set(['&', 'and', 'of', 'for', 'the', 'in', 'to', 'with', 'or', 'dan', 'untuk', 'di']);
+
+function getShortPillarLabel(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+
+  const words = cleaned.split(' ');
+  if (words.length <= 2 && cleaned.length <= 16) return cleaned;
+
+  for (const [pattern, short] of SHORT_PILLAR_RULES) {
+    if (pattern.test(cleaned)) return short;
+  }
+
+  const picked = words.slice(0, 2);
+  while (picked.length > 1 && TRAILING_STOP_WORDS.has(picked[picked.length - 1].toLocaleLowerCase())) {
+    picked.pop();
+  }
+  const candidate = picked.join(' ').replace(/[,:;·\-–—/]+$/, '');
+  if (candidate.length <= 18) return candidate;
+  return picked[0].replace(/[,:;·\-–—/]+$/, '');
+}
+
 export function VisionBoardSection({
   data,
   today,
@@ -207,6 +243,32 @@ export function VisionBoardSection({
     const used = items.map(item => item.pillar).filter((p): p is string => Boolean(p && p.trim()));
     return [...new Set([...configured, ...used])];
   }, [data.ultimateGoal?.pillars, items]);
+
+  const pillarLabels = useMemo(() => {
+    const counts = new Map<string, number>();
+    const base = new Map<string, string>();
+    for (const p of pillars) {
+      const label = getShortPillarLabel(p);
+      base.set(p, label);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const resolved = new Map<string, string>();
+    for (const p of pillars) {
+      const label = base.get(p) ?? p;
+      if ((counts.get(label) ?? 0) > 1) {
+        const distinct = p
+          .trim()
+          .split(/\s+/)
+          .filter(w => !TRAILING_STOP_WORDS.has(w.toLocaleLowerCase()))
+          .slice(0, 2)
+          .join(' ');
+        resolved.set(p, distinct || label);
+      } else {
+        resolved.set(p, label);
+      }
+    }
+    return resolved;
+  }, [pillars]);
 
   const hasGoalLinkedItems = useMemo(() => items.some(item => Boolean(item.goalId && goalProgressMap.has(item.goalId))), [goalProgressMap, items]);
 
@@ -377,7 +439,7 @@ export function VisionBoardSection({
   const showSparsePrompt = visibleItems.length > 0 && visibleItems.length < 3;
   const activeFilterName =
     filter.kind === 'pillar'
-      ? filter.value
+      ? (pillarLabels.get(filter.value) ?? getShortPillarLabel(filter.value))
       : filter.kind === 'goals'
         ? l('Goals', 'Tujuan')
         : l('your board', 'papan visimu');
@@ -451,18 +513,22 @@ export function VisionBoardSection({
               {l('Goals', 'Tujuan')}
             </button>
           )}
-          {pillars.map(p => (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              aria-selected={filter.kind === 'pillar' && filter.value === p}
-              className={`vb-filter-btn${filter.kind === 'pillar' && filter.value === p ? ' is-active' : ''}`}
-              onClick={() => setFilter({ kind: 'pillar', value: p })}
-            >
-              {p}
-            </button>
-          ))}
+          {pillars.map(p => {
+            const shortLabel = pillarLabels.get(p) ?? getShortPillarLabel(p);
+            return (
+              <button
+                key={p}
+                type="button"
+                role="tab"
+                title={p}
+                aria-selected={filter.kind === 'pillar' && filter.value === p}
+                className={`vb-filter-btn${filter.kind === 'pillar' && filter.value === p ? ' is-active' : ''}`}
+                onClick={() => setFilter({ kind: 'pillar', value: p })}
+              >
+                {shortLabel}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -526,34 +592,38 @@ export function VisionBoardSection({
                     )}
                     <div className="vb-tile-vignette" aria-hidden="true" />
 
-                    {/* Optional subtle affirmation / caption overlay for pure inspiration tiles or spacious goal tiles */}
+                    {/* Borderless editorial bottom-left micro-text for pure inspiration tiles */}
                     {item.caption && !linkedGoal && (
                       <div className="vb-caption-dock">
-                        <span className="vb-caption-pill">{item.caption}</span>
+                        <span className="vb-caption-micro">{item.caption}</span>
                       </div>
                     )}
 
-                    {/* Subtle pillar text for pure inspiration tiles without caption */}
+                    {/* Short pillar label for pure inspiration tiles without caption */}
                     {!linkedGoal && !item.caption && item.pillar && (
                       <div className="vb-caption-dock">
-                        <span className="vb-caption-pill is-quiet">{item.pillar}</span>
+                        <span className="vb-caption-micro is-quiet">
+                          {pillarLabels.get(item.pillar) ?? getShortPillarLabel(item.pillar)}
+                        </span>
                       </div>
                     )}
 
-                    {/* Sleek bottom-edge glass progress bar strictly on goal-linked tiles */}
+                    {/* Borderless editorial overlay + flush 2px bottom progress bar on goal-linked tiles */}
                     {linkedGoal && (
-                      <div className="vb-goal-bar">
-                        {item.caption && !isStrip && (
-                          <div className="vb-goal-caption">{item.caption}</div>
-                        )}
-                        <div className="vb-goal-row">
-                          <span className="vb-goal-title">
-                            {isFocused ? `${l('Active', 'Aktif')} · ` : ''}
-                            {linkedGoal.title}
-                          </span>
-                          <span className={`vb-goal-pct${isConquered ? ' is-done' : ''}`}>
-                            {isConquered ? l('Conquered', 'Tercapai') : `${linkedGoal.pct}%`}
-                          </span>
+                      <>
+                        <div className="vb-goal-overlay">
+                          {item.caption && !isStrip && (
+                            <span className="vb-goal-caption">{item.caption}</span>
+                          )}
+                          <div className="vb-goal-row">
+                            <span className="vb-goal-title">
+                              {isFocused ? `${l('Active', 'Aktif')} · ` : ''}
+                              {linkedGoal.title}
+                            </span>
+                            <span className={`vb-goal-pct${isConquered ? ' is-done' : ''}`}>
+                              {isConquered ? l('Done', 'Tercapai') : `${linkedGoal.pct}%`}
+                            </span>
+                          </div>
                         </div>
                         <div className="vb-tile-track" aria-hidden="true">
                           <span
@@ -561,7 +631,7 @@ export function VisionBoardSection({
                             style={{ width: `${Math.max(linkedGoal.pct > 0 ? 4 : 0, linkedGoal.pct)}%` }}
                           />
                         </div>
-                      </div>
+                      </>
                     )}
                   </button>
 
