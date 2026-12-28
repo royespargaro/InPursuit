@@ -11,7 +11,7 @@
   color: #f5f5f3;
   font-family: var(--font-sans);
   overflow: hidden;
-  animation: obFadeIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: obFadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Match body's subtle 3.5% film-grain texture over the full-screen canvas */
@@ -19,7 +19,7 @@
   content: '';
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 1;
   pointer-events: none;
   opacity: 0.03;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
@@ -27,9 +27,52 @@
   background-size: 200px 200px;
 }
 
-.ob-overlay > * {
+.ob-overlay > *:not(.ob-backdrop) {
   position: relative;
-  z-index: 1;
+  z-index: 2;
+}
+
+/* Solo living stage backdrops — one background active per stage */
+.ob-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--canvas-subtle, #040507);
+}
+
+.ob-backdrop-fibres {
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ob-backdrop-fibres.is-active {
+  opacity: 0.62;
+}
+
+.ob-backdrop-particles {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(980px, 92vw);
+  height: min(96dvh, 920px);
+  transform: translate3d(-50%, 0, 0);
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ob-backdrop-particles.is-active {
+  opacity: 0.72;
+}
+
+/* Soft radial + edge obsidian veil so headlines and inputs stay razor-readable */
+.ob-backdrop-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 52% 68% at 50% 48%, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.28) 56%, rgba(0, 0, 0, 0.5) 100%),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.06) 18%, rgba(0, 0, 0, 0.06) 80%, rgba(0, 0, 0, 0.76) 100%);
 }
 
 @keyframes obFadeIn {
@@ -42,7 +85,7 @@
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-/* Top bar mirroring .topbar */
+/* Top bar mirroring .topbar with subtle translucency over the live backdrop */
 .ob-header {
   display: flex;
   align-items: center;
@@ -51,7 +94,9 @@
   min-height: 64px;
   padding: 12px clamp(20px, 4vw, 48px);
   border-bottom: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
-  background: var(--canvas, #000000);
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   flex-shrink: 0;
 }
 
@@ -140,7 +185,9 @@
   gap: 0;
   padding: 0 clamp(20px, 4vw, 48px);
   border-bottom: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
-  background: var(--canvas, #000000);
+  background: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   flex-shrink: 0;
 }
 
@@ -364,9 +411,11 @@
 .ob-select {
   width: 100%;
   min-height: 40px;
-  border: 1px solid var(--hairline-strong, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--hairline-strong, rgba(255, 255, 255, 0.14));
   border-radius: var(--radius-control, 4px);
-  background: var(--canvas-subtle, #040507);
+  background: rgba(4, 5, 7, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: #f5f5f3;
   padding: 10px 12px;
   font-family: var(--font-sans);
@@ -661,7 +710,9 @@
   gap: 14px;
   padding: 14px clamp(20px, 4vw, 48px) calc(14px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
-  background: var(--canvas, #000000);
+  background: rgba(0, 0, 0, 0.64);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   flex-shrink: 0;
 }
 

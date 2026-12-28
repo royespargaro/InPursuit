@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { createId } from '../services/appStore';
@@ -24,6 +24,8 @@ import type {
 } from '../types';
 import { MAX_ACTIVE_PROJECTS } from '../utils/projectLimits';
 import { Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from './Icon';
+import { EnergyFibresBackdrop } from './EnergyFibresBackdrop';
+import { ParticleBrain } from './ParticleBrain';
 import { Button, cx } from './ui';
 import './onboarding.css';
 
@@ -46,13 +48,16 @@ const WEEKDAYS: { id: WeekdayKey; en: string; idLabel: string }[] = [
   { id: 'sun', en: 'Sunday', idLabel: 'Minggu' },
 ];
 
+type BackdropKind = 'particles' | 'fibres';
+type BackdropMode = 'vision' | 'execution' | 'mind';
+
 const STAGE_META = [
-  { num: 1, en: 'Identity', id: 'Identitas' },
-  { num: 2, en: 'Life Areas', id: 'Area Hidup' },
-  { num: 3, en: 'Vision', id: 'Visi' },
-  { num: 4, en: 'Goals', id: 'Tujuan' },
-  { num: 5, en: 'Projects', id: 'Proyek' },
-  { num: 6, en: 'Rhythm', id: 'Ritme' },
+  { num: 1, en: 'Identity', id: 'Identitas', backdrop: 'particles' as BackdropKind, mode: 'mind' as BackdropMode },
+  { num: 2, en: 'Life Areas', id: 'Area Hidup', backdrop: 'fibres' as BackdropKind, mode: 'execution' as BackdropMode },
+  { num: 3, en: 'Vision', id: 'Visi', backdrop: 'particles' as BackdropKind, mode: 'vision' as BackdropMode },
+  { num: 4, en: 'Goals', id: 'Tujuan', backdrop: 'fibres' as BackdropKind, mode: 'vision' as BackdropMode },
+  { num: 5, en: 'Projects', id: 'Proyek', backdrop: 'particles' as BackdropKind, mode: 'execution' as BackdropMode },
+  { num: 6, en: 'Rhythm', id: 'Ritme', backdrop: 'fibres' as BackdropKind, mode: 'mind' as BackdropMode },
 ] as const;
 
 export function OnboardingWizard({
@@ -518,19 +523,55 @@ export function OnboardingWizard({
     }));
   };
 
+  const [webglFailed, setWebglFailed] = useState(false);
+  const handleFigureError = useCallback(() => {
+    // Softly keep particle cloud/brain/rings running if figure video fails to load
+  }, []);
+  const handleWebGLUnavailable = useCallback(() => {
+    setWebglFailed(true);
+  }, []);
+
   const completedSet = new Set(data.onboarding?.completedStages ?? []);
   const skippedSet = new Set(data.onboarding?.skippedStages ?? []);
   const principles = data.personalOS?.principles ?? [];
+  const activeStageMeta = STAGE_META.find(m => m.num === stage) ?? STAGE_META[0];
+  const stageMode: BackdropMode = activeStageMeta.mode;
+  const showFibres = activeStageMeta.backdrop === 'fibres' || webglFailed;
+  const showParticles = !webglFailed && activeStageMeta.backdrop === 'particles';
 
   const content = (
     <div className="ob-overlay" role="dialog" aria-modal="true" aria-label={l('InPursuit Onboarding', 'Panduan Awal InPursuit')}>
+      <div className="ob-backdrop" aria-hidden="true" data-ob-backdrop={showFibres ? 'fibres' : stageMode}>
+        <EnergyFibresBackdrop
+          variant="hero"
+          theme="dark"
+          exposure="soft"
+          formation={stageMode}
+          paused={!showFibres}
+          className={cx('ob-backdrop-fibres', showFibres && 'is-active')}
+        />
+        {!webglFailed && (
+          <div className={cx('ob-backdrop-particles', showParticles && 'is-active')}>
+            <ParticleBrain
+              theme="dark"
+              mode={stageMode}
+              interactive={false}
+              paused={!showParticles}
+              onFigureError={handleFigureError}
+              onWebGLUnavailable={handleWebGLUnavailable}
+            />
+          </div>
+        )}
+        <div className="ob-backdrop-scrim" />
+      </div>
+
       <header className="ob-header">
         <div className="ob-brand">
           <img className="ob-brand-mark" src="/inpursuit-mark.svg" alt="" />
           <img className="ob-brand-wordmark" src="/inpursuit-wordmark.svg" alt="InPursuit" />
           <span className="ob-brand-divider" aria-hidden="true" />
           <div className="ob-brand-meta">
-            <span>{l('System Initialization', 'Inisialisasi Sistem')}</span>
+            <span>{l('Self-reflection', 'Refleksi diri')}</span>
           </div>
         </div>
         <div className="ob-header-actions">

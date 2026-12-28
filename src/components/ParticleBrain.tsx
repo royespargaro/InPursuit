@@ -96,10 +96,12 @@ function buildRings(count: number) {
 type Props = {
   theme: 'light' | 'dark';
   mode: 'vision' | 'execution' | 'mind';
+  interactive?: boolean;
+  paused?: boolean;
   onFigureError: () => void;
   onWebGLUnavailable?: () => void;
   onMediaReady?: () => void;
-  onModeChange: (mode: 'vision' | 'execution' | 'mind') => void;
+  onModeChange?: (mode: 'vision' | 'execution' | 'mind') => void;
 };
 
 const MODES = ['vision', 'execution', 'mind'] as const;
@@ -107,6 +109,8 @@ const MODES = ['vision', 'execution', 'mind'] as const;
 export function ParticleBrain({
   theme,
   mode,
+  interactive = true,
+  paused = false,
   onFigureError,
   onWebGLUnavailable,
   onMediaReady,
@@ -114,7 +118,25 @@ export function ParticleBrain({
 }: Props) {
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const resumeRef = useRef<(() => void) | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const snapOnResumeRef = useRef(false);
   const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (paused) {
+      snapOnResumeRef.current = true;
+      video?.pause();
+    } else {
+      resumeRef.current?.();
+      if (video && !interactive) {
+        void video.play().catch(() => undefined);
+      }
+    }
+  }, [paused, interactive]);
 
   useEffect(() => {
     const cv = ref.current;
@@ -218,12 +240,12 @@ export function ParticleBrain({
     // Scroll position on a 0-2 timeline: person, rings, brain.
     let goal: number = Math.max(0, MODES.indexOf(modeRef.current)), pos = goal, last = 0;
     const scrollBy = (amount: number) => {
-      if (isModalOpen()) return;
+      if (!interactive || isModalOpen()) return;
       goal = Math.max(0, Math.min(2, goal + amount));
       const next = MODES[Math.round(goal)];
       if (next !== modeRef.current) {
         modeRef.current = next;
-        onModeChange(next);
+        onModeChange?.(next);
       }
     };
 
@@ -249,10 +271,12 @@ export function ParticleBrain({
     const touchEnd = () => {
       touchY = null;
     };
-    window.addEventListener('touchstart', touchStart, { passive: true });
-    window.addEventListener('touchmove', touchMove, { passive: true });
-    window.addEventListener('touchend', touchEnd, { passive: true });
-    window.addEventListener('touchcancel', touchEnd, { passive: true });
+    if (interactive) {
+      window.addEventListener('touchstart', touchStart, { passive: true });
+      window.addEventListener('touchmove', touchMove, { passive: true });
+      window.addEventListener('touchend', touchEnd, { passive: true });
+      window.addEventListener('touchcancel', touchEnd, { passive: true });
+    }
 
     let still = false;
     let fine = true;
@@ -300,7 +324,9 @@ export function ParticleBrain({
       ['pointercancel', up],
       ['wheel', wheel],
     ] as const;
-    events.forEach(([n, f]) => window.addEventListener(n, f as EventListener, { passive: true }));
+    if (interactive) {
+      events.forEach(([n, f]) => window.addEventListener(n, f as EventListener, { passive: true }));
+    }
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
@@ -329,7 +355,7 @@ export function ParticleBrain({
     video.setAttribute('muted', '');
     video.setAttribute('playsinline', '');
     video.onloadedmetadata = () => {
-      if (!fine && !still) {
+      if ((!fine || !interactive) && !still) {
         void video.play().catch(() => undefined);
       } else if (!video.currentTime) {
         try {
@@ -347,8 +373,9 @@ export function ParticleBrain({
       notifyReady();
       onFigureError();
     };
+    videoRef.current = video;
     video.src = SCRUB_FIGURE_VIDEO_URL;
-    if (!fine && !still) void video.play().catch(() => undefined);
+    if ((!fine || !interactive) && !still && !pausedRef.current) void video.play().catch(() => undefined);
 
     let prevX: number | null = null;
     const scrub = (e: MouseEvent) => {
@@ -363,7 +390,9 @@ export function ParticleBrain({
       }
       if (!video.seeking) prevX = e.clientX;
     };
-    window.addEventListener('mousemove', scrub, { passive: true });
+    if (interactive) {
+      window.addEventListener('mousemove', scrub, { passive: true });
+    }
 
     const sample = document.createElement('canvas');
     let ctx: CanvasRenderingContext2D | null = null;
@@ -424,8 +453,13 @@ export function ParticleBrain({
       notifyReady();
     };
 
+    let running = false;
     const draw = (ms: number) => {
-      if (contextLost || !gl) return;
+      if (contextLost || !gl || pausedRef.current) {
+        running = false;
+        last = 0;
+        return;
+      }
       readFrame();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(cv.clientWidth * dpr);
@@ -442,6 +476,11 @@ export function ParticleBrain({
         // A tab click moves the timeline; scrolling already keeps the two in step.
         const tab = Math.max(0, MODES.indexOf(modeRef.current));
         if (Math.round(goal) !== tab) goal = tab;
+        if (snapOnResumeRef.current) {
+          pos = tab;
+          goal = tab;
+          snapOnResumeRef.current = false;
+        }
         const dt = last === 0 ? 16 : Math.max(0, Math.min(64, ms - last));
         pos = still ? goal : goal + (pos - goal) * Math.exp(-dt / 150);
         last = ms;
@@ -458,30 +497,41 @@ export function ParticleBrain({
       }
       frame = requestAnimationFrame(draw);
     };
-    frame = requestAnimationFrame(draw);
+    const startLoop = () => {
+      if (running || contextLost || !gl || pausedRef.current) return;
+      running = true;
+      frame = requestAnimationFrame(draw);
+    };
+    resumeRef.current = startLoop;
+    startLoop();
 
     return () => {
+      running = false;
+      resumeRef.current = null;
+      videoRef.current = null;
       cancelAnimationFrame(frame);
       cv.removeEventListener('webglcontextlost', handleContextLost);
-      window.removeEventListener('mousemove', scrub);
-      window.removeEventListener('touchstart', touchStart);
-      window.removeEventListener('touchmove', touchMove);
-      window.removeEventListener('touchend', touchEnd);
-      window.removeEventListener('touchcancel', touchEnd);
+      if (interactive) {
+        window.removeEventListener('mousemove', scrub);
+        window.removeEventListener('touchstart', touchStart);
+        window.removeEventListener('touchmove', touchMove);
+        window.removeEventListener('touchend', touchEnd);
+        window.removeEventListener('touchcancel', touchEnd);
+        events.forEach(([n, f]) => window.removeEventListener(n, f as EventListener));
+      }
       video.onloadedmetadata = null;
       video.onloadeddata = null;
       video.onerror = null;
       video.removeAttribute('src');
       video.load();
       window.removeEventListener('pointermove', move);
-      events.forEach(([n, f]) => window.removeEventListener(n, f as EventListener));
       gl?.deleteBuffer(buffer);
       gl?.deleteBuffer(ringBuffer);
       gl?.deleteBuffer(figureBuffer);
       shaders.forEach((s) => gl?.deleteShader(s));
       gl?.deleteProgram(program);
     };
-  }, [theme, onFigureError, onWebGLUnavailable, onMediaReady, onModeChange]);
+  }, [theme, interactive, onFigureError, onWebGLUnavailable, onMediaReady, onModeChange]);
 
   return <canvas ref={ref} style={{ width: '100%', height: '100%', display: 'block' }} />;
 }

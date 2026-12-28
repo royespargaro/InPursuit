@@ -935,7 +935,7 @@ export default function App() {
           exposure={view === 'today' ? 'standard' : 'soft'}
           formation={ambientFormation}
           subtlety={view === 'today' ? 'default' : 'quiet'}
-          paused={view === 'mind'}
+          paused={view === 'mind' || wizardOpen}
         />
       </Suspense>
       <aside className="sidebar">
