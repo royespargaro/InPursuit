@@ -3,6 +3,7 @@ import { cert, getApp, getApps, initializeApp, type App, type ServiceAccount } f
 import { getAuth, type Auth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import firebaseJson from '../../firebase.json';
 
 interface RawServiceAccountJson {
   project_id?: unknown;
@@ -62,7 +63,8 @@ function parseServiceAccountFromEnv(): { serviceAccount: ServiceAccount; project
 }
 
 function resolveDatabaseId(): string | null {
-  const raw = (process.env.FIREBASE_DATABASE_ID ?? firebaseConfig.firestoreDatabaseId ?? '').trim();
+  const configDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+  const raw = (process.env.FIREBASE_DATABASE_ID ?? configDatabaseId ?? firebaseJson.firestore?.database ?? '').trim();
   if (!raw || raw === '(default)') {
     return null;
   }

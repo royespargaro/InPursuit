@@ -20,6 +20,7 @@ import {
   handleVisionSearchHttp,
   MAX_VISION_PREVIEW_REQUEST_BYTES,
 } from './api/_lib/visionMedia';
+import { handleCalendarHttp, MAX_CALENDAR_REQUEST_BYTES } from './api/_lib/calendarHttp';
 import type { HttpResponseResult } from './api/_lib/importAuth';
 
 const app = express();
@@ -219,6 +220,41 @@ app.all('/api/vision-preview', parseVisionJsonBody, async (request, response) =>
 app.all('/api/vision-search', async (request, response) => {
   const req = extractPaymentReq(request);
   sendHttpResult(response, await handleVisionSearchHttp(req));
+});
+
+const parseCalendarJsonBody: express.RequestHandler = (request, response, next) => {
+  if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'DELETE') {
+    next();
+    return;
+  }
+  express.json({ limit: MAX_CALENDAR_REQUEST_BYTES })(request, response, err => {
+    if (err) {
+      response.setHeader('Cache-Control', 'no-store');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.status(400).json({ error: 'Invalid calendar request payload.' });
+      return;
+    }
+    next();
+  });
+};
+
+app.all('/api/calendar/*', parseCalendarJsonBody, async (request, response) => {
+  const subPath = request.path.replace(/^\/api\/calendar\/?/, '');
+  const result = await handleCalendarHttp({
+    method: request.method,
+    path: subPath,
+    query: request.query as Record<string, string | string[] | undefined>,
+    headers: request.headers as Record<string, string | string[] | undefined>,
+    body: request.body,
+  });
+  for (const [key, value] of Object.entries(result.headers)) {
+    response.setHeader(key, value);
+  }
+  if (result.status === 302) {
+    response.status(302).end();
+    return;
+  }
+  response.status(result.status).json(result.body);
 });
 
 app.all('/api/*', (_request, response) => {

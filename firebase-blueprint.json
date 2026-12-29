@@ -417,6 +417,78 @@
         "updatedAt": { "type": "string", "format": "date-time", "maxLength": 40 }
       },
       "required": ["updatedAt"]
+    },
+    "CalendarConnection": {
+      "title": "CalendarConnection",
+      "description": "Server-only Google Calendar connection record storing AES-256-GCM encrypted refresh tokens (client access denied)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["google"] },
+        "status": { "type": "string", "enum": ["connected", "disconnected", "revoked", "error"] },
+        "email": { "type": "string" },
+        "encryptedRefreshToken": { "type": "string" },
+        "defaultCalendarId": { "type": "string" },
+        "selectedCalendarIds": { "type": "array", "items": { "type": "string" } },
+        "syncEnabled": { "type": "boolean" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "provider", "status", "defaultCalendarId", "updatedAt"]
+    },
+    "CalendarOAuthState": {
+      "title": "CalendarOAuthState",
+      "description": "Server-only single-use expiring OAuth CSRF state + PKCE verifier (client access denied)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "codeVerifier": { "type": "string" },
+        "expiresAtMs": { "type": "number" },
+        "used": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "codeVerifier", "expiresAtMs", "used", "createdAt"]
+    },
+    "CalendarSyncState": {
+      "title": "CalendarSyncState",
+      "description": "Server-only per-calendar incremental syncToken and push notification channel metadata (client access denied)",
+      "type": "object",
+      "properties": {
+        "calendarId": { "type": "string" },
+        "syncToken": { "type": "string" },
+        "channelId": { "type": "string" },
+        "channelTokenHash": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "channelExpiration": { "type": "string" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["calendarId"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Independent calendar event and time-block record with optional links to InPursuit goals, projects, tasks, and habits",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "source": { "type": "string", "enum": ["inpursuit", "google", "local"] },
+        "googleEventId": { "type": "string" },
+        "googleCalendarId": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "allDay": { "type": "boolean" },
+        "timeZone": { "type": "string" },
+        "category": { "type": "string" },
+        "executionStatus": { "type": "string", "enum": ["planned", "in_progress", "completed", "skipped", "missed"] },
+        "linkedGoalId": { "type": "string" },
+        "linkedProjectId": { "type": "string" },
+        "linkedTaskId": { "type": "string" },
+        "linkedHabitId": { "type": "string" },
+        "syncStatus": { "type": "string", "enum": ["local_only", "synced", "pending_push", "conflict", "error"] },
+        "deleted": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "source", "title", "startTime", "endTime", "allDay", "executionStatus", "updatedAt"]
     }
   },
   "firestore": {
@@ -507,6 +579,22 @@
     "/admins/{userId}": {
       "schema": "AdminRecord",
       "description": "Read-only admin role registry managed via Firebase Console or Admin SDK"
+    },
+    "/calendarConnections/{userId}": {
+      "schema": "CalendarConnection",
+      "description": "Server-only Google Calendar connection record containing encrypted refresh tokens (client access completely denied)"
+    },
+    "/calendarOAuthStates/{stateId}": {
+      "schema": "CalendarOAuthState",
+      "description": "Server-only single-use expiring OAuth state & PKCE verifier (client access completely denied)"
+    },
+    "/calendarSyncState/{userId}/calendars/{calendarId}": {
+      "schema": "CalendarSyncState",
+      "description": "Server-only per-calendar syncToken & webhook channel metadata (client access completely denied)"
+    },
+    "/calendarEvents/{userId}/events/{eventId}": {
+      "schema": "CalendarEvent",
+      "description": "Independent calendar events & time blocks accessed via authenticated /api/calendar/* backend endpoints (client access completely denied)"
     }
   }
 }

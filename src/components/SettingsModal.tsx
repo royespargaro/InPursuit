@@ -23,6 +23,7 @@ import { getReadableAuthError } from '../utils/authErrors';
 import { countWorkspaceRecords } from '../services/onboardingUtils';
 import { User, X } from './Icon';
 import { LegalModal } from './LegalModal';
+import { GoogleCalendarSettings } from '../modules/calendar/components/GoogleCalendarSettings';
 import './onboarding.css';
 
 interface SettingsModalProps {
@@ -614,6 +615,8 @@ export const SettingsModal = ({
                 </div>
               )}
             </div>
+
+            <GoogleCalendarSettings userId={user?.uid ?? null} userEmail={user?.email ?? null} />
 
             {(onShowOnboarding || onRestartOnboarding || onStartTour) && (
               <div className="settings-backup-box">

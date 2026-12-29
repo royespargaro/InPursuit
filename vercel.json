@@ -9,9 +9,16 @@
     },
     "api/extract-mind.ts": {
       "maxDuration": 45
+    },
+    "api/calendar.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [
+    {
+      "source": "/api/calendar/(.*)",
+      "destination": "/api/calendar?__path=$1"
+    },
     {
       "source": "/((?!api(?:/|$)).*)",
       "destination": "/index.html"

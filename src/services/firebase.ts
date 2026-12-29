@@ -9,6 +9,12 @@ import {
 } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import firebaseJson from '../../firebase.json';
+
+const firestoreDatabaseId =
+  ((firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ??
+    firebaseJson.firestore?.database ??
+    '').trim();
 
 const app = initializeApp({
   apiKey: firebaseConfig.apiKey,
@@ -44,13 +50,13 @@ function createFirestoreInstance(): Firestore {
             tabManager: persistentMultipleTabManager(),
           }),
         },
-        firebaseConfig.firestoreDatabaseId,
+        firestoreDatabaseId || undefined,
       );
     } catch (error) {
       console.warn('Firestore persistent cache unavailable; using default cache:', error);
     }
   }
-  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  return firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
 }
 
 export const appCheck = appCheckInstance;

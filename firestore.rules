@@ -776,5 +776,22 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default';
       }
     }
+
+    // Server-only Google Calendar integration collections (accessed exclusively via Firebase Admin in /api/calendar/*)
+    match /calendarConnections/{userId} {
+      allow read, write: if false;
+    }
+
+    match /calendarOAuthStates/{stateId} {
+      allow read, write: if false;
+    }
+
+    match /calendarSyncState/{userId}/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /calendarEvents/{userId}/{document=**} {
+      allow read, write: if false;
+    }
   }
 }

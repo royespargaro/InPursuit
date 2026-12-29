@@ -53,6 +53,7 @@ const HabitsView = lazy(() => import('./views/HabitsView').then(m => ({ default:
 const ReviewView = lazy(() => import('./views/ReviewView').then(m => ({ default: m.ReviewView })));
 const SystemView = lazy(() => import('./views/SystemView').then(m => ({ default: m.SystemView })));
 const MindArchitectureModule = lazy(() => import('./modules/mind-architecture/MindArchitectureModule'));
+const CalendarModule = lazy(() => import('./modules/calendar/CalendarModule'));
 const EditorModal = lazy(() => import('./components/EditorModal').then(m => ({ default: m.EditorModal })));
 const UltimateGoalModal = lazy(() => import('./components/UltimateGoalModal').then(m => ({ default: m.UltimateGoalModal })));
 const LifeAreasModal = lazy(() => import('./components/LifeAreasModal').then(m => ({ default: m.LifeAreasModal })));
@@ -65,7 +66,7 @@ const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then
 const ProductTour = lazy(() => import('./components/ProductTour').then(m => ({ default: m.ProductTour })));
 const EnergyFibresBackdrop = lazy(() => import('./components/EnergyFibresBackdrop').then(m => ({ default: m.EnergyFibresBackdrop })));
 
-type View = 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
+type View = 'today' | 'calendar' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
 type DeleteTarget =
   | { kind: 'task' | 'goal' | 'project' | 'habit'; id: string; title: string }
   | { kind: 'lifeArea'; id: string; title: string; linkedGoals: number }
@@ -854,10 +855,11 @@ export default function App() {
     id: View;
     label: string;
     mobileLabel?: string;
-    icon: 'today' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
+    icon: 'today' | 'calendar' | 'goals' | 'projects' | 'habits' | 'review' | 'mind' | 'system';
     count?: number;
   }> = [
     { id: 'today', label: l('Today', 'Hari Ini'), icon: 'today' },
+    { id: 'calendar', label: l('Calendar', 'Kalender'), icon: 'calendar' },
     { id: 'goals', label: l('Goals', 'Tujuan'), icon: 'goals', count: activeGoals.length },
     { id: 'projects', label: l('Projects', 'Proyek'), icon: 'projects', count: activeProjects.length },
     { id: 'habits', label: l('Habits', 'Kebiasaan'), icon: 'habits' },
@@ -865,16 +867,17 @@ export default function App() {
     { id: 'mind', label: l('Mind Architecture', 'Arsitektur Pikiran'), mobileLabel: l('Mind', 'Pikiran'), icon: 'mind' },
     { id: 'system', label: l('System', 'Sistem'), icon: 'system' },
   ];
-  type PrimaryView = 'today' | 'plan' | 'review' | 'mind' | 'system';
+  type PrimaryView = 'today' | 'calendar' | 'plan' | 'review' | 'mind' | 'system';
   const isPlanView = view === 'goals' || view === 'projects' || view === 'habits';
   const activePrimaryView: PrimaryView = isPlanView ? 'plan' : view;
   const primaryNav: Array<{
     id: PrimaryView;
     label: string;
     mobileLabel?: string;
-    icon: 'today' | 'goals' | 'review' | 'mind' | 'system';
+    icon: 'today' | 'calendar' | 'goals' | 'review' | 'mind' | 'system';
   }> = [
     { id: 'today', label: l('Today', 'Hari Ini'), icon: 'today' },
+    { id: 'calendar', label: l('Calendar', 'Kalender'), icon: 'calendar' },
     { id: 'plan', label: l('Plan', 'Rencana'), icon: 'goals' },
     { id: 'review', label: l('Review', 'Evaluasi'), icon: 'review' },
     { id: 'mind', label: l('Mind', 'Pikiran'), icon: 'mind' },
@@ -1167,6 +1170,7 @@ export default function App() {
               onAddGoal={() => openModal('goal')}
               onOpenImportPlan={() => setShowPlanImport(true)}
               onOpenMindArchitecture={() => setView('mind')}
+              onOpenCalendar={() => setView('calendar')}
               onOpenUltimateGoal={() => setModal('ultimate')}
               lastImportRecord={activeLastImport}
               onUndoImport={handleUndoPlanImport}
@@ -1178,6 +1182,9 @@ export default function App() {
           )}
 
           <Suspense fallback={null}>
+            {view === 'calendar' && (
+              <CalendarModule today={today} />
+            )}
             {view === 'goals' && (
               <GoalsView
                 goals={data.goals}

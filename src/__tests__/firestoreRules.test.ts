@@ -116,4 +116,11 @@ describe('firestore.rules static security invariant verification (no emulator ex
     expect(obBlock).toContain("incoming().diff(existing()).affectedKeys().hasOnly(['identity', 'reviewSchedule', 'onboarding', 'updatedAt'])");
     expect(obBlock).toContain("allow delete: if isOwner(userId) && isVerified() && isValidId(userId) && docId == 'default'");
   });
+
+  it('denies all client SDK access to server-only Google Calendar collections', () => {
+    expect(rulesText).toMatch(/match \/calendarConnections\/\{userId\}\s*\{\s*allow read, write: if false;\s*\}/);
+    expect(rulesText).toMatch(/match \/calendarOAuthStates\/\{stateId\}\s*\{\s*allow read, write: if false;\s*\}/);
+    expect(rulesText).toMatch(/match \/calendarSyncState\/\{userId\}\/\{document=\*\*\}\s*\{\s*allow read, write: if false;\s*\}/);
+    expect(rulesText).toMatch(/match \/calendarEvents\/\{userId\}\/\{document=\*\*\}\s*\{\s*allow read, write: if false;\s*\}/);
+  });
 });

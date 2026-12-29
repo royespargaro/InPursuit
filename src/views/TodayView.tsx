@@ -13,6 +13,7 @@ import type { AppData, Habit, PlanImportRecord, Task } from '../types';
 import { getTodayHabitCount, getWeeklyHabitCount } from '../utils/habitUtils';
 import { MAX_VISIBLE_SUMMITS, selectVisibleSummits } from '../utils/journeyProgress';
 import { buildTodaySchedule } from '../utils/todayScheduler';
+import { TodayTimelineSection } from '../modules/calendar/components/TodayTimelineSection';
 
 type TaskTab = 'today' | 'upcoming' | 'nodate' | 'all' | 'skipped';
 
@@ -51,6 +52,7 @@ interface TodayViewProps {
   onAddGoal: () => void;
   onOpenImportPlan?: () => void;
   onOpenMindArchitecture?: () => void;
+  onOpenCalendar?: () => void;
   onOpenUltimateGoal?: () => void;
   lastImportRecord?: PlanImportRecord | null;
   onUndoImport?: () => void;
@@ -96,6 +98,7 @@ export function TodayView({
   onAddGoal,
   onOpenImportPlan,
   onOpenMindArchitecture,
+  onOpenCalendar,
   onOpenUltimateGoal,
   lastImportRecord,
   onUndoImport,
@@ -834,6 +837,16 @@ export function TodayView({
           <ArrowUpRight size={16} />
         </button>
       )}
+
+      <TodayTimelineSection
+        userId={userId}
+        today={today}
+        goals={data.goals}
+        projects={data.projects}
+        tasks={data.tasks}
+        habits={data.habits}
+        onOpenCalendar={onOpenCalendar}
+      />
 
       <div className="today-bottom">
         <span><span className="status-dot" /> {l(`${dailyTasksDone} tasks completed today`, `${dailyTasksDone} tugas selesai hari ini`)}</span>
