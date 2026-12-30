@@ -91,6 +91,7 @@ export function CalendarDayView({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const colRef = useRef<HTMLDivElement>(null);
+  const skipClickRef = useRef(false);
   const tz = getUserTimeZone();
   const gmtLabel = getGmtOffsetLabel();
   const goalMap = new Map(goals.map(g => [g.id, g.title]));
@@ -149,6 +150,10 @@ export function CalendarDayView({
   const isToday = activeDateKey === todayKey;
 
   const handleColPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') {
+      skipClickRef.current = false;
+      return;
+    }
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('.gcal-event-shell')) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -167,6 +172,8 @@ export function CalendarDayView({
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      skipClickRef.current = true;
+      window.setTimeout(() => { skipClickRef.current = false; }, 0);
       setDragCreate(null);
       const lo = Math.min(startMin, currentEndMin);
       const hi = Math.max(startMin, currentEndMin);
@@ -268,6 +275,12 @@ export function CalendarDayView({
                 role="button"
                 tabIndex={0}
                 aria-label={`Add block at ${pad2(hour)}:00`}
+                onClick={e => {
+                  if (skipClickRef.current) return;
+                  const start = buildLocalDateTimeIso(activeDateKey, hour, 0);
+                  const end = buildLocalDateTimeIso(activeDateKey, Math.min(23, hour + 1), hour === 23 ? 59 : 0);
+                  onCreateAt(start, end, { x: e.clientX, y: e.clientY });
+                }}
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();

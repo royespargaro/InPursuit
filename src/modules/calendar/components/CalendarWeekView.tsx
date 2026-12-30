@@ -92,6 +92,7 @@ export function CalendarWeekView({
   const [nowMinutes, setNowMinutes] = useState(() => getMinutesSinceMidnight(new Date().toISOString()));
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const skipClickRef = useRef(false);
   const tz = getUserTimeZone();
   const gmtLabel = getGmtOffsetLabel();
   const goalMap = new Map(goals.map(g => [g.id, g.title]));
@@ -142,6 +143,10 @@ export function CalendarWeekView({
   const nowTopPx = (nowMinutes / 60) * HOUR_HEIGHT_PX;
 
   const startDragCreate = (dateKey: string, e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') {
+      skipClickRef.current = false;
+      return;
+    }
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('.gcal-event-shell')) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -160,6 +165,8 @@ export function CalendarWeekView({
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      skipClickRef.current = true;
+      window.setTimeout(() => { skipClickRef.current = false; }, 0);
       setDragCreate(null);
       const lo = Math.min(startMin, currentEndMin);
       const hi = Math.max(startMin, currentEndMin);
@@ -176,7 +183,7 @@ export function CalendarWeekView({
   };
 
   return (
-    <div className="gcal-grid-surface cal-week-wrap">
+    <div className="gcal-grid-surface cal-week-wrap" ref={scrollRef}>
       <div className="cal-week-grid">
         {/* Sticky weekday header */}
         <div className="cal-week-head">
@@ -232,7 +239,7 @@ export function CalendarWeekView({
         )}
 
         {/* 24h scrollable week body */}
-        <div className="cal-week-body" ref={scrollRef}>
+        <div className="cal-week-body">
           <div className="cal-hour-gutter" style={{ height: HOURS.length * HOUR_HEIGHT_PX }}>
             {HOURS.map((hour, idx) => (
               <span
@@ -285,7 +292,16 @@ export function CalendarWeekView({
                 }}
               >
                 {HOURS.map(hour => (
-                  <div key={hour} className="cal-hour-slot" />
+                  <div
+                    key={hour}
+                    className="cal-hour-slot"
+                    onClick={e => {
+                      if (skipClickRef.current) return;
+                      const start = buildLocalDateTimeIso(dateKey, hour, 0);
+                      const end = buildLocalDateTimeIso(dateKey, Math.min(23, hour + 1), hour === 23 ? 59 : 0);
+                      onCreateAt(start, end, { x: e.clientX, y: e.clientY });
+                    }}
+                  />
                 ))}
 
                 {isToday && (

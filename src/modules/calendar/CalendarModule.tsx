@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
+  Plus,
   RefreshCw,
   Search,
   Sparkles,
@@ -569,40 +570,65 @@ export function CalendarModule({ today }: CalendarModuleProps) {
       {/* Main 3-Zone Google Calendar Workspace */}
       <div className={cx('gcal-workspace', sidebarOpen && 'has-sidebar', railOpen && 'has-rail')}>
         {sidebarOpen && (
-          <MiniCalendarSidebar
-            activeDateKey={activeDateKey}
-            todayKey={today}
-            events={calendar.expandedEvents}
-            connection={calendar.connection}
-            filters={calendar.filters}
-            goals={data.goals}
-            hiddenCalendarIds={hiddenCalendarIds}
-            plannedHours={(allocation.totalPlannedMinutes / 60).toFixed(1)}
-            executedHours={(allocation.totalCompletedMinutes / 60).toFixed(1)}
-            executionRatePct={allocation.executionRatePct}
-            conflictCount={calendar.scheduleConflicts.length}
-            onSelectDate={dateKey => {
-              setActiveDateKey(dateKey);
-              if (typeof window !== 'undefined' && window.innerWidth <= 960) {
-                setSidebarOpen(false);
-              }
-            }}
-            onCreateNew={() => openQuickCreate()}
-            onToggleGoogleCalendar={handleToggleGoogleCalendar}
-            onToggleSource={handleToggleSource}
-            onToggleCategory={handleToggleCategory}
-            onSetGoalFilter={goalId => calendar.setFilters(prev => ({ ...prev, goalId }))}
-            onToggleConflictsOnly={() =>
-              calendar.setFilters(prev => ({ ...prev, showConflictsOnly: !prev.showConflictsOnly }))
-            }
-            onToggleShowCompleted={() =>
-              calendar.setFilters(prev => ({ ...prev, showCompleted: !prev.showCompleted }))
-            }
-            onResetFilters={() => {
-              calendar.setFilters(DEFAULT_CALENDAR_FILTERS);
-              setHiddenCalendarIds(new Set());
-            }}
-          />
+          <div className="gcal-sidebar-layer">
+            <div
+              className="gcal-drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => setSidebarOpen(false)}
+            />
+            <div className="gcal-sidebar-drawer">
+              <div className="gcal-mobile-drawer-head">
+                <span>{l('Calendar', 'Kalender')}</span>
+                <button
+                  type="button"
+                  className="gcal-icon-btn"
+                  aria-label={l('Close sidebar', 'Tutup panel samping')}
+                  onClick={() => setSidebarOpen(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <MiniCalendarSidebar
+                activeDateKey={activeDateKey}
+                todayKey={today}
+                events={calendar.expandedEvents}
+                connection={calendar.connection}
+                filters={calendar.filters}
+                goals={data.goals}
+                hiddenCalendarIds={hiddenCalendarIds}
+                plannedHours={(allocation.totalPlannedMinutes / 60).toFixed(1)}
+                executedHours={(allocation.totalCompletedMinutes / 60).toFixed(1)}
+                executionRatePct={allocation.executionRatePct}
+                conflictCount={calendar.scheduleConflicts.length}
+                onSelectDate={dateKey => {
+                  setActiveDateKey(dateKey);
+                  if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+                    setSidebarOpen(false);
+                  }
+                }}
+                onCreateNew={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+                    setSidebarOpen(false);
+                  }
+                  openQuickCreate();
+                }}
+                onToggleGoogleCalendar={handleToggleGoogleCalendar}
+                onToggleSource={handleToggleSource}
+                onToggleCategory={handleToggleCategory}
+                onSetGoalFilter={goalId => calendar.setFilters(prev => ({ ...prev, goalId }))}
+                onToggleConflictsOnly={() =>
+                  calendar.setFilters(prev => ({ ...prev, showConflictsOnly: !prev.showConflictsOnly }))
+                }
+                onToggleShowCompleted={() =>
+                  calendar.setFilters(prev => ({ ...prev, showCompleted: !prev.showCompleted }))
+                }
+                onResetFilters={() => {
+                  calendar.setFilters(DEFAULT_CALENDAR_FILTERS);
+                  setHiddenCalendarIds(new Set());
+                }}
+              />
+            </div>
+          </div>
         )}
 
         <main className="gcal-main">
@@ -684,30 +710,47 @@ export function CalendarModule({ today }: CalendarModuleProps) {
         </main>
 
         {railOpen && (
-          <div className="gcal-companion-rail">
-            <div className="gcal-companion-head">
-              <span>{l('Time intelligence', 'Intelijen waktu')}</span>
-              <button
-                type="button"
-                className="gcal-icon-btn"
-                aria-label={l('Close panel', 'Tutup panel')}
-                onClick={() => setRailOpen(false)}
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <TimeBlockEditor
-              suggestions={suggestions}
-              goals={data.goals}
-              projects={data.projects}
-              habits={data.habits}
-              locale={locale}
-              onAcceptSuggestion={handleAcceptSuggestion}
-              onCreateRoutine={handleCreateRoutine}
+          <div className="gcal-rail-layer">
+            <div
+              className="gcal-drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => setRailOpen(false)}
             />
+            <div className="gcal-companion-rail">
+              <div className="gcal-companion-head">
+                <span>{l('Time intelligence', 'Intelijen waktu')}</span>
+                <button
+                  type="button"
+                  className="gcal-icon-btn"
+                  aria-label={l('Close panel', 'Tutup panel')}
+                  onClick={() => setRailOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <TimeBlockEditor
+                suggestions={suggestions}
+                goals={data.goals}
+                projects={data.projects}
+                habits={data.habits}
+                locale={locale}
+                onAcceptSuggestion={handleAcceptSuggestion}
+                onCreateRoutine={handleCreateRoutine}
+              />
+            </div>
           </div>
         )}
       </div>
+
+      {/* Mobile Floating Action Button (hidden on desktop) */}
+      <button
+        type="button"
+        className="gcal-fab"
+        aria-label={l('Create time block', 'Buat blok waktu')}
+        onClick={() => openQuickCreate()}
+      >
+        <Plus size={22} strokeWidth={2.4} />
+      </button>
 
       {/* Floating Popovers */}
       {quickCreate && (

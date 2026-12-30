@@ -2344,6 +2344,60 @@
   overflow-y: auto;
 }
 
+/* Desktop defaults for mobile drawer layers & FAB */
+.gcal-sidebar-layer,
+.gcal-rail-layer,
+.gcal-sidebar-drawer {
+  display: contents;
+}
+
+.gcal-drawer-backdrop,
+.gcal-mobile-drawer-head,
+.gcal-fab {
+  display: none;
+}
+
+/* Keep both day headers (top) and time gutter (left) pinned while scrolling/swiping Week view */
+.gcal-grid-surface.cal-week-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 180px);
+  -webkit-overflow-scrolling: touch;
+}
+
+.gcal-grid-surface .cal-week-head {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+}
+
+.gcal-grid-surface .cal-week-body {
+  overflow: visible;
+  max-height: none;
+}
+
+.gcal-grid-surface .cal-week-head > .gcal-tz-corner {
+  position: sticky;
+  left: 0;
+  z-index: 15;
+  background: #0b0c10;
+  border-right: 1px solid var(--line);
+}
+
+.gcal-allday-grid.is-week > .gcal-allday-label {
+  position: sticky;
+  left: 0;
+  z-index: 9;
+  background: #090a0e;
+  border-right: 1px solid var(--line);
+}
+
+.gcal-grid-surface .cal-week-body > .cal-hour-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 9;
+  background: #07080b;
+}
+
 @media (max-width: 1120px) {
   .gcal-workspace.has-sidebar.has-rail {
     grid-template-columns: 224px minmax(0, 1fr);
@@ -2354,19 +2408,373 @@
 }
 
 @media (max-width: 960px) {
+  .gcal-shell {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .gcal-workspace,
   .gcal-workspace.has-sidebar,
   .gcal-workspace.has-rail,
   .gcal-workspace.has-sidebar.has-rail {
     grid-template-columns: minmax(0, 1fr);
   }
-  .gcal-topbar-left {
-    flex-wrap: wrap;
+
+  /* Slide-in mobile drawers for sidebar & smart-slots rail */
+  .gcal-sidebar-layer,
+  .gcal-rail-layer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 75;
   }
+
+  .gcal-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.64);
+    backdrop-filter: blur(2px);
+  }
+
+  .gcal-sidebar-drawer {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(312px, 88vw);
+    background: #0b0c10;
+    border-right: 1px solid var(--hairline-strong);
+    padding: max(12px, env(safe-area-inset-top, 12px)) 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    z-index: 76;
+    box-shadow: 16px 0 42px rgba(0, 0, 0, 0.62);
+  }
+
+  .gcal-sidebar-drawer .gcal-sidebar {
+    padding: 8px 0 0;
+  }
+
+  .gcal-mobile-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 600;
+    color: #f5f5f3;
+  }
+
+  .gcal-companion-rail {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: min(332px, 92vw);
+    background: #0b0c10;
+    border-left: 1px solid var(--hairline-strong);
+    padding: max(12px, env(safe-area-inset-top, 12px)) 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    z-index: 76;
+    box-shadow: -16px 0 42px rgba(0, 0, 0, 0.62);
+  }
+
+  /* Floating Create button positioned neatly above InPursuit mobile-nav */
+  .gcal-fab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    right: 16px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    border: 1px solid var(--lime);
+    background: var(--lime);
+    color: #050608;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    z-index: 45;
+    cursor: pointer;
+    transition: transform 140ms ease, background 140ms ease;
+  }
+
+  .gcal-fab:active {
+    transform: scale(0.95);
+    background: var(--lime-bright);
+  }
+
+  .gcal-topbar {
+    gap: 8px;
+    padding: 4px 0 10px;
+  }
+
+  .gcal-topbar-left {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .gcal-range-title {
+    margin-left: 4px;
+    font-size: 1.08rem;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .gcal-topbar-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .gcal-view-switch {
+    order: 10;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .gcal-view-switch button {
+    padding: 9px 6px;
+    min-height: 40px;
+    font-size: 0.78rem;
+    text-align: center;
+  }
+
   .gcal-schedule-day {
     grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
   }
+
   .gcal-schedule-time {
     width: auto;
   }
 }
+
+@media (max-width: 640px) {
+  .gcal-shell {
+    gap: 8px;
+    min-height: auto;
+  }
+
+  .gcal-icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .gcal-today-btn {
+    padding: 6px 10px;
+    min-height: 36px;
+    font-size: 0.76rem;
+  }
+
+  .gcal-search-bar {
+    flex: 1;
+    min-width: 160px;
+    height: 38px;
+  }
+
+  .gcal-search-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .gcal-sync-status-btn {
+    min-height: 36px;
+    font-size: 0.74rem;
+    padding: 6px 9px;
+  }
+
+  .gcal-connect-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    font-size: 0.76rem;
+    line-height: 1.4;
+  }
+
+  .gcal-connect-strip-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .gcal-connect-strip-actions .cal-btn {
+    justify-content: center;
+    min-height: 38px;
+    white-space: nowrap;
+  }
+
+  /* Compact time gutter & readable horizontal swipe in Week view */
+  .cal-week-grid {
+    min-width: 560px;
+  }
+
+  .gcal-grid-surface .cal-week-head,
+  .gcal-allday-grid.is-week,
+  .gcal-grid-surface .cal-week-body {
+    grid-template-columns: 48px repeat(7, minmax(0, 1fr));
+  }
+
+  .gcal-day-header-wrap,
+  .gcal-allday-grid.is-day,
+  .gcal-grid-surface .cal-daygrid {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .gcal-tz-corner {
+    font-size: 0.54rem;
+    padding: 0 4px 6px 2px;
+  }
+
+  .gcal-day-num.is-lg {
+    width: 32px;
+    height: 32px;
+    font-size: 1.05rem;
+  }
+
+  .gcal-grid-surface .cal-hour-label {
+    right: 5px;
+    font-size: 0.58rem;
+  }
+
+  .gcal-grid-surface .cal-timegrid-scroll,
+  .gcal-grid-surface.cal-week-wrap {
+    max-height: calc(100dvh - 260px);
+    min-height: 360px;
+  }
+
+  .gcal-event-card {
+    padding: 2px 4px;
+  }
+
+  .gcal-event-card .cal-event-title {
+    font-size: 0.68rem;
+  }
+
+  .gcal-event-card .cal-event-meta {
+    font-size: 0.58rem;
+  }
+
+  /* Hide tiny drag-resize handle on touch phones where taps open details */
+  .gcal-resize-handle {
+    display: none;
+  }
+
+  /* Mobile Month View: crisp dense cells with zero horizontal clipping */
+  .gcal-month-wrap .cal-month-weekdays div {
+    padding: 6px 2px;
+    text-align: center;
+    font-size: 0.6rem;
+  }
+
+  .gcal-month-wrap .cal-month-cell {
+    min-height: 68px;
+    padding: 3px 2px;
+    gap: 2px;
+  }
+
+  .gcal-month-num-btn {
+    min-width: 22px;
+    height: 22px;
+    font-size: 0.66rem;
+    padding: 0 3px;
+  }
+
+  .gcal-month-bar {
+    padding: 2px 3px;
+    gap: 3px;
+    font-size: 0.6rem;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ev-accent, #d4ff3a) 22%, #0d1016);
+  }
+
+  .gcal-month-time,
+  .gcal-month-dot {
+    display: none;
+  }
+
+  .cal-month-more {
+    font-size: 0.56rem;
+    padding-left: 2px;
+  }
+
+  /* Schedule View on narrow phones */
+  .gcal-schedule-row {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 10px 8px;
+  }
+
+  .gcal-schedule-check {
+    width: 24px;
+    height: 24px;
+  }
+
+  .gcal-schedule-time {
+    font-size: 0.68rem;
+  }
+
+  .gcal-schedule-title-btn {
+    width: 100%;
+    flex-basis: calc(100% - 34px);
+  }
+
+  /* Popovers become Google Calendar-style bottom sheets on phones */
+  .gcal-popover-backdrop {
+    background: rgba(0, 0, 0, 0.58);
+  }
+
+  .gcal-popover,
+  .gcal-day-overflow-popover {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100vw;
+    max-height: 85dvh;
+    overflow-y: auto;
+    border-radius: 14px 14px 0 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-right: 0;
+    padding: 10px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.72);
+  }
+
+  .gcal-popover::before {
+    content: '';
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    margin: 0 auto 4px;
+    flex-shrink: 0;
+  }
+
+  .gcal-status-btn {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+
+  .gcal-popover-foot .cal-btn {
+    min-height: 40px;
+    padding: 8px 14px;
+  }
+}
+
 
